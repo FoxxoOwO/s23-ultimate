@@ -214,7 +214,7 @@
     <string name="title_sb_back_btn">Show a back button</string>
     <string name="desc_sb_back_btn">Adds a compact Back chevron (&lt;) at the left edge of the status bar.</string>
     <string name="title_sb_hide_battery_pct">Hide battery percentage</string>
-    <string name="desc_sb_hide_battery_pct">Hides the percentage number inside the battery pill in the status bar. Requires a SystemUI restart to apply.</string>
+    <string name="desc_sb_hide_battery_pct">Hides the percentage number inside the battery pill in the status bar. Applies immediately.</string>
     <string name="title_sb_burn_in">Protect against screen burn-in</string>
     <string name="desc_sb_burn_in">Periodically shifts status bar items by a few pixels (Samsung pixel-shift).</string>
     <string name="title_sb_net_speed">Network speed meter</string>

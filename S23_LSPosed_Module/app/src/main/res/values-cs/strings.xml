@@ -214,7 +214,7 @@
     <string name="title_sb_back_btn">Zobrazit tlačítko Zpět</string>
     <string name="desc_sb_back_btn">Přidá kompaktní šipku Zpět (&lt;) na levý okraj stavového řádku.</string>
     <string name="title_sb_hide_battery_pct">Skrýt procenta baterie</string>
-    <string name="desc_sb_hide_battery_pct">Skryje číslo procent uvnitř pilulky baterie ve stavovém řádku. Ke změně je potřeba restartovat SystemUI.</string>
+    <string name="desc_sb_hide_battery_pct">Skryje číslo procent uvnitř pilulky baterie ve stavovém řádku. Projeví se okamžitě.</string>
     <string name="title_sb_burn_in">Ochrana proti vypálení obrazovky</string>
     <string name="desc_sb_burn_in">Pravidelně posouvá prvky stavového řádku o několik pixelů (Samsung pixel-shift).</string>
     <string name="title_sb_net_speed">Ukazatel rychlosti sítě</string>

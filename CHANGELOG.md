@@ -4,8 +4,14 @@ All notable changes to **S23 Enhancer** are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- **Apply button only when SystemUI really is outdated**: an audit of every toggle showed that all status-bar options (including hide percentage and pill width) are applied live by the `Settings.Global` observer in `SystemUiHooks#registerRestartTriggers`, so they never need a restart. `SystemUiHooks#initOnce` now publishes its start time to `s23enh_sysui_started_at`, and `MainActivity#systemUiOutdated()` shows the floating Apply button only when that timestamp predates the module's `lastUpdateTime` — i.e. when SystemUI is still running hooks from an older build.
+
 ### Added
 - **Backup → Export / Import settings**: writes every companion-app preference into a JSON file of your choice and restores them from one, then mirrors the values into `Settings.Global` and offers the SystemUI restart. Imported files are read tolerantly (Boolean, integer, float or string values).
+
+### Changed
+- **Apply button now depends on reality**: every status bar toggle (battery percentage, pill width, back button, network speed, notification options, lock-screen rows…) is applied live by the SystemUI preference observer, so the floating **Apply** button no longer appears for them. It only shows when SystemUI is still running the previous build of the module — `SystemUiHooks#initOnce` publishes `s23enh_sysui_started_at` and the app compares it with its own `lastUpdateTime`.
 
 ## [3.0] - 2026-11-28
 
