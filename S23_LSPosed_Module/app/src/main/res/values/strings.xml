@@ -17,6 +17,8 @@
     <string name="title_camera_4k120_slowmo">4K120 Slow Motion</string>
     <string name="desc_camera_4k120_slowmo">Unlocks 3840x2160 and 3840x1644 at 120 fps in Slow Motion mode (hidden resolution map entries).</string>
     <string name="title_camera_front_4k60">Front 4K60 Touch AF</string>
+    <string name="title_camera_8k_lenses">8K Optical Lenses</string>
+    <string name="desc_camera_8k_lenses">Allows switching between the wide, tele and super-tele lenses while recording 8K (stock keeps physical-zoom-supported="false"). Each switch freezes the preview for a moment.</string>
     <string name="desc_camera_front_4k60">Enables tap-to-focus on the front camera while recording 3840x2160 at 60 fps (stock map disables it for that resolution only).</string>
     <string name="title_camera_jpeg_100">100% JPEG Quality</string>
     <string name="title_camera_shutter_mute">Shutter Sound Mute</string>
