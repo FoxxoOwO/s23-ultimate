@@ -60,7 +60,6 @@ public class MainActivity extends AppCompatActivity {
     public static final String KEY_CAMERA_4K60_LENSES = "pref_camera_4k60_lenses";
     public static final String KEY_CAMERA_4K120_SLOWMO = "pref_camera_4k120_slowmo";
     public static final String KEY_CAMERA_FRONT_4K60 = "pref_camera_front_4k60";
-    public static final String KEY_CAMERA_8K_LENSES = "pref_camera_8k_lenses";
     public static final String KEY_CAMERA_JPEG_100 = "pref_camera_jpeg_100";
     public static final String KEY_CAMERA_SHUTTER_MUTE = "pref_camera_shutter_mute";
     public static final String KEY_CAMERA_SKIP_POSTPROC = "pref_camera_skip_postproc";
@@ -174,7 +173,6 @@ public class MainActivity extends AppCompatActivity {
 
     private static final String[] ALL_KEYS = {
             KEY_CAMERA_LOG_VIDEO, KEY_CAMERA_4K60_LENSES, KEY_CAMERA_4K120_SLOWMO, KEY_CAMERA_FRONT_4K60,
-            KEY_CAMERA_8K_LENSES,
             KEY_CAMERA_JPEG_100,
             KEY_CAMERA_SHUTTER_MUTE, KEY_CAMERA_SKIP_POSTPROC,
             KEY_DISPLAY_OUTDOOR, KEY_DISPLAY_SCREEN_MODE, KEY_DISPLAY_SCREEN_TIMEOUT,
@@ -661,7 +659,6 @@ public class MainActivity extends AppCompatActivity {
             switchPref(cat, ctx, KEY_CAMERA_4K60_LENSES, R.string.title_camera_4k60_lenses, R.string.desc_camera_4k60_lenses, true);
             switchPref(cat, ctx, KEY_CAMERA_4K120_SLOWMO, R.string.title_camera_4k120_slowmo, R.string.desc_camera_4k120_slowmo, true);
             switchPref(cat, ctx, KEY_CAMERA_FRONT_4K60, R.string.title_camera_front_4k60, R.string.desc_camera_front_4k60, true);
-            switchPref(cat, ctx, KEY_CAMERA_8K_LENSES, R.string.title_camera_8k_lenses, R.string.desc_camera_8k_lenses, false);
             switchPref(cat, ctx, KEY_CAMERA_JPEG_100, R.string.title_camera_jpeg_100, R.string.desc_camera_jpeg_100, true);
             switchPref(cat, ctx, KEY_CAMERA_SHUTTER_MUTE, R.string.title_camera_shutter_mute, R.string.desc_camera_shutter_mute, true);
             switchPref(cat, ctx, KEY_CAMERA_SKIP_POSTPROC, R.string.title_camera_skip_postproc, R.string.desc_camera_skip_postproc, false);

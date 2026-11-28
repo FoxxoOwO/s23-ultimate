@@ -46,8 +46,6 @@ public class HookEntry extends XposedModule {
     private static final String PREF_CAM_FRONT_4K60 = "pref_camera_front_4k60";
 
     /** Camera: 8K video entries get physical-zoom-supported="true" (optical lens switching). */
-    private static final String PREF_CAM_8K_LENSES = "pref_camera_8k_lenses";
-
     /** Camera: skip the picture post-processing node chains (HDR fusion, AI ISP, SR, beauty...). */
     private static final String PREF_CAM_SKIP_POSTPROC = "pref_camera_skip_postproc";
 
@@ -96,7 +94,6 @@ public class HookEntry extends XposedModule {
     private volatile boolean mCamShutterMute = true;
     private volatile boolean mCam4k120SlowMo = true;
     private volatile boolean mCamFront4k60 = true;
-    private volatile boolean mCam8kLenses;
     private volatile int mForcedTagCount;
     private int mCamResolutionPatchCount;
     private volatile boolean mCamPrefsLoaded;
@@ -371,7 +368,6 @@ public class HookEntry extends XposedModule {
     private static final String FEATURE_TOUCH_AF = "touch-af";
     private static final String FEATURE_PHYSICAL_ZOOM = "physical-zoom-supported";
     /** Prefix shared by every 8K camcorder entry (7680x4320 and 7680x3296, all frame rates). */
-    private static final String BACK_8K_PREFIX = "BACK_CAMCORDER_RESOLUTION_FEATURE_MAP_7680X";
     private static final String FEATURE_SUPPORTED_MODE = "supported-mode";
     private static final String FEATURE_VALUE = "value";
     private static final String MODE_SLOW_MOTION = "slow_motion";
@@ -449,7 +445,6 @@ public class HookEntry extends XposedModule {
         mCamShutterMute = isPref(PREF_CAM_SHUTTER_MUTE, true);
         mCam4k120SlowMo = isPref(PREF_CAM_4K120_SLOWMO, true);
         mCamFront4k60 = isPref(PREF_CAM_FRONT_4K60, true);
-        mCam8kLenses = isPref(PREF_CAM_8K_LENSES, false);
         try {
             hookAllMethods(EnumMap.class, "put", chain -> {
                 List<Object> args = chain.getArgs();
@@ -534,10 +529,9 @@ public class HookEntry extends XposedModule {
         mCamLenses = isPref("pref_camera_4k60_lenses", true);
         mCam4k120SlowMo = isPref(PREF_CAM_4K120_SLOWMO, true);
         mCamFront4k60 = isPref(PREF_CAM_FRONT_4K60, true);
-        mCam8kLenses = isPref(PREF_CAM_8K_LENSES, false);
         mCamPrefsLoaded = true;
         Log.i(TAG, "Camcorder prefs loaded: 4k60=" + mCamLenses + " 4k120=" + mCam4k120SlowMo
-                + " front4k60=" + mCamFront4k60 + " 8kLenses=" + mCam8kLenses);
+                + " front4k60=" + mCamFront4k60);
     }
 
     /**
@@ -556,18 +550,16 @@ public class HookEntry extends XposedModule {
         boolean wantSlowMo = mCam4k120SlowMo
                 && (BACK_UHD_120.equals(tag) || FRONT_UHD_120.equals(tag) || BACK_WIDE_UHD_120.equals(tag));
         boolean wantFrontAf = mCamFront4k60 && FRONT_UHD_60.equals(tag);
-        boolean want8k = tag.startsWith(BACK_8K_PREFIX) && mCam8kLenses;
-        if (!wantLenses && !wantSlowMo && !wantFrontAf && !want8k) return original;
+        if (!wantLenses && !wantSlowMo && !wantFrontAf) return original;
 
         java.util.Map src = (java.util.Map) original;
         Object modeObj = src.get(FEATURE_SUPPORTED_MODE);
         String mode = modeObj == null ? "" : modeObj.toString();
-        boolean seamlessMissing = wantLenses && !"true".equals(String.valueOf(src.get(FEATURE_SEAMLESS_ZOOM)));
+        boolean seamlessMissing = wantLenses
+                && !"true".equals(String.valueOf(src.get(FEATURE_SEAMLESS_ZOOM)));
         boolean slowMoMissing = wantSlowMo && !mode.contains(MODE_SLOW_MOTION);
         boolean touchAfMissing = wantFrontAf && !"true".equals(String.valueOf(src.get(FEATURE_TOUCH_AF)));
-        boolean physicalZoomMissing = want8k && mCam8kLenses
-                && !"true".equals(String.valueOf(src.get(FEATURE_PHYSICAL_ZOOM)));
-        if (!seamlessMissing && !slowMoMissing && !touchAfMissing && !physicalZoomMissing) {
+        if (!seamlessMissing && !slowMoMissing && !touchAfMissing) {
             return original;
         }
 
@@ -586,14 +578,9 @@ public class HookEntry extends XposedModule {
         if (touchAfMissing) {
             patched.put(FEATURE_TOUCH_AF, "true");
         }
-        if (physicalZoomMissing) {
-            patched.put(FEATURE_PHYSICAL_ZOOM, "true");
-        }
         int n = mCamResolutionPatchCount++;
         if (n < 40) {
-            Log.i(TAG, "Map query " + tag
-                    + " physical-zoom=" + src.get(FEATURE_PHYSICAL_ZOOM)
-                    + " mode=" + mode + " -> patched=true");
+            Log.i(TAG, "Map query " + tag + " mode=" + mode + " -> patched=true");
         }
         return patched;
     }
