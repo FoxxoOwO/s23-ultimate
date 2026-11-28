@@ -16,12 +16,14 @@ import android.widget.ImageButton;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.widget.Toolbar;
 import androidx.preference.Preference;
 import androidx.preference.PreferenceCategory;
 import androidx.preference.PreferenceFragmentCompat;
 import androidx.preference.PreferenceScreen;
 import androidx.preference.SwitchPreferenceCompat;
 
+import com.google.android.material.appbar.CollapsingToolbarLayout;
 import com.s23.enhancements.AppUpdater;
 import com.s23.enhancements.R;
 import com.s23.enhancements.StatusBarActions;
@@ -201,15 +203,26 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
-        // targetSdk 35 draws edge-to-edge: the header is static now, so just move the whole
-        // layout below the status bar.
-        View rootLayout = findViewById(R.id.root);
+        Toolbar toolbar = findViewById(R.id.toolbar);
+        setSupportActionBar(toolbar);
+
+        // targetSdk 35 draws edge-to-edge and the SESL theme does not inset the decor. Pad the
+        // root by the status-bar height and clip to it, so the collapsing header is cut off at the
+        // status bar instead of being drawn underneath the clock.
+        android.view.ViewGroup frame = findViewById(android.R.id.content);
+        View rootLayout = frame == null ? null : frame.getChildAt(0);
         if (rootLayout != null) {
             rootLayout.setOnApplyWindowInsetsListener((v, insets) -> {
                 int top = insets.getInsets(android.view.WindowInsets.Type.statusBars()).top;
                 v.setPadding(0, top, 0, 0);
                 return insets;
             });
+        }
+
+        CollapsingToolbarLayout collapsing = findViewById(R.id.collapsing_toolbar);
+        if (collapsing != null) {
+            collapsing.setTitle(getString(R.string.app_name));
+            collapsing.seslSetSubtitle(getString(R.string.app_subtitle));
         }
 
         mPrefs = getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
