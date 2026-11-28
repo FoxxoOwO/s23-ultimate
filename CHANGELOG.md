@@ -5,7 +5,7 @@ All notable changes to **S23 Enhancer** are documented in this file.
 ## [3.3] - 2026-11-28
 
 ### Fixed
-- The app header no longer slides under the status bar on Android 15+ (edge-to-edge): it is now a static title block, so nothing overlaps the clock while scrolling.
+- The collapsing header no longer slides underneath the status bar on Android 15+ (edge-to-edge). The root is padded by the status-bar height and clipped there, so the header is cut off (hidden) at the status bar instead of being drawn behind the clock, while the settings list still scrolls underneath it.
 - **Battery pill width** (`pref_sb_battery_pill_width`) is now applied in `com.android.systemui.battery.SamsungBatteryMeasurePolicy#measure-3p2s80s` instead of the `BatteryLayoutState` constructor, so the value is recomputed on every layout instead of being frozen at the first composition. The original width is cached per layout state in a `WeakHashMap`, so repeated measures never shrink the pill twice.
 - The shrink range now scales with the space Samsung actually reserves: `target = original - (original - min) * value / 100`, where `min = iconWidthPx + totalHeightPx` keeps the icon and both rounded ends. `0 %` still equals Samsung's default layout, and the pill can no longer collapse into a circle.
 - Removed the `SamsungBatteryMeterDrawable#shouldShowPercentageIcon` override. It made One UI draw the battery as a plain circle whenever the percentage was hidden, which is why the pill sometimes lost its shape.
