@@ -15,7 +15,9 @@
     <string name="title_camera_4k60_lenses">Přepínání objektivů ve 4K60</string>
     <string name="desc_camera_4k60_lenses">Umožní přepínat mezi objektivy 0,6x, 1x, 3x a 10x při 4K 60 sn./s bez přechodu na digitální výřez.</string>
     <string name="title_camera_4k120_slowmo">4K120 zpomalené video</string>
-    <string name="desc_camera_4k120_slowmo">Odemkne rozlišení 3840x2160 při 120 sn./s v režimu Zpomalený záběr (skrytá položka tabulky rozlišení).</string>
+    <string name="desc_camera_4k120_slowmo">Odemkne rozlišení 3840x2160 a 3840x1644 při 120 sn./s v režimu Zpomalený záběr (skryté položky tabulky rozlišení).</string>
+    <string name="title_camera_front_4k60">Přední kamera 4K60 – ostření dotykem</string>
+    <string name="desc_camera_front_4k60">Zapne ostření dotykem na přední kameru při nahrávání 3840x2160 v 60 sn./s (stock mapa to vypíná jen pro toto rozlišení).</string>
     <string name="title_camera_jpeg_100">100% kvalita JPEG</string>
     <string name="title_camera_shutter_mute">Ztlumení zvuku závěrky</string>
     <string name="title_camera_skip_postproc">Přeskočit post-procesing</string>

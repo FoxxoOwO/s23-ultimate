@@ -2,6 +2,12 @@
 
 All notable changes to **S23 Enhancer** are documented in this file.
 
+## [Unreleased]
+
+### Added
+- **Camera → Front 4K60 Touch AF** (`pref_camera_front_4k60`): stock `FRONT_CAMCORDER_RESOLUTION_FEATURE_MAP_3840X2160_60FPS` ships `touch-af="false"`, so the front camera could not be focused by tapping while recording 4K60. The per-resolution feature map hook now sets it to `true`.
+- **4K120 slow motion in 21:9** — `BACK_CAMCORDER_RESOLUTION_FEATURE_MAP_3840X1644_120FPS` is now covered by the existing *4K120 Slow Motion* toggle: stock keeps it `supported-mode="pro_video"`, the hook appends `slow_motion`.
+
 ## [3.1] - 2026-11-28
 
 ### Changed

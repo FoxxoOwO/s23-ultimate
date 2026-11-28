@@ -42,6 +42,9 @@ public class HookEntry extends XposedModule {
     /** Camera: expose UHD 120 fps in Slow motion (stock feature map keeps it pro_video only). */
     private static final String PREF_CAM_4K120_SLOWMO = "pref_camera_4k120_slowmo";
 
+    /** Camera: touch AF on the front 3840×2160 60 fps video entry (stock keeps touch-af="false"). */
+    private static final String PREF_CAM_FRONT_4K60 = "pref_camera_front_4k60";
+
     /** Camera: skip the picture post-processing node chains (HDR fusion, AI ISP, SR, beauty...). */
     private static final String PREF_CAM_SKIP_POSTPROC = "pref_camera_skip_postproc";
 
@@ -89,6 +92,7 @@ public class HookEntry extends XposedModule {
     private volatile boolean mCamJpeg100 = true;
     private volatile boolean mCamShutterMute = true;
     private volatile boolean mCam4k120SlowMo = true;
+    private volatile boolean mCamFront4k60 = true;
     private volatile int mForcedTagCount;
     private int mCamResolutionPatchCount;
 
@@ -341,9 +345,14 @@ public class HookEntry extends XposedModule {
             "BACK_CAMCORDER_RESOLUTION_FEATURE_MAP_3840X2160_120FPS";
     private static final String FRONT_UHD_120 =
             "FRONT_CAMCORDER_RESOLUTION_FEATURE_MAP_3840X2160_120FPS";
+    private static final String BACK_WIDE_UHD_120 =
+            "BACK_CAMCORDER_RESOLUTION_FEATURE_MAP_3840X1644_120FPS";
+    private static final String FRONT_UHD_60 =
+            "FRONT_CAMCORDER_RESOLUTION_FEATURE_MAP_3840X2160_60FPS";
 
     /** Keys of the "CAMCORDER_RESOLUTION_FEATURE_MAP_*" entry (CameraResolution.FEATURE_INDEX_*). */
     private static final String FEATURE_SEAMLESS_ZOOM = "seamless-zoom-support";
+    private static final String FEATURE_TOUCH_AF = "touch-af";
     private static final String FEATURE_SUPPORTED_MODE = "supported-mode";
     private static final String FEATURE_VALUE = "value";
     private static final String MODE_SLOW_MOTION = "slow_motion";
@@ -420,6 +429,7 @@ public class HookEntry extends XposedModule {
         mCamJpeg100 = isPref("pref_camera_jpeg_100", true);
         mCamShutterMute = isPref(PREF_CAM_SHUTTER_MUTE, true);
         mCam4k120SlowMo = isPref(PREF_CAM_4K120_SLOWMO, true);
+        mCamFront4k60 = isPref(PREF_CAM_FRONT_4K60, true);
         try {
             hookAllMethods(EnumMap.class, "put", chain -> {
                 List<Object> args = chain.getArgs();
@@ -490,7 +500,8 @@ public class HookEntry extends XposedModule {
             }
         }
         Log.i(TAG, "Hooked " + count + " camcorder feature map getters on " + mapCls.getName()
-                + " (4k60Lenses=" + mCamLenses + ", 4k120SlowMotion=" + mCam4k120SlowMo + ")");
+                + " (4k60Lenses=" + mCamLenses + ", 4k120SlowMotion=" + mCam4k120SlowMo
+                + ", front4k60Af=" + mCamFront4k60 + ")");
     }
 
     /**
@@ -505,15 +516,18 @@ public class HookEntry extends XposedModule {
 
         String tag = ((Enum<?>) arg).name();
         boolean wantLenses = mCamLenses && BACK_UHD_60.equals(tag);
-        boolean wantSlowMo = mCam4k120SlowMo && (BACK_UHD_120.equals(tag) || FRONT_UHD_120.equals(tag));
-        if (!wantLenses && !wantSlowMo) return original;
+        boolean wantSlowMo = mCam4k120SlowMo
+                && (BACK_UHD_120.equals(tag) || FRONT_UHD_120.equals(tag) || BACK_WIDE_UHD_120.equals(tag));
+        boolean wantFrontAf = mCamFront4k60 && FRONT_UHD_60.equals(tag);
+        if (!wantLenses && !wantSlowMo && !wantFrontAf) return original;
 
         java.util.Map src = (java.util.Map) original;
         Object modeObj = src.get(FEATURE_SUPPORTED_MODE);
         String mode = modeObj == null ? "" : modeObj.toString();
         boolean seamlessMissing = wantLenses && !"true".equals(String.valueOf(src.get(FEATURE_SEAMLESS_ZOOM)));
         boolean slowMoMissing = wantSlowMo && !mode.contains(MODE_SLOW_MOTION);
-        if (!seamlessMissing && !slowMoMissing) return original;
+        boolean touchAfMissing = wantFrontAf && !"true".equals(String.valueOf(src.get(FEATURE_TOUCH_AF)));
+        if (!seamlessMissing && !slowMoMissing && !touchAfMissing) return original;
 
         java.util.HashMap<Object, Object> patched = new java.util.HashMap<>();
         for (Object entryObj : src.entrySet()) {
@@ -527,10 +541,14 @@ public class HookEntry extends XposedModule {
             patched.put(FEATURE_SUPPORTED_MODE, mode.isEmpty() ? MODE_SLOW_MOTION : mode + "," + MODE_SLOW_MOTION);
             patched.put(FEATURE_VALUE, "true");
         }
+        if (touchAfMissing) {
+            patched.put(FEATURE_TOUCH_AF, "true");
+        }
         int n = mCamResolutionPatchCount++;
         if (n < 8) {
             Log.i(TAG, "Patched " + tag + " seamless-zoom=" + patched.get(FEATURE_SEAMLESS_ZOOM)
-                    + " mode=" + patched.get(FEATURE_SUPPORTED_MODE));
+                    + " mode=" + patched.get(FEATURE_SUPPORTED_MODE)
+                    + " touch-af=" + patched.get(FEATURE_TOUCH_AF));
         }
         return patched;
     }

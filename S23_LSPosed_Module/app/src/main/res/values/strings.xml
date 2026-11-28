@@ -15,7 +15,9 @@
     <string name="title_camera_4k60_lenses">4K60 Lens Switching</string>
     <string name="desc_camera_4k60_lenses">Allows switching between 0.6x, 1x, 3x, and 10x lenses at 4K 60 fps without digital crop fallback.</string>
     <string name="title_camera_4k120_slowmo">4K120 Slow Motion</string>
-    <string name="desc_camera_4k120_slowmo">Unlocks 3840x2160 at 120 fps in Slow Motion mode (hidden resolution map entry).</string>
+    <string name="desc_camera_4k120_slowmo">Unlocks 3840x2160 and 3840x1644 at 120 fps in Slow Motion mode (hidden resolution map entries).</string>
+    <string name="title_camera_front_4k60">Front 4K60 Touch AF</string>
+    <string name="desc_camera_front_4k60">Enables tap-to-focus on the front camera while recording 3840x2160 at 60 fps (stock map disables it for that resolution only).</string>
     <string name="title_camera_jpeg_100">100% JPEG Quality</string>
     <string name="title_camera_shutter_mute">Shutter Sound Mute</string>
     <string name="desc_camera_shutter_mute">Allows muting the camera shutter sound even in regions enforced by CSC lock. Adds the Shutter sound toggle in Camera settings.</string>
