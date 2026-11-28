@@ -2,19 +2,6 @@
 
 All notable changes to **S23 Enhancer** are documented in this file.
 
-## [3.3] - 2026-11-28
-
-### Fixed
-- The collapsing header no longer slides underneath the status bar on Android 15+ (edge-to-edge). The root is padded by the status-bar height and clipped there, so the header is cut off (hidden) at the status bar instead of being drawn behind the clock, while the settings list still scrolls underneath it.
-- **Battery pill width** (`pref_sb_battery_pill_width`) is now applied in `com.android.systemui.battery.SamsungBatteryMeasurePolicy#measure-3p2s80s` instead of the `BatteryLayoutState` constructor, so the value is recomputed on every layout instead of being frozen at the first composition. The original width is cached per layout state in a `WeakHashMap`, so repeated measures never shrink the pill twice.
-- The shrink range now scales with the space Samsung actually reserves: `target = original - (original - min) * value / 100`, where `min = iconWidthPx + totalHeightPx` keeps the icon and both rounded ends. `0 %` still equals Samsung's default layout, and the pill can no longer collapse into a circle.
-- Removed the `SamsungBatteryMeterDrawable#shouldShowPercentageIcon` override. It made One UI draw the battery as a plain circle whenever the percentage was hidden, which is why the pill sometimes lost its shape.
-- The companion app writes `s23enh_cmd_restart_systemui` after a pill-width change, because Compose does not remeasure the status bar on a preference write alone. The hide-percentage toggle leaves the restart to the user, as its row already says one is required.
-
-### Changed
-- **Status Bar → Restart SystemUI** now states that the restart needs root access granted to S23 Enhancer, both in the row summary and in the confirmation dialog.
-- Changing a setting that only applies after a SystemUI restart (`pref_sb_hide_battery_pct`, `pref_sb_battery_pill_width`) reveals a floating restart button in the bottom-right corner of the app, so the restart is one tap away instead of a trip back to the settings row.
-
 ## [3.0] - 2026-11-28
 
 ### Added
@@ -23,25 +10,27 @@ All notable changes to **S23 Enhancer** are documented in this file.
   - Hooks `com.samsung.android.camera.core2.node.NodeChain#enableNodeChain` and refuses to enable the 25 processing chains from `NodeChainKeyContainer`; a disabled chain passes its input through unchanged. Encoding, EXIF, watermark and filter chains stay enabled, and video recording is unaffected.
   - Pref is read through the app's own `ActivityThread#currentApplication` context (`isPrefAppCtx`), because `ActivityThread#getSystemContext` belongs to package `android` and every `Settings.Global` read through it throws `SecurityException: Given calling package android does not match caller's uid` in app processes.
   - Added toggle in the **Camera** section of [MainActivity](S23_LSPosed_Module/app/src/main/java/com/s23/enhancements/ui/MainActivity.java) with English and Czech (`values-cs`) strings.
-
-## [3.2] - 2026-11-28
-
-### Added
+- **Camera settings → Skip post-processing switch** ([HookEntry#hookCameraSettingsToggle](S23_LSPosed_Module/app/src/main/java/com/s23/enhancements/HookEntry.java)):
+  - The bypass is also controllable from inside the Camera app: the switch is injected into the Camera settings screen (`sc.p1#onCreatePreferences`) and stored in the Camera's own preferences (`s23enh_skip_postproc` in `com.sec.android.app.camera_preferences`), so it takes effect without the companion app.
+  - `onResume` re-attaches the row's click listener, because the Camera settings fragment overwrites the listener of every row with its own and silently drops unknown keys.
+  - The stored value is read tolerantly (Boolean or String), since Samsung's settings framework may persist it as a string. The companion-app toggle keeps working as the default until the in-camera switch is used.
 - **Status bar → Hide battery percentage** (`pref_sb_hide_battery_pct`, [SystemUiHooks#hookBatteryPercent](S23_LSPosed_Module/app/src/main/java/com/s23/enhancements/SystemUiHooks.java)):
   - Keeps Samsung's battery pill in the status bar but drops the number inside it. The percentage is not driven by a setting on One UI 9: `shouldShowText` in the Compose battery layout is hardcoded to `true`, so `display_battery_percentage`, `status_bar_show_battery_percent`, `battery_percent` and `show_battery_percent` in `Settings.System`/`Secure`/`Global` change nothing.
   - Hooks the Compose draw lambda `com.android.systemui.battery.view.SamsungBatteryComposeViewKt$$ExternalSyntheticLambda0#invoke` and blanks its captured text (`f$3`) before `drawText` runs, so the pill keeps its icon and level fill.
 - **Status bar → Battery pill width** (`pref_sb_battery_pill_width`, `0–100 %`):
   - `0 %` (default) keeps Samsung's layout, which permanently reserves room for three digits; higher values give that space back and shrink the pill towards just the icon.
-  - Applied by hooking the `com.android.systemui.battery.BatteryLayoutState` constructor and subtracting `measureText("100") × value / 100` from `totalWidthPx`.
+  - Applied live by hooking `com.android.systemui.battery.SamsungBatteryMeasurePolicy#measure-3p2s80s`, so the value is recomputed on every layout instead of being frozen at the first composition. The shrink scales with the reserved space: `target = original - (original - min) * value / 100`, where `min = iconWidthPx + 0.25 × totalHeightPx`, so the pill can be reduced to an icon-only circle.
+  - The original width is cached per layout state in a `WeakHashMap`, so repeated measures never shrink the pill twice.
 
-## [3.1] - 2026-11-28
+### Fixed
+- The collapsing header no longer slides underneath the status bar on Android 15+ (edge-to-edge): an opaque view sized from the window insets covers the status-bar band, so no title text is ever drawn behind the clock.
+- Removed the `SamsungBatteryMeterDrawable#shouldShowPercentageIcon` override. It made One UI draw the battery as a plain circle whenever the percentage was hidden, which is why the pill sometimes lost its shape.
+- The app no longer crashes on launch: the floating restart button was a `FloatingActionButton`, and `AppTheme` (parent `Theme.AppCompat.DayNight.NoActionBar`) lacks the SESL9/Material attributes it needs (`Failed to resolve attribute at index 2`).
 
-### Added
-- **Camera settings → Skip post-processing switch** ([HookEntry#hookCameraSettingsToggle](S23_LSPosed_Module/app/src/main/java/com/s23/enhancements/HookEntry.java)):
-  - The bypass is now controllable from inside the Camera app: the switch is injected into the Camera settings screen (`sc.p1#onCreatePreferences`) and stored in the Camera's own preferences (`s23enh_skip_postproc` in `com.sec.android.app.camera_preferences`), so it takes effect without the companion app.
-  - `onResume` re-attaches the row's click listener, because the Camera settings fragment overwrites the listener of every row with its own and silently drops unknown keys.
-  - The stored value is read tolerantly (Boolean or String), since Samsung's settings framework may persist it as a string.
-  - The companion-app toggle keeps working as the default until the in-camera switch is used; its value wins afterwards.
+### Changed
+- The floating restart button appears when a setting that needs a SystemUI restart (`pref_sb_hide_battery_pct`, `pref_sb_battery_pill_width`) changes, and is labelled **Apply** so the required tap is obvious.
+- The companion app writes `s23enh_cmd_restart_systemui` after the restart tap, because Compose does not remeasure the status bar on a preference write alone. The hide-percentage toggle leaves the restart to the user.
+- **Status Bar → Restart SystemUI** now states that the restart needs root access granted to S23 Enhancer, both in the row summary and in the confirmation dialog.
 
 ## [2.9] - 2026-11-28
 

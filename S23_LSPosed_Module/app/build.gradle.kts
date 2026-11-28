@@ -10,8 +10,8 @@ android {
         applicationId = "com.s23.enhancements"
         minSdk = 30
         targetSdk = 35
-        versionCode = 33
-        versionName = "3.3"
+        versionCode = 30
+        versionName = "3.0"
     }
 
     compileOptions {
