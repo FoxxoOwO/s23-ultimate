@@ -45,7 +45,6 @@ public class HookEntry extends XposedModule {
     /** Camera: touch AF on the front 3840×2160 60 fps video entry (stock keeps touch-af="false"). */
     private static final String PREF_CAM_FRONT_4K60 = "pref_camera_front_4k60";
 
-    /** Camera: 8K video entries get physical-zoom-supported="true" (optical lens switching). */
     /** Camera: skip the picture post-processing node chains (HDR fusion, AI ISP, SR, beauty...). */
     private static final String PREF_CAM_SKIP_POSTPROC = "pref_camera_skip_postproc";
 
@@ -366,8 +365,6 @@ public class HookEntry extends XposedModule {
     /** Keys of the "CAMCORDER_RESOLUTION_FEATURE_MAP_*" entry (CameraResolution.FEATURE_INDEX_*). */
     private static final String FEATURE_SEAMLESS_ZOOM = "seamless-zoom-support";
     private static final String FEATURE_TOUCH_AF = "touch-af";
-    private static final String FEATURE_PHYSICAL_ZOOM = "physical-zoom-supported";
-    /** Prefix shared by every 8K camcorder entry (7680x4320 and 7680x3296, all frame rates). */
     private static final String FEATURE_SUPPORTED_MODE = "supported-mode";
     private static final String FEATURE_VALUE = "value";
     private static final String MODE_SLOW_MOTION = "slow_motion";
