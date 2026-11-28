@@ -12,7 +12,6 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.View;
-import android.widget.ImageButton;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
@@ -206,15 +205,17 @@ public class MainActivity extends AppCompatActivity {
         Toolbar toolbar = findViewById(R.id.toolbar);
         setSupportActionBar(toolbar);
 
-        // targetSdk 35 draws edge-to-edge and the SESL theme does not inset the decor. Pad the
-        // root by the status-bar height and clip to it, so the collapsing header is cut off at the
-        // status bar instead of being drawn underneath the clock.
-        android.view.ViewGroup frame = findViewById(android.R.id.content);
-        View rootLayout = frame == null ? null : frame.getChildAt(0);
-        if (rootLayout != null) {
+        // targetSdk 35 draws edge-to-edge, so the status bar is transparent. Cover that band with
+        // an opaque view; otherwise the collapsing header shows through behind the clock.
+        View scrim = findViewById(R.id.status_bar_scrim);
+        View rootLayout = findViewById(R.id.root);
+        if (scrim != null && rootLayout != null) {
             rootLayout.setOnApplyWindowInsetsListener((v, insets) -> {
                 int top = insets.getInsets(android.view.WindowInsets.Type.statusBars()).top;
-                v.setPadding(0, top, 0, 0);
+                if (scrim.getLayoutParams().height != top) {
+                    scrim.getLayoutParams().height = top;
+                    scrim.requestLayout();
+                }
                 return insets;
             });
         }
@@ -243,7 +244,7 @@ public class MainActivity extends AppCompatActivity {
         AppUpdater.checkOnStartup(this, mPrefs);
     }
 
-    private ImageButton mRestartFab;
+    private View mRestartFab;
 
     // Prefs that only take effect after a SystemUI restart surface the restart button
     static boolean needsSystemUiRestart(String key) {
