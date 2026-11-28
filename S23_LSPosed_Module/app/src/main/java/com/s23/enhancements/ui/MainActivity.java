@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.net.Uri;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -14,6 +15,8 @@ import android.provider.Settings;
 import android.view.View;
 import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.Toolbar;
 import androidx.preference.Preference;
@@ -28,7 +31,11 @@ import com.s23.enhancements.R;
 import com.s23.enhancements.StatusBarActions;
 import com.s23.enhancements.ui.oneui.OneUiDialog;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -37,6 +44,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+
+import org.json.JSONObject;
 
 /**
  * Companion app main screen built with SESL9 (One UI 9) AppBarLayout,
@@ -404,6 +413,75 @@ public class MainActivity extends AppCompatActivity {
             addStatusBarTapsSection(screen, ctx);
             addNotificationsSection(screen, ctx);
             addSystemSection(screen, ctx);
+            addBackupSection(screen, ctx);
+
+            mExportLauncher = registerForActivityResult(
+                    new ActivityResultContracts.CreateDocument("application/json"), this::exportSettings);
+            mImportLauncher = registerForActivityResult(
+                    new ActivityResultContracts.OpenDocument(), this::importSettings);
+        }
+
+        private ActivityResultLauncher<String> mExportLauncher;
+        private ActivityResultLauncher<String[]> mImportLauncher;
+
+        private void addBackupSection(PreferenceScreen screen, Context ctx) {
+            PreferenceCategory cat = category(screen, ctx, R.string.sec_backup);
+            Preference export = actionPref(cat, ctx, R.string.title_export_settings);
+            export.setSummary(R.string.desc_export_settings);
+            export.setOnPreferenceClickListener(p -> {
+                if (mExportLauncher != null) mExportLauncher.launch("s23enhancer-settings.json");
+                return true;
+            });
+            Preference importPref = actionPref(cat, ctx, R.string.title_import_settings);
+            importPref.setSummary(R.string.desc_import_settings);
+            importPref.setOnPreferenceClickListener(p -> {
+                if (mImportLauncher != null) mImportLauncher.launch(new String[]{"application/json"});
+                return true;
+            });
+        }
+
+        private void exportSettings(Uri uri) {
+            if (uri == null) return;
+            try (OutputStream os = requireContext().getContentResolver().openOutputStream(uri)) {
+                if (os == null) throw new IllegalStateException("no stream");
+                JSONObject out = new JSONObject();
+                for (Map.Entry<String, ?> e : prefs().getAll().entrySet()) {
+                    out.put(e.getKey(), e.getValue());
+                }
+                os.write(out.toString(2).getBytes(StandardCharsets.UTF_8));
+                toast(getString(R.string.toast_settings_exported));
+            } catch (Throwable t) {
+                toast(getString(R.string.toast_settings_io_failed));
+            }
+        }
+
+        private void importSettings(Uri uri) {
+            if (uri == null) return;
+            try (InputStream is = requireContext().getContentResolver().openInputStream(uri)) {
+                if (is == null) throw new IllegalStateException("no stream");
+                ByteArrayOutputStream buf = new ByteArrayOutputStream();
+                byte[] chunk = new byte[8192];
+                int n;
+                while ((n = is.read(chunk)) > 0) buf.write(chunk, 0, n);
+                JSONObject in = new JSONObject(new String(buf.toByteArray(), StandardCharsets.UTF_8));
+
+                SharedPreferences.Editor ed = prefs().edit();
+                for (java.util.Iterator<String> it = in.keys(); it.hasNext(); ) {
+                    String key = it.next();
+                    Object v = in.get(key);
+                    if (v instanceof Boolean) ed.putBoolean(key, (Boolean) v);
+                    else if (v instanceof Integer) ed.putInt(key, (Integer) v);
+                    else if (v instanceof Number) ed.putFloat(key, ((Number) v).floatValue());
+                    else ed.putString(key, String.valueOf(v));
+                }
+                ed.apply();
+                host().syncAllPrefsToGlobal();
+                host().markRestartPending();
+                toast(getString(R.string.toast_settings_imported));
+                if (getActivity() != null) getActivity().recreate();
+            } catch (Throwable t) {
+                toast(getString(R.string.toast_settings_io_failed));
+            }
         }
 
         @Override

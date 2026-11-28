@@ -2,6 +2,11 @@
 
 All notable changes to **S23 Enhancer** are documented in this file.
 
+## [Unreleased]
+
+### Added
+- **Backup → Export / Import settings**: writes every companion-app preference into a JSON file of your choice and restores them from one, then mirrors the values into `Settings.Global` and offers the SystemUI restart. Imported files are read tolerantly (Boolean, integer, float or string values).
+
 ## [3.0] - 2026-11-28
 
 ### Added
