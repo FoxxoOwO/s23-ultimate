@@ -256,7 +256,6 @@ public class MainActivity extends AppCompatActivity {
     }
 
     void restartSystemUiNow() {
-        Toast.makeText(this, R.string.toast_restarting_systemui, Toast.LENGTH_SHORT).show();
         if (mRestartFab != null) mRestartFab.setVisibility(View.GONE);
         try {
             Settings.Global.putLong(getContentResolver(),
@@ -264,14 +263,18 @@ public class MainActivity extends AppCompatActivity {
         } catch (Throwable ignored) {
         }
         new Thread(() -> {
+            boolean ok = false;
             try {
-                Thread.sleep(400L);
                 Process p = Runtime.getRuntime().exec(new String[]{
                         "su", "-c", "killall com.android.systemui 2>/dev/null || pkill -x com.android.systemui 2>/dev/null"
                 });
-                p.waitFor();
+                ok = p.waitFor() == 0;
             } catch (Throwable ignored) {
             }
+            final boolean restarted = ok;
+            runOnUiThread(() -> Toast.makeText(this,
+                    restarted ? R.string.toast_restarting_systemui : R.string.toast_no_root,
+                    Toast.LENGTH_LONG).show());
         }, "s23enh-restart-sysui").start();
     }
 

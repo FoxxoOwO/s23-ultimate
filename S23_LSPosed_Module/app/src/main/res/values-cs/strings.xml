@@ -307,4 +307,5 @@
     <string name="update_no_apk">Otevírám stránku vydání v prohlížeči…</string>
     <string name="fab_restart_systemui">Restartovat SystemUI pro použití změn</string>
     <string name="fab_apply">Aplikovat</string>
+    <string name="toast_no_root">Bez rootu nelze SystemUI restartovat. Udělte aplikaci S23 Enhancer root.</string>
 </resources>
