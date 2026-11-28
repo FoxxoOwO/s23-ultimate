@@ -344,13 +344,6 @@ public class HookEntry extends XposedModule {
 
     /** Keys of the "CAMCORDER_RESOLUTION_FEATURE_MAP_*" entry (CameraResolution.FEATURE_INDEX_*). */
     private static final String FEATURE_SEAMLESS_ZOOM = "seamless-zoom-support";
-    /**
-     * "physical-zoom-supported" makes the app switch the whole camera device when the user taps a
-     * lens (CommonEngine#switchCameraInternal) instead of zooming seamlessly inside one session; that
-     * switch is what freezes a UHD 60 recording and drops EIS. The 30 fps entry keeps it false, so
-     * the UHD 60 entry is aligned with it here.
-     */
-    private static final String FEATURE_PHYSICAL_ZOOM = "physical-zoom-supported";
     private static final String FEATURE_SUPPORTED_MODE = "supported-mode";
     private static final String FEATURE_VALUE = "value";
     private static final String MODE_SLOW_MOTION = "slow_motion";
@@ -519,9 +512,8 @@ public class HookEntry extends XposedModule {
         Object modeObj = src.get(FEATURE_SUPPORTED_MODE);
         String mode = modeObj == null ? "" : modeObj.toString();
         boolean seamlessMissing = wantLenses && !"true".equals(String.valueOf(src.get(FEATURE_SEAMLESS_ZOOM)));
-        boolean physicalZoomStuck = wantLenses && !"false".equals(String.valueOf(src.get(FEATURE_PHYSICAL_ZOOM)));
         boolean slowMoMissing = wantSlowMo && !mode.contains(MODE_SLOW_MOTION);
-        if (!seamlessMissing && !physicalZoomStuck && !slowMoMissing) return original;
+        if (!seamlessMissing && !slowMoMissing) return original;
 
         java.util.HashMap<Object, Object> patched = new java.util.HashMap<>();
         for (Object entryObj : src.entrySet()) {
@@ -531,9 +523,6 @@ public class HookEntry extends XposedModule {
         if (seamlessMissing) {
             patched.put(FEATURE_SEAMLESS_ZOOM, "true");
         }
-        if (physicalZoomStuck) {
-            patched.put(FEATURE_PHYSICAL_ZOOM, "false");
-        }
         if (slowMoMissing) {
             patched.put(FEATURE_SUPPORTED_MODE, mode.isEmpty() ? MODE_SLOW_MOTION : mode + "," + MODE_SLOW_MOTION);
             patched.put(FEATURE_VALUE, "true");
@@ -541,7 +530,6 @@ public class HookEntry extends XposedModule {
         int n = mCamResolutionPatchCount++;
         if (n < 8) {
             Log.i(TAG, "Patched " + tag + " seamless-zoom=" + patched.get(FEATURE_SEAMLESS_ZOOM)
-                    + " physical-zoom=" + patched.get(FEATURE_PHYSICAL_ZOOM)
                     + " mode=" + patched.get(FEATURE_SUPPORTED_MODE));
         }
         return patched;
