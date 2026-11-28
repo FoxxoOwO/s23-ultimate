@@ -307,4 +307,12 @@
     <string name="update_no_apk">Otevírám stránku vydání v prohlížeči…</string>
     <string name="fab_restart_systemui">Restartovat SystemUI pro použití změn</string>
     <string name="fab_apply">Aplikovat</string>
+    <string name="sec_backup">Záloha</string>
+    <string name="title_export_settings">Exportovat nastavení</string>
+    <string name="desc_export_settings">Uloží aktuální nastavení do JSON souboru, který vyberete.</string>
+    <string name="title_import_settings">Importovat nastavení</string>
+    <string name="desc_import_settings">Načte nastavení z JSON souboru a označí vyžadovaný restart SystemUI.</string>
+    <string name="toast_settings_exported">Nastavení exportováno</string>
+    <string name="toast_settings_imported">Nastavení importováno</string>
+    <string name="toast_settings_io_failed">Soubor se nepodařilo načíst nebo zapsat</string>
 </resources>
