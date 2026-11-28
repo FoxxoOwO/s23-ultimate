@@ -2,7 +2,7 @@
 
 All notable changes to **S23 Enhancer** are documented in this file.
 
-## [Unreleased]
+## [3.1] - 2026-11-28
 
 ### Changed
 - **Apply button only when SystemUI really is outdated**: an audit of every toggle showed that all status-bar options (including hide percentage and pill width) are applied live by the `Settings.Global` observer in `SystemUiHooks#registerRestartTriggers`, so they never need a restart. `SystemUiHooks#initOnce` now publishes its start time to `s23enh_sysui_started_at`, and `MainActivity#systemUiOutdated()` shows the floating Apply button only when that timestamp predates the module's `lastUpdateTime` — i.e. when SystemUI is still running hooks from an older build.
