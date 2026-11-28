@@ -307,4 +307,5 @@
     <string name="update_no_apk">Opening release page in browser…</string>
     <string name="fab_restart_systemui">Restart SystemUI to apply changes</string>
     <string name="fab_apply">Apply</string>
+    <string name="toast_no_root">No root access — SystemUI cannot be restarted. Grant root to S23 Enhancer.</string>
 </resources>
