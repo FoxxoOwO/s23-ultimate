@@ -1517,8 +1517,8 @@ final class SystemUiHooks {
             }
             int target = original;
             int pct = Math.min(100, sPrefPillWidth);
-            // widest shrink that still keeps a capsule: icon plus one rounded end per side
-            int minW = fPillIcon.getInt(state) + fPillHeight.getInt(state);
+            // widest shrink that still keeps a capsule around the icon: icon plus a small gap
+            int minW = fPillIcon.getInt(state) + Math.round(fPillHeight.getInt(state) * 0.25f);
             if (sPrefHideBatteryPct && pct > 0 && original > minW) {
                 target = original - Math.round((original - minW) * pct / 100f);
             }
