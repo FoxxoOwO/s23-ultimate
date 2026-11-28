@@ -248,24 +248,54 @@ public class MainActivity extends AppCompatActivity {
         if (mRestartFab != null) {
             mRestartFab.setOnClickListener(v -> restartSystemUiNow());
         }
-
+        refreshRestartFab();
         syncAllPrefsToGlobal();
         AppUpdater.checkOnStartup(this, mPrefs);
     }
 
     private View mRestartFab;
 
-    // Prefs that only take effect after a SystemUI restart surface the restart button
-    static boolean needsSystemUiRestart(String key) {
-        return KEY_SB_HIDE_BATTERY_PCT.equals(key) || KEY_SB_PILL_WIDTH.equals(key);
+    /**
+     * Every status bar toggle is applied live by the SystemUI pref observer, so the only case that
+     * still needs a restart is a SystemUI process started by an older build of this module (after
+     * an update the running hooks are the previous version).
+     */
+    boolean systemUiOutdated() {
+        long started = 0L;
+        try {
+            started = Settings.Global.getLong(getContentResolver(), GLOBAL_PREFIX + "sysui_started_at", 0L);
+        } catch (Throwable ignored) {
+        }
+        long installed;
+        try {
+            installed = getPackageManager().getPackageInfo(getPackageName(), 0).lastUpdateTime;
+        } catch (Throwable t) {
+            return false;
+        }
+        // No marker at all means the running SystemUI predates this feature (or this build).
+        return started == 0L || started < installed;
     }
 
+    void refreshRestartFab() {
+        if (mRestartFab != null && (systemUiOutdated() || mRestartPending) && !isFinishing()) {
+            mRestartFab.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private boolean mRestartPending;
+
     void markRestartPending() {
-        if (mRestartFab != null && !isFinishing()) mRestartFab.setVisibility(View.VISIBLE);
+        mRestartPending = true;
+        refreshRestartFab();
+    }
+
+    void clearRestartPending() {
+        mRestartPending = false;
     }
 
     void restartSystemUiNow() {
         Toast.makeText(this, R.string.toast_restarting_systemui, Toast.LENGTH_SHORT).show();
+        clearRestartPending();
         if (mRestartFab != null) mRestartFab.setVisibility(View.GONE);
         try {
             Settings.Global.putLong(getContentResolver(),
@@ -503,6 +533,7 @@ public class MainActivity extends AppCompatActivity {
             syncStatusBarSummaries();
             syncVibrateStrengthSummary();
             syncDependencies();
+            host().refreshRestartFab();
         }
 
         @Override
@@ -570,7 +601,7 @@ public class MainActivity extends AppCompatActivity {
                 boolean checked = Boolean.TRUE.equals(newVal);
                 prefs().edit().putBoolean(key, checked).apply();
                 host().mirrorToGlobal(key, checked);
-                if (needsSystemUiRestart(key)) host().markRestartPending();
+                if (host().systemUiOutdated()) host().markRestartPending();
                 syncDependencies();
                 toast(getString(R.string.toast_saved));
                 return true;

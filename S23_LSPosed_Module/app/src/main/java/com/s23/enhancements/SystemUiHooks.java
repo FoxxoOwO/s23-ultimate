@@ -586,6 +586,12 @@ final class SystemUiHooks {
         sNotifIconsId = res.getIdentifier("notificationIcons", "id", SYSUI_PKG);
 
         refreshPrefCache(sModule);
+        // Lets the companion app tell whether this process was started by the current module build.
+        try {
+            Settings.Global.putLong(sAppCtx.getContentResolver(), GLOBAL_PREFIX + "sysui_started_at",
+                    System.currentTimeMillis());
+        } catch (Throwable ignored) {
+        }
         registerRestartTriggers(sAppCtx);
         startShiftLoop();
         Log.i(TAG, "SystemUiHooks initialized: clockId=" + sClockId
