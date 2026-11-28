@@ -5,6 +5,10 @@ All notable changes to **S23 Enhancer** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Camera → 8K Optical Lenses** (`pref_camera_8k_lenses`): sets `physical-zoom-supported="true"` on every `BACK_CAMCORDER_RESOLUTION_FEATURE_MAP_7680X*` entry, so the wide/tele/super-tele lenses can be switched while recording 8K.
+
+### Fixed
+- **Camera toggles that default to "off" could never be turned on**: the resolution-map hook is installed before `ActivityThread.currentApplication()` exists in the camera process, so the `isPref()` reads made at install time always fell back to the defaults (toggles defaulting to `true` only looked like they worked). `HookEntry#reloadCamPrefs()` now re-reads them on the first resolution-map lookup, and `systemContext()` prefers the app context — the framework context it used before threw `SecurityException: Package android does not belong to <uid>` on `Settings.Global` reads.
 - **Camera → Front 4K60 Touch AF** (`pref_camera_front_4k60`): stock `FRONT_CAMCORDER_RESOLUTION_FEATURE_MAP_3840X2160_60FPS` ships `touch-af="false"`, so the front camera could not be focused by tapping while recording 4K60. The per-resolution feature map hook now sets it to `true`.
 - **4K120 slow motion in 21:9** — `BACK_CAMCORDER_RESOLUTION_FEATURE_MAP_3840X1644_120FPS` is now covered by the existing *4K120 Slow Motion* toggle: stock keeps it `supported-mode="pro_video"`, the hook appends `slow_motion`.
 
