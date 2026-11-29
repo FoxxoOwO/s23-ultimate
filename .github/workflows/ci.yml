@@ -76,3 +76,26 @@ jobs:
 
           print(f"CI checks passed ({len(cs_map)} localized strings, {len(scope_list)} scope entries)")
           PY
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK platform 37
+        run: yes | sdkmanager --install "platforms;android-37"
+
+      - name: Fetch libxposed API 102 (compileOnly build dependency)
+        run: |
+          curl -fsSL -o /tmp/libxposed-api.aar \
+            https://repo1.maven.org/maven2/io/github/libxposed/api/102.0.0/api-102.0.0.aar
+          unzip -p /tmp/libxposed-api.aar classes.jar > libxposed-api-102.jar
+
+      - name: Run JVM unit tests
+        working-directory: S23_LSPosed_Module
+        env:
+          GPR_USER: ${{ github.actor }}
+          GPR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./gradlew :app:testDebugUnitTest --no-daemon

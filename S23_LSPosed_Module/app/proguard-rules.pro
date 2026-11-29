@@ -7,6 +7,9 @@
 -keep class com.s23.enhancements.ui.MainActivity$SettingsFragment { *; }
 -keep class com.s23.enhancements.ui.OutdoorModeTileService { *; }
 -keep class com.s23.enhancements.UpdateInstallReceiver { *; }
+-keep class com.s23.enhancements.GrantService { *; }
+-keep class com.s23.enhancements.IGrantService$Stub { *; }
+-keep class rikka.shizuku.** { *; }
 
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
 

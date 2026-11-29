@@ -23,6 +23,7 @@ debug.keystore
 *.zip
 *.dex
 *.jar
+!S23_LSPosed_Module/gradle/wrapper/gradle-wrapper.jar
 libxposed-api-102.aar
 *.so
 jadx_*/

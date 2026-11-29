@@ -61,7 +61,7 @@ App (One UI)  ──►  SharedPreferences  ──►  mirror to Settings.Global
 
 Prerequisites:
 - Android SDK with platform `android-37` (`compileSdk = 37`), with `ANDROID_HOME` configured
-- JDK 24+ (SESL9 AARs target classfile version 68) and Gradle 9.x (tested with JDK 25 + Gradle 9.9.1)
+- JDK 24+ (SESL9 AARs target classfile version 68); Gradle 9.9.1 is provided by the checked-in wrapper (`S23_LSPosed_Module/gradlew[.bat]`)
 - GitHub authentication with `read:packages` scope (`gh auth refresh -s read:packages`, or `GPR_USER` / `GPR_TOKEN` env vars) for `tribalfs` SESL9 GitHub Packages
 - ADB (optional, for automated device deployment)
 - `libxposed-api-102.jar` — download from [LibXposed API releases](https://github.com/libxposed/api/releases) and place it in the repository root
@@ -74,14 +74,14 @@ powershell -ExecutionPolicy Bypass -File .\build_and_install.ps1
 powershell -ExecutionPolicy Bypass -File .\build_and_install.ps1 -NoInstall
 ```
 
-Build pipeline: Gradle `:app:assembleRelease` (`S23_LSPosed_Module`, excluding stock `androidx.*`/`material` in favor of `sesl.*`) → signed with `debug.keystore` → `adb install -r`.
+Build pipeline: Gradle wrapper `:app:assembleRelease` (`S23_LSPosed_Module`, excluding stock `androidx.*`/`material` in favor of `sesl.*`) → signed with `debug.keystore` → `adb install -r`. To run tests only: `.\S23_LSPosed_Module\gradlew.bat -p S23_LSPosed_Module :app:testDebugUnitTest`. Instrumentation smoke tests are in `app/src/androidTest` (`connectedDebugAndroidTest`).
 
 The APK is signed with `debug.keystore` (password: `android`, alias: `debug`). For custom builds, generate your own keystore and update `signingConfigs` in `S23_LSPosed_Module/app/build.gradle.kts`.
 
 ## Installation & Updates
 
 1. Install the latest `S23_LSPosed_Enhancer_v*.apk` from [Releases](https://github.com/FoxxoOwO/s23-ultimate/releases).
-2. Grant required permissions:
+2. Grant required permissions – either tap **Grant automatically** in the app (uses root `su` or [Shizuku](https://shizuku.rikka.app/) / Sui, no PC needed), or use ADB:
    ```sh
    adb shell pm grant com.s23.enhancements android.permission.WRITE_SECURE_SETTINGS
    adb shell appops set com.s23.enhancements WRITE_SETTINGS allow

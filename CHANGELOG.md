@@ -2,12 +2,26 @@
 
 All notable changes to **S23 Enhancer** are documented in this file.
 
-## [Unreleased]
+## [3.2] - 2026-11-29
+
+### Added
+- **Permission diagnostics and one-tap grant**: the Permissions panel now explains missing `WRITE_SECURE_SETTINGS` / `WRITE_SETTINGS` and offers **Grant automatically** using root `su` or [Shizuku](https://shizuku.rikka.app/) / Sui (via a `UserService`, no PC needed), with **Copy ADB commands** as the second option. Shizuku access is requested on app start or on button press when it is running.
+- **Hook diagnostics**: new *Hook diagnostics* row shows per-subsystem hook status (camera, settings, SystemUI, AOD, recents, system_server, telephony), error count and last error from `Settings.Global`.
+- **Updater integrity**: downloaded APK is verified against GitHub's asset SHA-256 (when published) and always against the signing certificate of the installed app; `setAppPackageName()` is gated to API 31+ for Android 11 support.
+- **Gradle wrapper (9.9.1)** checked in; CI now runs `:app:testDebugUnitTest` in addition to resource/scope/hygiene checks. Two instrumentation smoke tests added (`SettingsMirrorInstrumentationTest`, `AppUpdaterInstrumentationTest`).
 
 ### Fixed
-- **Camera toggles that default to "off" could never be turned on**: the resolution-map hook is installed before `ActivityThread.currentApplication()` exists in the camera process, so the `isPref()` reads made at install time always fell back to the defaults (toggles defaulting to `true` only looked like they worked). `HookEntry#reloadCamPrefs()` now re-reads them on the first resolution-map lookup, and `systemContext()` prefers the app context — the framework context it used before threw `SecurityException: Package android does not belong to <uid>` on `Settings.Global` reads.
-- **Camera → Front 4K60 Touch AF** (`pref_camera_front_4k60`): stock `FRONT_CAMCORDER_RESOLUTION_FEATURE_MAP_3840X2160_60FPS` ships `touch-af="false"`, so the front camera could not be focused by tapping while recording 4K60. The per-resolution feature map hook now sets it to `true`.
-- **4K120 slow motion in 21:9** — `BACK_CAMCORDER_RESOLUTION_FEATURE_MAP_3840X1644_120FPS` is now covered by the existing *4K120 Slow Motion* toggle: stock keeps it `supported-mode="pro_video"`, the hook appends `slow_motion`.
+- **Camera toggles that default to "off" could never be turned on**: `HookEntry#reloadCamPrefs()` re-reads preferences on the first resolution-map lookup and `systemContext()` prefers the app context (the framework context threw `SecurityException: Package android does not belong to <uid>`).
+- **Camera → Front 4K60 Touch AF**: the per-resolution feature map hook sets `touch-af="true"` for `FRONT_CAMCORDER_RESOLUTION_FEATURE_MAP_3840X2160_60FPS`.
+- **4K120 slow motion in 21:9**: `BACK_CAMCORDER_RESOLUTION_FEATURE_MAP_3840X1644_120FPS` is now covered by the existing toggle.
+- **Skip post-processing at 200 MP**: disabled entirely there (RAW10/SEF caused `AssertionError: not supported image format - RAW10` and a camera crash); at 50 MP it stays enabled but the switch now warns that the Camera app may crash.
+- **Crash after a successful permission grant**: `recreate()` no longer NPEs because `SettingsFragment.prefs()` lazily initialises `mPrefs` when the fragment is restored inside `super.onCreate()`.
+- **Recents screenshot**: always recycles only our own bitmap copy instead of Samsung's cached thumbnail.
+- **AOD charging line**: the refresh tick is re-armed even when a frame could not render, and resumes after a preference change.
+- **NOTES.md** revived as a living engineering log with audits, dead ends and known issues.
+
+### Changed
+- Camera skip-post-processing switch now shows a resolution-dependent warning inside Camera settings.
 
 ## [3.1] - 2026-11-28
 

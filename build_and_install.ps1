@@ -25,14 +25,19 @@ if ($jdk) {
     $env:PATH = "$($jdk.FullName)\bin;$env:PATH"
 }
 
-# Locate Gradle (9.9.1 preferred, else any cached wrapper dist or PATH)
-$gradleCmd = (Get-Command gradle -ErrorAction SilentlyContinue).Source
-if (-not $gradleCmd) {
-    $gradleBat = Get-ChildItem "$env:USERPROFILE\.gradle\wrapper\dists" -Recurse -Filter "gradle.bat" -ErrorAction SilentlyContinue |
-        Sort-Object FullName -Descending | Select-Object -First 1
-    if ($gradleBat) { $gradleCmd = $gradleBat.FullName }
+# Prefer the checked-in Gradle wrapper (9.9.1); fall back to PATH or a cached distribution.
+$wrapper = Join-Path $projDir "gradlew.bat"
+if (Test-Path $wrapper) {
+    $gradleCmd = $wrapper
+} else {
+    $gradleCmd = (Get-Command gradle -ErrorAction SilentlyContinue).Source
+    if (-not $gradleCmd) {
+        $gradleBat = Get-ChildItem "$env:USERPROFILE\.gradle\wrapper\dists" -Recurse -Filter "gradle.bat" -ErrorAction SilentlyContinue |
+            Sort-Object FullName -Descending | Select-Object -First 1
+        if ($gradleBat) { $gradleCmd = $gradleBat.FullName }
+    }
+    if (-not $gradleCmd) { Write-Error "Gradle binary not found (wrapper, PATH or ~/.gradle/wrapper/dists)"; exit 1 }
 }
-if (-not $gradleCmd) { Write-Error "Gradle binary not found on PATH or ~/.gradle/wrapper/dists"; exit 1 }
 
 # Populate GitHub Packages credentials for tribalfs SESL9 if not already set
 if (-not $env:GPR_TOKEN) {

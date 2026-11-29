@@ -4,11 +4,13 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.database.ContentObserver;
 import android.graphics.Typeface;
 import android.os.BatteryManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.provider.Settings;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -275,6 +277,7 @@ final class ChargingInfoHooks {
         private final WeakReference<TextView> lineRef;
         private final boolean isAod;
         private final BroadcastReceiver receiver;
+        private final ContentObserver prefObserver;
         private final Runnable refreshTick;
         private Intent lastBattery;
         private boolean active;
@@ -290,19 +293,38 @@ final class ChargingInfoHooks {
                     if (Intent.ACTION_BATTERY_CHANGED.equals(intent.getAction())) {
                         lastBattery = intent;
                         refreshNow();
+                        scheduleNext(lineRef.get());
                     }
+                }
+            };
+            // Re-arm the tick when the feature is switched back on; otherwise a disabled monitor
+            // would stay dormant until the next battery broadcast.
+            this.prefObserver = new ContentObserver(MAIN) {
+                @Override
+                public void onChange(boolean selfChange) {
+                    if (!active) return;
+                    refreshNow();
+                    scheduleNext(lineRef.get());
                 }
             };
             this.refreshTick = new Runnable() {
                 @Override
                 public void run() {
                     if (!active) return;
-                    MAIN.removeCallbacks(this);
-                    if (!refreshNow()) return;
-                    long delay = isInteractive(lineRef.get()) ? REFRESH_INTERACTIVE_MS : REFRESH_AOD_MS;
-                    MAIN.postDelayed(this, delay);
+                    // Always reschedule, even if refreshNow() could not render this tick
+                    // (screen off, not charging yet): conditions can become true later.
+                    refreshNow();
+                    scheduleNext(lineRef.get());
                 }
             };
+        }
+
+        private void scheduleNext(TextView line) {
+            if (!active || line == null) return;
+            if (!module.isPref(PREF_LOCKSCREEN_CHARGING_INFO, true)) return;
+            MAIN.removeCallbacks(refreshTick);
+            MAIN.postDelayed(refreshTick,
+                    isInteractive(line) ? REFRESH_INTERACTIVE_MS : REFRESH_AOD_MS);
         }
 
         void start() {
@@ -318,9 +340,15 @@ final class ChargingInfoHooks {
             } catch (Throwable t) {
                 Log.w(TAG, "ChargingInfo registerReceiver failed: " + t.getMessage());
             }
+            try {
+                root.getContext().getContentResolver().registerContentObserver(
+                        Settings.Global.getUriFor("s23enh_" + PREF_LOCKSCREEN_CHARGING_INFO),
+                        false, prefObserver);
+            } catch (Throwable t) {
+                Log.w(TAG, "ChargingInfo pref observer failed: " + t.getMessage());
+            }
             refreshNow();
-            MAIN.removeCallbacks(refreshTick);
-            MAIN.postDelayed(refreshTick, isAod ? REFRESH_AOD_MS : REFRESH_INTERACTIVE_MS);
+            scheduleNext(lineRef.get());
         }
 
         void stop() {
@@ -330,6 +358,7 @@ final class ChargingInfoHooks {
             if (root != null) {
                 try {
                     root.getContext().unregisterReceiver(receiver);
+                    root.getContext().getContentResolver().unregisterContentObserver(prefObserver);
                 } catch (Throwable ignored) {
                 }
             }
@@ -373,9 +402,6 @@ final class ChargingInfoHooks {
                     line.setVisibility(View.VISIBLE);
                 }
             }
-            MAIN.removeCallbacks(refreshTick);
-            long delay = isInteractive(line) ? REFRESH_INTERACTIVE_MS : REFRESH_AOD_MS;
-            MAIN.postDelayed(refreshTick, delay);
             return true;
         }
     }

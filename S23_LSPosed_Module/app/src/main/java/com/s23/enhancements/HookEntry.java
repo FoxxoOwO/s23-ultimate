@@ -5,6 +5,8 @@ import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.hardware.camera2.CaptureRequest;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Process;
 import android.provider.Settings;
 import android.util.Log;
@@ -31,6 +33,7 @@ import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 public class HookEntry extends XposedModule {
 
@@ -50,6 +53,9 @@ public class HookEntry extends XposedModule {
 
     /** Key of the switch injected into the Camera settings screen (Camera's own prefs). */
     private static final String CAM_UI_PREF_KEY = "s23enh_skip_postproc";
+
+    /** Camera's selected back-camera resolution index (see CameraResolutionGate). */
+    private static final String CAM_PREF_RESOLUTION = "back_camera_resolution";
 
     /** core2 NodeChain keys that only alter pixels; a disabled chain passes its input through. */
     private static final java.util.Set<String> POST_PROC_CHAINS = new java.util.HashSet<>(Arrays.asList(
@@ -239,6 +245,52 @@ public class HookEntry extends XposedModule {
         Log.i(TAG, "=== onModuleLoaded: process=" + mProcessName + ", isSystemServer=" + param.isSystemServer() + " ===");
     }
 
+    private static final Handler sDiagHandler = new Handler(Looper.getMainLooper());
+
+    /**
+     * onPackageReady runs before ActivityThread.currentApplication() exists. Wait briefly for a
+     * real app context: the "android" framework context cannot write Settings.Global.
+     */
+    private void reportHookStatus(String subsystem, boolean ok) {
+        Context ctx = currentApp();
+        if (ctx != null) {
+            HookDiagnostics.report(ctx, subsystem, ok);
+            return;
+        }
+        sDiagHandler.postDelayed(new Runnable() {
+            int tries;
+            @Override
+            public void run() {
+                Context c = currentApp();
+                if (c != null) {
+                    HookDiagnostics.report(c, subsystem, ok);
+                } else if (++tries < 10) {
+                    sDiagHandler.postDelayed(this, 500);
+                }
+            }
+        }, 300L);
+    }
+
+    private void reportHookError(String subsystem, String detail) {
+        Context ctx = currentApp();
+        if (ctx != null) {
+            HookDiagnostics.reportError(ctx, subsystem, detail);
+            return;
+        }
+        sDiagHandler.postDelayed(new Runnable() {
+            int tries;
+            @Override
+            public void run() {
+                Context c = currentApp();
+                if (c != null) {
+                    HookDiagnostics.reportError(c, subsystem, detail);
+                } else if (++tries < 10) {
+                    sDiagHandler.postDelayed(this, 500);
+                }
+            }
+        }, 300L);
+    }
+
     @Override
     public void onSystemServerStarting(SystemServerStartingParam param) {
         Log.i(TAG, "=== onSystemServerStarting ===");
@@ -248,8 +300,10 @@ public class HookEntry extends XposedModule {
             hookFloatingFeatures(cl);
             hookCscFeatures(cl);
             hookSystemProperties(cl);
+            reportHookStatus("system_server", true);
         } catch (Throwable t) {
             Log.e(TAG, "Error in onSystemServerStarting", t);
+            reportHookError("system_server", t.getMessage());
         }
     }
 
@@ -270,29 +324,37 @@ public class HookEntry extends XposedModule {
                 hookCameraShutterSound(cl);
                 hookCameraPostProcessing(cl);
                 hookCameraSettingsToggle(cl);
+                reportHookStatus("camera", true);
             } else if ("com.samsung.android.incallui".equals(pkg) ||
                        "com.samsung.android.dialer".equals(pkg) ||
                        "com.samsung.android.app.telephonyui".equals(pkg) ||
                        "com.android.phone".equals(pkg)) {
                 hookCallRecording(cl);
+                reportHookStatus("telephony", true);
             } else if ("com.android.settings".equals(pkg)) {
                 hookSettings(cl);
+                reportHookStatus("settings", true);
             } else if ("com.android.systemui".equals(pkg)) {
                 if (mProcessName == null || "com.android.systemui".equals(mProcessName)) {
                     hookSystemUI(cl);
+                    reportHookStatus("systemui", true);
                 } else {
                     Log.i(TAG, "Skipping SystemUI hooks in secondary process: " + mProcessName);
                 }
             } else if ("com.samsung.android.app.aodservice".equals(pkg)) {
                 hookLockscreenWidgets(cl, pkg);
                 ChargingInfoHooks.installInAod(this, cl);
+                reportHookStatus("aod", true);
             } else if ("com.samsung.android.app.dressroom".equals(pkg)) {
                 hookLockscreenWidgets(cl, pkg);
+                reportHookStatus("aod", true);
             } else if ("com.sec.android.app.launcher".equals(pkg)) {
                 RecentsMenuHooks.install(this, cl, pkg);
+                reportHookStatus("recents", true);
             }
         } catch (Throwable t) {
             Log.e(TAG, "Error in onPackageReady for " + pkg, t);
+            reportHookError("package:" + pkg, t.getMessage());
         }
     }
 
@@ -699,15 +761,48 @@ public class HookEntry extends XposedModule {
         Context ctx = currentApp();
         if (ctx != null) {
             try {
-                SharedPreferences sp = cameraPrefs(ctx);
-                Object raw = sp.getAll().get(CAM_UI_PREF_KEY);
+                Map<String, ?> all = cameraPrefs(ctx).getAll();
+                Object raw = all.get(CAM_UI_PREF_KEY);
                 // Samsung's settings framework may store the value as a String.
-                if (raw instanceof Boolean) return (Boolean) raw;
-                if (raw != null) return "true".equals(String.valueOf(raw));
+                boolean wanted = raw instanceof Boolean ? (Boolean) raw
+                        : raw != null && "true".equals(String.valueOf(raw));
+                if (!wanted) return false;
+
+                // 200 MP leaves RAW10 in the pipeline and crashes SEF insertion
+                // (AssertionError: not supported image format - RAW10). Never skip there.
+                if (CameraResolutionGate.hasResolutionValue(
+                        all.get(CAM_PREF_RESOLUTION), CameraResolutionGate.RES_200MP)) {
+                    if (mLogged200MpSkipBlock.compareAndSet(false, true)) {
+                        Log.i(TAG, "Skip post-processing disabled for 200 MP (unsupported)");
+                    }
+                    return false;
+                }
+                return true;
             } catch (Throwable ignored) {
             }
         }
         return false;
+    }
+
+    private static final java.util.concurrent.atomic.AtomicBoolean mLogged200MpSkipBlock =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+
+    /** Human-readable warning for the injected camera switch, based on selected resolution. */
+    private String skipPostProcWarning(Context ctx, boolean cs) {
+        Object res = cameraPrefs(ctx).getAll().get(CAM_PREF_RESOLUTION);
+        if (CameraResolutionGate.hasResolutionValue(res, CameraResolutionGate.RES_200MP)) {
+            return cs ? "\n⚠ 200 MP není podporováno – přeskočení se nevztahuje."
+                      : "\n⚠ 200 MP is not supported - skipping is disabled.";
+        }
+        if (CameraResolutionGate.hasResolutionValue(res, CameraResolutionGate.RES_50MP)) {
+            return cs ? "\n⚠ 50 MP může fotoaparát spadnout (RAW10/SEF)."
+                      : "\n⚠ 50 MP may crash the Camera app (RAW10/SEF).";
+        }
+        if (CameraResolutionGate.hasResolutionValue(res, CameraResolutionGate.RES_12MP)) {
+            return "";
+        }
+        return cs ? "\n⚠ Vyšší rozlišení může být nestabilní (RAW10/SEF)."
+                  : "\n⚠ Higher resolutions may be unstable (RAW10/SEF).";
     }
 
     private Class<?> resolveCameraSettingsFragmentClass(ClassLoader cl) {
@@ -808,9 +903,11 @@ public class HookEntry extends XposedModule {
         prefCls.getMethod("setKey", String.class).invoke(pref, CAM_UI_PREF_KEY);
         prefCls.getMethod("setTitle", CharSequence.class).invoke(pref,
                 cs ? "P\u0159esko\u010Dit post-procesing" : "Skip post-processing");
-        prefCls.getMethod("setSummary", CharSequence.class).invoke(pref,
-                cs ? "Fotky p\u0159esko\u010D\u00ED redukci \u0161umu, HDR, AI ISP a dal\u0161\u00ED zpracov\u00E1n\u00ED Samsung. Projev\u00ED se okam\u017Eit\u011B u dal\u0161\u00EDch sn\u00EDmk\u016F."
-                   : "Photos bypass noise reduction, HDR, AI ISP and other Samsung processing. Takes effect immediately for new photos.");
+        String summary = (cs
+                ? "Fotky p\u0159esko\u010D\u00ED redukci \u0161umu, HDR, AI ISP a dal\u0161\u00ED zpracov\u00E1n\u00ED Samsung. Projev\u00ED se okam\u017Eit\u011B u dal\u0161\u00EDch sn\u00EDmk\u016F."
+                : "Photos bypass noise reduction, HDR, AI ISP and other Samsung processing. Takes effect immediately for new photos.")
+                + skipPostProcWarning(ctx, cs);
+        prefCls.getMethod("setSummary", CharSequence.class).invoke(pref, summary);
         prefCls.getMethod("setPersistent", boolean.class).invoke(pref, false);
         prefCls.getMethod("setChecked", boolean.class).invoke(pref, isSkipPostProcEnabled());
 

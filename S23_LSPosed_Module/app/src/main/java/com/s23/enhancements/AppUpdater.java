@@ -7,6 +7,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
@@ -19,11 +21,15 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -50,12 +56,14 @@ public final class AppUpdater {
         final String body;
         final String htmlUrl;
         final String apkUrl;
+        final String apkSha256;
 
-        ReleaseInfo(String tag, String body, String htmlUrl, String apkUrl) {
+        ReleaseInfo(String tag, String body, String htmlUrl, String apkUrl, String apkSha256) {
             this.tag = tag;
             this.body = body;
             this.htmlUrl = htmlUrl;
             this.apkUrl = apkUrl;
+            this.apkSha256 = apkSha256;
         }
     }
 
@@ -152,6 +160,7 @@ public final class AppUpdater {
         String body = json.optString("body", "").trim();
         String htmlUrl = json.optString("html_url", "https://github.com/FoxxoOwO/s23-ultimate/releases").trim();
         String apkUrl = null;
+        String apkSha256 = null;
         JSONArray assets = json.optJSONArray("assets");
         if (assets != null) {
             for (int i = 0; i < assets.length(); i++) {
@@ -160,6 +169,11 @@ public final class AppUpdater {
                 String name = asset.optString("name", "");
                 if (name.endsWith(".apk")) {
                     apkUrl = asset.optString("browser_download_url", "");
+                    // GitHub publishes asset digests as "sha256:<hex>"; treat anything else as absent.
+                    String digest = asset.optString("digest", "").trim();
+                    if (digest.toLowerCase(Locale.ROOT).startsWith("sha256:")) {
+                        apkSha256 = digest.substring(7).trim();
+                    }
                     break;
                 }
             }
@@ -167,7 +181,7 @@ public final class AppUpdater {
         if (tag.isEmpty()) {
             throw new IllegalStateException("Missing release tag");
         }
-        return new ReleaseInfo(tag, body, htmlUrl, apkUrl);
+        return new ReleaseInfo(tag, body, htmlUrl, apkUrl, apkSha256);
     }
 
     static boolean isNewerVersion(String remoteTag, String localVersion) {
@@ -244,6 +258,7 @@ public final class AppUpdater {
         new Thread(() -> {
             PackageInstaller.Session session = null;
             HttpURLConnection conn = null;
+            final File apkFile = new File(appCtx.getCacheDir(), "s23enh-update.apk");
             try {
                 conn = openWithRedirects(info.apkUrl, currentVer, 5);
                 int code = conn.getResponseCode();
@@ -251,16 +266,45 @@ public final class AppUpdater {
                     throw new IllegalStateException("HTTP " + code);
                 }
 
-                long total = conn.getContentLengthLong();
+                // Download into our own cache first: a PackageInstaller session cannot be read
+                // back, so the APK has to be verified before it is handed to the installer.
+                try (InputStream in = conn.getInputStream();
+                     OutputStream out = new FileOutputStream(apkFile, false)) {
+                    byte[] buf = new byte[16384];
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        out.write(buf, 0, n);
+                    }
+                }
+                conn.disconnect();
+                conn = null;
+
+                // Optional second layer: use the digest GitHub publishes with the release asset.
+                if (info.apkSha256 != null
+                        && !digestsEqual(info.apkSha256, sha256Hex(apkFile))) {
+                    throw new SecurityException("APK SHA-256 does not match release asset");
+                }
+                // Always require the same signing certificate as the installed app. This works
+                // with the debug keystore as well as with a custom release keystore; the platform
+                // still enforces full signer-set continuity when the update is applied.
+                String expectedSig = installedSignatureSha256(appCtx);
+                String actualSig = apkSignatureSha256(appCtx, apkFile.getAbsolutePath());
+                if (!digestsEqual(expectedSig, actualSig)) {
+                    throw new SecurityException("APK signature does not match installed app");
+                }
+
                 PackageInstaller pi = appCtx.getPackageManager().getPackageInstaller();
                 PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(
                         PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-                params.setAppPackageName(appCtx.getPackageName());
+                // setAppPackageName() was added in API 31; this app still supports API 30.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    params.setAppPackageName(appCtx.getPackageName());
+                }
                 int sessionId = pi.createSession(params);
                 session = pi.openSession(sessionId);
 
-                try (InputStream in = conn.getInputStream();
-                     OutputStream out = session.openWrite("update.apk", 0, total > 0 ? total : -1)) {
+                try (InputStream in = new FileInputStream(apkFile);
+                     OutputStream out = session.openWrite("update.apk", 0, apkFile.length())) {
                     byte[] buf = new byte[16384];
                     int n;
                     while ((n = in.read(buf)) > 0) {
@@ -296,8 +340,77 @@ public final class AppUpdater {
             } finally {
                 sDownloading.set(false);
                 if (conn != null) conn.disconnect();
+                if (apkFile.exists() && !apkFile.delete()) {
+                    Log.w(TAG, "Could not delete temporary update APK");
+                }
             }
         }, "s23enh-update-dl").start();
+    }
+
+    /** Constant-time-ish comparison of hex digests; null and empty never match. */
+    static boolean digestsEqual(String expected, String actual) {
+        if (expected == null || actual == null) return false;
+        String e = expected.trim().toLowerCase(Locale.ROOT);
+        String a = actual.trim().toLowerCase(Locale.ROOT);
+        if (e.isEmpty() || a.isEmpty()) return false;
+        return MessageDigest.isEqual(
+                e.getBytes(StandardCharsets.UTF_8), a.getBytes(StandardCharsets.UTF_8));
+    }
+
+    static String sha256Hex(File file) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        try (InputStream in = new FileInputStream(file)) {
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                md.update(buf, 0, n);
+            }
+        }
+        return hex(md.digest());
+    }
+
+    static String installedSignatureSha256(Context ctx) {
+        try {
+            return signatureSha256(ctx.getPackageManager().getPackageInfo(
+                    ctx.getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES));
+        } catch (Throwable t) {
+            Log.w(TAG, "Cannot read installed app signature: " + t.getMessage());
+            return null;
+        }
+    }
+
+    static String apkSignatureSha256(Context ctx, String path) {
+        try {
+            return signatureSha256(ctx.getPackageManager().getPackageArchiveInfo(
+                    path, PackageManager.GET_SIGNING_CERTIFICATES));
+        } catch (Throwable t) {
+            Log.w(TAG, "Cannot read candidate APK signature: " + t.getMessage());
+            return null;
+        }
+    }
+
+    private static String signatureSha256(PackageInfo info) {
+        try {
+            if (info == null || info.signingInfo == null) return null;
+            Signature[] sigs = info.signingInfo.getApkContentsSigners();
+            if (sigs == null || sigs.length == 0) return null;
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            // The platform enforces the whole signer set; comparing the primary signer here is
+            // enough to reject an APK signed by a different key before opening an install session.
+            md.update(sigs[0].toByteArray());
+            return hex(md.digest());
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static String hex(byte[] bytes) {
+        StringBuilder sb = new StringBuilder(bytes.length * 2);
+        for (byte b : bytes) {
+            sb.append(Character.forDigit((b >> 4) & 0xf, 16));
+            sb.append(Character.forDigit(b & 0xf, 16));
+        }
+        return sb.toString();
     }
 
     static boolean isAllowedDownloadUrl(String urlStr) {

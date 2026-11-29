@@ -10,13 +10,18 @@ android {
         applicationId = "com.s23.enhancements"
         minSdk = 30
         targetSdk = 35
-        versionCode = 31
-        versionName = "3.1"
+        versionCode = 32
+        versionName = "3.2"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        aidl = true
     }
 
     testOptions {
@@ -75,6 +80,8 @@ configurations.configureEach {
 dependencies {
     compileOnly(files("../../libxposed-api-102.jar"))
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test:runner:1.6.2")
 
     implementation("sesl.androidx.core:core:1.19.0+1.0.29-sesl9+rev6")
     implementation("sesl.androidx.appcompat:appcompat:1.8.0+1.0.38-sesl9+rev8")
@@ -85,4 +92,8 @@ dependencies {
     implementation("sesl.androidx.customview:customview:1.2.0-rc01+1.0.1-sesl9+rev0")
     implementation("sesl.androidx.drawerlayout:drawerlayout:1.2.0+1.0.5-sesl9+rev1")
     implementation("sesl.com.google.android.material:material:1.14.0+1.0.47-sesl9+rev14")
+
+    // Optional: grant WRITE_SECURE_SETTINGS without a PC (root su or Shizuku/Sui).
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
 }

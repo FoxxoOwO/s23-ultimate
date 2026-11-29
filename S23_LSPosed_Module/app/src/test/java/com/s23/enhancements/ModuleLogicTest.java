@@ -1,12 +1,20 @@
 package com.s23.enhancements;
 
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+import java.io.File;
+import java.io.FileWriter;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class ModuleLogicTest {
+
+    @Rule
+    public TemporaryFolder tmp = new TemporaryFolder();
 
     @Test
     public void testIsNewerVersion() {
@@ -31,6 +39,34 @@ public class ModuleLogicTest {
         assertFalse(AppUpdater.isAllowedDownloadUrl("file:///data/local/tmp/foo.apk"));
         assertFalse(AppUpdater.isAllowedDownloadUrl(""));
         assertFalse(AppUpdater.isAllowedDownloadUrl(null));
+    }
+
+    @Test
+    public void testUpdateIntegrityHelpers() throws Exception {
+        assertTrue(AppUpdater.digestsEqual("ABC123", "abc123"));
+        assertTrue(AppUpdater.digestsEqual(" abc123 ", "ABC123"));
+        assertFalse(AppUpdater.digestsEqual("abc123", "abc124"));
+        assertFalse(AppUpdater.digestsEqual(null, "abc123"));
+        assertFalse(AppUpdater.digestsEqual("abc123", ""));
+        assertFalse(AppUpdater.digestsEqual(null, null));
+
+        File file = tmp.newFile("payload.bin");
+        try (FileWriter w = new FileWriter(file)) {
+            w.write("abc");
+        }
+        assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+                AppUpdater.sha256Hex(file));
+    }
+
+    @Test
+    public void testResolutionGate() {
+        assertTrue(CameraResolutionGate.hasResolutionValue("145", CameraResolutionGate.RES_200MP));
+        assertTrue(CameraResolutionGate.hasResolutionValue(145, CameraResolutionGate.RES_200MP));
+        assertTrue(CameraResolutionGate.hasResolutionValue(" 134 ", CameraResolutionGate.RES_50MP));
+        assertTrue(CameraResolutionGate.hasResolutionValue(108, CameraResolutionGate.RES_12MP));
+        assertFalse(CameraResolutionGate.hasResolutionValue("134", CameraResolutionGate.RES_200MP));
+        assertFalse(CameraResolutionGate.hasResolutionValue(null, CameraResolutionGate.RES_200MP));
+        assertFalse(CameraResolutionGate.hasResolutionValue("not-a-number", CameraResolutionGate.RES_200MP));
     }
 
     @Test

@@ -23,7 +23,7 @@
     <string name="desc_camera_shutter_mute">Allows muting the camera shutter sound even in regions enforced by CSC lock. Adds the Shutter sound toggle in Camera settings.</string>
     <string name="desc_camera_jpeg_100">Saves JPEG photos at 100% quality and disables extra recompression.</string>
     <string name="title_camera_skip_postproc">Skip Post-processing</string>
-    <string name="desc_camera_skip_postproc">Unlocks the Skip post-processing switch inside Camera Settings (stills only; video is not affected). When disabled here, the switch is hidden and post-processing is untouched.</string>
+    <string name="desc_camera_skip_postproc">Unlocks the Skip post-processing switch inside Camera Settings (stills only; video is not affected). When disabled here, the switch is hidden and post-processing is untouched. Warning: 200 MP is not supported and is ignored; 50 MP may crash the Camera app (RAW10/SEF).</string>
 
     <!-- Display -->
     <string name="title_display_outdoor">Outdoor Mode</string>
@@ -317,4 +317,36 @@
     <string name="toast_settings_exported">Settings exported</string>
     <string name="toast_settings_imported">Settings imported</string>
     <string name="toast_settings_io_failed">Could not read or write the file</string>
+
+    <!-- Permission diagnostics -->
+    <string name="perm_title">Permissions</string>
+    <string name="perm_status_ok">Granted — settings apply without reboot</string>
+    <string name="perm_status_missing">⚠ Missing: %1$s — changes will NOT apply</string>
+    <string name="perm_missing_secure">WRITE_SECURE_SETTINGS</string>
+    <string name="perm_missing_write_settings">WRITE_SETTINGS app op</string>
+    <string name="perm_message">This module writes toggles to Settings.Global from the companion app. Grant the shell permissions below via ADB (or root), then force-stop and reopen the app.\n\n%1$s\n%2$s</string>
+    <string name="perm_message_auto">This module writes toggles to Settings.Global from the companion app. Use the automatic button to grant the permissions with root or Shizuku, or copy the ADB commands below.\n\n%1$s\n%2$s</string>
+    <string name="perm_grant_auto">Grant automatically</string>
+    <string name="perm_auto_granting">Granting permissions…</string>
+    <string name="perm_auto_success">Permissions granted — restarting the app</string>
+    <string name="perm_auto_failed">Could not grant permissions</string>
+    <string name="perm_no_method">Neither root nor Shizuku is available — use the ADB commands</string>
+    <string name="perm_shizuku_denied">Shizuku permission was denied</string>
+    <string name="perm_shizuku_ready">Shizuku access granted</string>
+    <string name="perm_adb_secure">adb shell pm grant %1$s android.permission.WRITE_SECURE_SETTINGS</string>
+    <string name="perm_adb_appops">adb shell appops set %1$s WRITE_SETTINGS allow</string>
+    <string name="perm_copy">Copy ADB commands</string>
+    <string name="perm_copied">ADB commands copied</string>
+    <string name="perm_mirror_failed">Settings could not be saved — required permissions are missing</string>
+
+    <!-- Hook diagnostics -->
+    <string name="diag_hooks_title">Hook diagnostics</string>
+    <string name="diag_hooks_ok">OK</string>
+    <string name="diag_hooks_failed">FAILED</string>
+    <string name="diag_hooks_unknown">unknown</string>
+    <string name="diag_hooks_none">⚪ no hook records yet</string>
+    <string name="diag_hooks_detail_title">Hook status (Settings.Global):</string>
+    <string name="diag_hooks_errors">%1$d error(s)</string>
+    <string name="diag_hooks_last_update">Last update: %1$s</string>
+    <string name="diag_hooks_last_error">Last error: %1$s</string>
 </resources>

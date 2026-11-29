@@ -227,6 +227,13 @@ public final class OneUiDialog {
 
     public static Dialog showConfirm(Context context, CharSequence title, CharSequence message,
                                      CharSequence positiveLabel, Runnable onConfirm) {
+        return showConfirm(context, title, message, positiveLabel, onConfirm,
+                context.getString(android.R.string.cancel), null);
+    }
+
+    public static Dialog showConfirm(Context context, CharSequence title, CharSequence message,
+                                     CharSequence positiveLabel, Runnable onConfirm,
+                                     CharSequence negativeLabel, Runnable onNegative) {
         AlertDialog dialog = new AlertDialog.Builder(context)
                 .setTitle(title)
                 .setMessage(message)
@@ -235,7 +242,11 @@ public final class OneUiDialog {
                         onConfirm.run();
                     }
                 })
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(negativeLabel, (d, w) -> {
+                    if (onNegative != null) {
+                        onNegative.run();
+                    }
+                })
                 .create();
         dialog.show();
         return dialog;

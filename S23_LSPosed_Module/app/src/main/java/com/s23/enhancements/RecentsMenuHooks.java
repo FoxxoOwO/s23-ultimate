@@ -495,11 +495,12 @@ final class RecentsMenuHooks {
             if (data == null) return null;
             Object thumb = data.getClass().getMethod("getThumbnail").invoke(data);
             if (!(thumb instanceof Bitmap)) return null;
-            Bitmap bitmap = (Bitmap) thumb;
-            if (bitmap.getConfig() == Bitmap.Config.HARDWARE) {
-                bitmap = bitmap.copy(Bitmap.Config.ARGB_8888, false);
-                if (bitmap == null) return null;
-            }
+            Bitmap source = (Bitmap) thumb;
+            if (source.isRecycled()) return null;
+            // Always work on our own copy: saveShot() recycles the bitmap it receives. Recycling
+            // Samsung's original thumbnail (for non-HARDWARE configs) would corrupt launcher state.
+            Bitmap bitmap = source.copy(Bitmap.Config.ARGB_8888, false);
+            if (bitmap == null) return null;
             Log.i(TAG, "Recents snapshot for " + pkg + " " + bitmap.getWidth() + "x" + bitmap.getHeight());
             return bitmap;
         } catch (Throwable t) {
@@ -630,7 +631,10 @@ final class RecentsMenuHooks {
                     ? "Po\u0159\u00EDzen\u00ED sn\u00EDmku selhalo"
                     : "Screenshot failed");
         } finally {
-            bitmap.recycle();
+            // bitmap is always a copy made by extractSceneBitmap() (or created by PixelCopy).
+            if (bitmap != null && !bitmap.isRecycled()) {
+                bitmap.recycle();
+            }
         }
     }
 

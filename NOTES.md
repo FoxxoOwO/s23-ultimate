@@ -1,19 +1,21 @@
-# Galaxy S23 Ultra Ultimate Enhancements (One UI 8.5 / Android 16)
+# Galaxy S23 Ultra Ultimate Enhancements — živý technický deník (One UI 9 / Android 16–17)
 > **Projekt:** `s23ultimate`  
 > **Cílové zařízení:** Samsung Galaxy S23 Ultra (`SM-S918B` / `dm3q` / `kalama` / Snapdragon 8 Gen 2 `SM8550`)  
-> **Systémové prostředí:** One UI 8.5 • Android 16 (SDK 36)  
-> **Typ řešení:** LSPosed Zygote Module (`LibXposed API 102`) s doprovodnou aplikací v designu Samsung One UI  
+> **Systémové prostředí:** One UI 9 / Android 16–17 (firmware `CP2A.260605.016.S918BXXUAGZIF`, `compileSdk = 37`)  
+> **Typ řešení:** LSPosed Zygote Module (`LibXposed API 102`) s doprovodnou aplikací v designu Samsung One UI 9 (SESL9)  
 > **Kritické provozní pravidlo:** ⚠️ **NIKDY NERESTARTOVAT ZAŘÍZENÍ** (tethered root / KernelSU jailbreak, ztráta rootu při rebootu)
+
+> 📌 **Tento soubor je živý engineering log.** Patří sem **všechno**: co funguje, co se rozbilo, co se opravilo, co se zkoušelo a **nefunguje**, i slepé uličky, aby se neopakovaly. Uživatelsky čitelný přehled je v [README.md](README.md), historie vydání v [CHANGELOG.md](CHANGELOG.md) – oba odkazují sem pro detaily. Záznamy níže jsou průběžně aktualizovány; starší části (sekce 3, 9) obsahují původní reverse-engineering výsledky a zůstávají v platnosti, pokud u nich není uvedeno jinak.
 
 ---
 
 ## 1. Přehled a účel projektu
 
-Projekt poskytuje sadu systémových, kamerových a zobrazovacích úprav pro **Samsung Galaxy S23 Ultra** na **One UI 8.5 / Android 16**, které nelze zapnout běžným uživatelským rozhraním.
+Projekt poskytuje sadu systémových, kamerových a zobrazovacích úprav pro **Samsung Galaxy S23 Ultra** na **One UI 9 / Android 16–17**, které nelze zapnout běžným uživatelským rozhraním.
 
 Původně vznikl jako Magisk/KernelSU překryv (`S23_Custom_Enhancer`, modifikace `floating_feature.xml` a `system.prop`). Protože tyto úpravy vyžadovaly restart a nešly za běhu vypínat, byl projekt přepsán do podoby **nativního LSPosed modulu** (`S23_LSPosed_Module` → `S23_LSPosed_Enhancer.apk`) s doprovodnou konfigurační aplikací.
 
-**Rozsah je 14 funkcí** (13 původně požadovaných + vypnutí zvuku závěrky). V aplikaci je 15 přepínačů – 14 featur + odemčení podrobných informací o baterii. Každou z nich lze v aplikaci samostatně povolit nebo zakázat a změna se projeví bez restartu (pouze po `force-stop` cílové aplikace).
+**Původní rozsah byl 14 funkcí** (13 původně požadovaných + vypnutí zvuku závěrky) a 15 přepínačů – 14 featur + odemčení podrobných informací o baterii (historický stav; aktuální rozsah viz README/CHANGELOG). Každou z nich lze v aplikaci samostatně povolit nebo zakázat a změna se projeví bez restartu (pouze po `force-stop` cílové aplikace).
 
 ---
 
@@ -269,24 +271,35 @@ UI není postavené na XML+Spinner, ale na vlastních komponentách, které se c
 
 ```
 <repo-root>\
-├── build_and_install.ps1             # Build & install skript (Gradle -> ADB install)
-├── debug.keystore                    # Vývojový podpisový klíč
-├── libxposed-api-102.jar             # LibXposed compile-time knihovna
-├── S23_LSPosed_Enhancer.apk          # Výsledná podepsaná APK
-├── S23_Custom_Enhancer\              # Původní Magisk/KernelSU modul (historická reference)
-├── oneui-design-ref\                 # OneUIProject/oneui-design (vizuální reference)
-└── S23_LSPosed_Module\app\src\main\
-    ├── AndroidManifest.xml           # Oprávnění, QS dlaždice
-    ├── java\com\s23\enhancements\
-    │   ├── HookEntry.java            # Hlavní LSPosed hooky
-    │   └── ui\
-    │       ├── MainActivity.java     # Obrazovka aplikace (SESL9 PreferenceFragmentCompat)
-    │       ├── OutdoorModeTileService.java
-    │       └── oneui\OneUiDialog.java
-    ├── resources\META-INF\xposed\    # module.prop, scope.list, java_init.list
-    └── res\
-        ├── layout\                   # activity_main.xml (AppBarLayout + FragmentContainerView)
-        └── values\                   # colors.xml, strings.xml, values-cs/strings.xml, styles.xml, arrays.xml
+├── README.md / CHANGELOG.md / NOTES.md   # dokumentace (NOTES = živý log)
+├── build_and_install.ps1                 # wrapper -> assembleRelease -> adb install + grants
+├── debug.keystore                        # výchozí podpisový klíč (viz bezpečnostní poznámka níže)
+├── libxposed-api-102.jar                 # compileOnly, v CI staženo z Maven Central
+├── .github\workflows\ci.yml              # validace resources/scope + JVM testy
+├── S23_LSPosed_Enhancer.apk              # výsledná podepsaná APK (ignorováno gitem)
+├── S23_Custom_Enhancer\                  # původní Magisk/KernelSU modul (historická reference)
+├── jadx_*\, cam_dex\, *.apk, *.jar       # reverse-engineering materiál (ignorováno gitem)
+└── S23_LSPosed_Module\
+    ├── gradlew[.bat] + gradle\wrapper\   # Gradle 9.9.1 (pinovaný wrapper)
+    └── app\src\
+        ├── main\
+        │   ├── AndroidManifest.xml
+        │   ├── java\com\s23\enhancements\
+        │   │   ├── HookEntry.java             # vstupní bod + kamera, Settings, system_server
+        │   │   ├── SystemUiHooks.java         # status bar, notifikace, ikony, gesta
+        │   │   ├── StatusBarActions.java      # akce tap/long-press + haptika
+        │   │   ├── ChargingInfoHooks.java     # nabíjecí údaje (lock screen + AOD)
+        │   │   ├── RecentsMenuHooks.java      # vlastní položky v Recents menu
+        │   │   ├── AppUpdater.java            # GitHub Releases + integrita APK
+        │   │   ├── UpdateInstallReceiver.java
+        │   │   ├── PermissionGuard.java       # diagnostika WRITE_SECURE_SETTINGS / appops
+        │   │   ├── SettingsMirror.java        # jediný kanál do Settings.Global (s23enh_*)
+        │   │   └── ui\MainActivity.java, ui\OutdoorModeTileService.java,
+        │   │       ui\oneui\OneUiDialog.java  # původních 10 ui.oneui tříd zrušeno při přechodu na SESL9
+        │   ├── resources\META-INF\xposed\     # module.prop, scope.list, java_init.list
+        │   └── res\                           # layout/drawable/values (en + cs), xml/meta_998_sesl_app.xml
+        ├── test\...\ModuleLogicTest.java     # 5 čistých JVM testů
+        └── androidTest\...\                   # 2 instrumentační smoke testy (mirror + updater)
 ```
 
 ---
@@ -294,19 +307,27 @@ UI není postavené na XML+Spinner, ale na vlastních komponentách, které se c
 ## 6. Sestavení a nasazení
 
 ### Požadavky
-- Android SDK platforma `android-37` (`compileSdk = 37`), `ANDROID_HOME`
-- JDK 24+ (SESL9) a Gradle 9.x
-- `gh auth` / `GPR_TOKEN` pro stažení SESL9 balíčků
-- ADB + připojené zařízení
+- Android SDK platforma `android-37` (`compileSdk = 37`), `ANDROID_HOME`; `minSdk = 30`, `targetSdk = 35`
+- **JDK 24+** (SESL9 AAR mají classfile 68) – skript preferuje Adoptium JDK 25/24
+- Gradle **9.9.1** je pinovaný v `S23_LSPosed_Module/gradle/wrapper` (žádný ruční Gradle už není potřeba)
+- `gh auth` / `GPR_TOKEN` (`GITHUB_TOKEN`) pro čtení SESL9 balíčků z GitHub Packages
+- `libxposed-api-102.jar` v kořeni repozitáře (v CI se stáhne jako `classes.jar` z `io.github.libxposed:api:102.0.0` AAR na Maven Central – GitHub Releases projektu `libxposed/api` už neexistují)
+- ADB + připojené zařízení (nepovinné při `-NoInstall`)
 
 ### Příkaz
 ```powershell
 powershell -ExecutionPolicy Bypass -File "<repo-root>\build_and_install.ps1"
 # pouze build bez instalace:
 powershell -ExecutionPolicy Bypass -File "<repo-root>\build_and_install.ps1" -NoInstall
+# pouze testy:
+.\S23_LSPosed_Module\gradlew.bat -p S23_LSPosed_Module :app:testDebugUnitTest
 ```
 
-Skript: vyčistí `build_output` → `aapt2 compile/link` → `javac --release 17` → `d8 --min-api 31` → 7-Zip (DEX + `META-INF/xposed`) → `zipalign` → `apksigner` → `adb install -r` + `pm grant WRITE_SECURE_SETTINGS` + `appops set WRITE_SETTINGS allow`.
+Současný pipeline: `gradlew -p S23_LSPosed_Module :app:assembleRelease` (AGP 9.5.1, R8 + shrink resources, podepsání `debug.keystore` nebo env `RELEASE_*`) → kopie `S23_LSPosed_Enhancer.apk` do kořene → `adb install -r` → `pm grant ... WRITE_SECURE_SETTINGS` + `appops set ... WRITE_SETTINGS allow`.
+
+**Starý postup (AAPT2 → javac → D8 `--min-api 31` → 7-Zip → zipalign → apksigner) je mrtvý** – byl nahrazen v 2.3 a v NOTES zůstává jen jako historie. D8 `--min-api 31` neodpovídá aktuálnímu `minSdk = 30`.
+
+**CI** (`.github/workflows/ci.yml`): Python kontrola shody EN/CS klíčů a formátovacích specifikátorů, shoda `scope.list` s `arrays.xml`, zákaz `PrefProvider`, sken tokenů/privátních IP; nově také `setup-java 25` + Android SDK 37 + stažení libxposed API + `./gradlew :app:testDebugUnitTest`. Instrumentační testy se v CI nespuští (vyžadují emulator), lze je spustit ručně `:app:connectedDebugAndroidTest`.
 
 ---
 
@@ -314,20 +335,22 @@ Skript: vyčistí `build_output` → `aapt2 compile/link` → `javac --release 1
 
 | Komponenta | Stav | Poznámka |
 | :--- | :--- | :--- |
-| **HookEntry (15 funkcí + baterie)** | ✅ Hotovo | Ostatní hooky odstraněny; experimentální Quick Share / Now brief / Now nudge odebrány jako nefunkční |
-| **One UI komponentová vrstva** | ✅ Hotovo | 10 tříd v `ui.oneui` (včetně `OneUiInfoRow`), bez AndroidX/Compose |
+| **HookEntry + SystemUiHooks + StatusBarActions + ChargingInfoHooks + RecentsMenuHooks** | ✅ Hotovo | ~6 900 řádků Java; HookEntry má ~48 hooků a 80 `catch` bloků (většina selhání je tichá – viz sekce 10) |
+| **SESL9 UI vrstva** | ✅ Hotovo | Původních 10 `ui.oneui` tříd zrušeno při přechodu na nativní SESL9 (zbyla `OneUiDialog` jako utility pro dialogy) |
 | **Karta Baterie** | ✅ Hotovo | Read-only, 12 řádků, živě z `ACTION_BATTERY_CHANGED` |
-| **Podrobné informace o baterii** | ✅ Hotovo | Gate `BatteryInfoUtils.isAvailableBatteryRegulatory`; na S23 se objeví Zdraví 95 %, 834 cyklů, data výroby a prvního použití |
-| **MainActivity + layout** | ✅ Hotovo | 4 sekce (Baterie, Fotoaparát, Displej, Systém), 16 přepínačů, 3 výběrové řádky, dialogová volba |
-| **Scope modulu** | ✅ Zúženo | `system`, `android`, Kamera, Nastavení, SystemUI, InCallUI, Dialer, TelephonyUI, Phone |
-| **Build pipeline** | ✅ Funkční | Generuje podepsanou `S23_LSPosed_Enhancer.apk` |
-| **Ověření UI** | ✅ Emulátor | Android 15 / 1080×2400, bez pádů, přepínače se ukládají |
+| **Podrobné informace o baterii** | ✅ Hotovo | Gate `BatteryInfoUtils.isAvailableBatteryRegulatory`; hodnoty čtou controllery uvnitř `com.android.settings` |
+| **MainActivity** | ✅ Hotovo | 11 sekcí, programově vytvořené preference, live battery card, export/import JSON, EN/CS; nově i panel oprávnění |
+| **Scope modulu** | ✅ 12 položek | `system`, `android`, Kamera, Nastavení, SystemUI, InCallUI, Dialer, TelephonyUI, Phone, **AODService, DressRoom, Launcher** |
+| **Build pipeline** | ✅ Funkční | Gradle wrapper 9.9.1 + AGP 9.5.1, R8 → 3,42 MB APK; ověřeno `:app:assembleRelease` 2026-11-28 |
+| **Testy** | ✅ Částečné | 5 JVM testů + 2 instrumentační smoke testy; CI nyní spouští JVM testy (dříve jen Python kontroly) |
 | **Ověření na S23 Ultra** | ✅ | SM-S918B, One UI 9.0; kanál `s23enh_*` v `Settings.Global` ověřen (4K60 přepínač i Log Video se propisují, bez restartu) |
-| **Quick Share / Now brief / Now nudge** | ❌ Odebráno | Nejdou na S23 rozchodit (chybí AWDL v HAL, resp. PDE) → přepínače odstraněny z aplikace |
-| **Gesto v rohu pro asistenta** | ❌ Odebráno | Tři brány v SystemUI odemknutelné, ale `swipe-up` monitor launcheru krade input → přepínač odstraněn |
 | **Kandidáti K1–K8** | 🔍 Průzkum | Ověřeno na zařízení 2026-11-14 (sekce 9); K2 a K4 rozpracované (viz níže) |
-| **K4 – 4K120 slow-motion** | ✅ Implementováno | Hook `e5.g` (mapa camcorder features) nasazen a v logcatu ověřen (`Patched BACK_CAMCORDER_RESOLUTION_FEATURE_MAP_3840X2160_60FPS seamless-zoom=true`); vizuální kontrola 4K v seznamu Zpomaleného pohybu čeká |
-| **K2 – aux objektivy** | 🟡 Připraveno, neaktivní | `S23_Custom_Enhancer/system.prop` + `service.sh` rozšiřují `vendor.camera.aux.packagelist` a restartují `cameraserver`; projeví se až po načtení KernelSU modulu (= reboot, který je zakázaný), LSPosed to hookovat nemůže |
+| **K4 – 4K120 slow-motion / front 4K60 AF** | ✅ Implementováno | Hook feature map `e5.g`/`e5.f` podle signatury; 21:9 `3840×1644` přidáno; `reloadCamPrefs()` opravuje pozdní načtení prefů |
+| **Skip post-processing** | ✅ Funkční | Dvojí gate (master + přepínač v kameře) ověřen na zařízení 2026-11-29; vizuální rozdíl výstupu potvrzen uživatelem (detaily v sekci 13) |
+| **K2 – aux objektivy** | 🟡 Připraveno, neaktivní | `vendor.camera.aux.packagelist` + restart `cameraserver` vyžaduje reboot → zakázané |
+| **Rozcestí `Settings.Global`** | ✅ Opraveno | Dříve selhávalo kvůli framework contextu (`Package android does not belong to <uid>`); `systemContext()` preferuje app kontext |
+| **Quick Share / Now brief / Now nudge / corner gesture / 8K HDR** | ❌ Mrtvé | Detaily v sekcích 9.3 a 11 – nezkoušet znovu bez nového hardwaru/firmware |
+| **K3 – 8K lens switching** | ❌ Vráceno | #22 přidáno, #23/#24 odstraněno – viz sekce 11 |
 
 ---
 
@@ -383,10 +406,262 @@ Chybějící tagy: `COMMON_CONFIG_MULTIWINDOW_TRAY`, `WLAN_SUPPORT_SECURE_WIFI`,
 | K7 | **„Enhanced processing" (výkonový režim)** | chybí `COMMON_SUPPORT_HIGH_PERFORMANCE_MODE` i `SYSTEM_SUPPORT_ENHANCED_CPU_RESPONSIVENESS` | injektáž tagu + `getAvailabilityStatus` v Battery settings | Střední (throttling/teplo) |
 | K8 | **Screen recorder bez PiP / s vyšším rozlišením** | `FRAMEWORK_CONFIG_SCREEN_RECORDER_ITEM=-pip` (PiP už vypnuté) | zbývá jen 1080p/60 a bitrate — hook `ScreenRecorderConfig` | Nízké |
 
-**K3 – proč 8K HDR10 nefunguje:** `hdr10="true"` v mapě se propíše (log `Map query BACK_CAMCORDER_RESOLUTION_FEATURE_MAP_7680X4320 … -> patched=true`), ale výsledný soubor je pořád SDR — naměřeno na staženém klipu z 8K30 (`20261128_213201.mp4`, 60 174 425 B): `hevc, profile=Main, pix_fmt=yuv420p, color_transfer=bt709, color_primaries=bt709, 7680x4320@30, 78.6 Mb/s`, kodér `c2.qti.hevc.encoder`. Samsung tedy desetibitovou cestu v HAL/encoderu nemá a flag jen odemyká UI; přepínač byl proto z buildů zase odstraněn. Zůstal jen **8K optical lenses**.
+**K3 – proč 8K HDR10 nefunguje:** `hdr10="true"` v mapě se propíše (log `Map query BACK_CAMCORDER_RESOLUTION_FEATURE_MAP_7680X4320 … -> patched=true`), ale výsledný soubor je pořád SDR — naměřeno na staženém klipu z 8K30 (`20261128_213201.mp4`, 60 174 425 B): `hevc, profile=Main, pix_fmt=yuv420p, color_transfer=bt709, color_primaries=bt709, 7680x4320@30, 78.6 Mb/s`, kodér `c2.qti.hevc.encoder`. Samsung tedy desetibitovou cestu v HAL/encoderu nemá a flag jen odemyká UI; přepínač byl proto z buildů zase odstraněn. Pokus o **8K optical lens switching** (#22, 2026-11-28) byl taktéž vrácen v #23/#24 – viz sekce 11; 8K tedy aktuálně není v modulu vůbec.
 
 ### 9.3 Co je mrtvé (nezkoušet)
 
 - **Now brief / Now nudge** — `FRAMEWORK_CONFIG_AGENT_WITH_PDE=0`, PDE na S23 není (potvrzeno znovu 2026-11-14).
 - **Satelitní SOS** — `android.hardware.telephony.satellite` je deklarovaný a `persist.radio.support.satellite=1`, ale Snapdragon 8 Gen 2 nemá NTN modem; `dumpsys telephony.registry` hlásí `isUsingNonTerrestrialNetwork=false` a `satelliteTechnology=NT_RADIO_TECHNOLOGY_UNKNOWN`.
 - **CSC soubory jako zdroj pravdy** — `/optics/configs/carriers/single/<CSC>/conf/system/cscfeature.xml` je na tomto firmwaru **binární/komprimovaný** (TPA má 487 B, neplaintext) a firmware obsahuje jen americké CSC (ANC, ARO, BVO, …), žádné EU (XEZ/ETL/O2C/VDC). Pro srovnání „co má EU navíc" je potřeba CSC z jiného firmwaru.
+
+---
+
+## 10. Známé nefunkční a rizikové oblasti (audit 2026-11-28)
+
+Tato sekce je vědomě „seznamem vad“. Slouží k tomu, aby se žádná zjištěná slabina neztratila a každý věděl, co je ještě otevřené.
+
+### 10.1 Co bylo v auditu nalezeno a **opraveno** (2026-11-28)
+
+| Nález | Oprava | Soubor |
+| :--- | :--- | :--- |
+| `setAppPackageName()` voláno nepodmíněně, ale API je 31+ a `minSdk = 30` → na Androidu 11 by instalace update ticho selhala | Podmínka `SDK_INT >= S` | `AppUpdater.java` |
+| Update APK se neověřoval; důvěra stála jen na TLS + allowlist hostitelů | Stažení do cache, volitelné SHA-256 z asset `digest`, **vždy** kontrola podpisu proti certifikátu instalované aplikace (`installedSignatureSha256` / `apkSignatureSha256`), dočasný soubor se maže. Zůstává výchozí debug keystore (viz 10.2). | `AppUpdater.java` |
+| Bez `WRITE_SECURE_SETTINGS` aplikace vypadala funkční a mirror ticho selhával | `PermissionGuard` + `SettingsMirror`; jednorázový dialog s ADB příkazy a tlačítkem Copy, trvalý řádek se statusem v sekci Device, throttlovaný toast při selhání zápisu | `PermissionGuard.java`, `SettingsMirror.java`, `MainActivity.java`, `strings.xml` |
+| `RecentsMenuHooks` recykloval Samsung thumbnail (kopie jen pro `HARDWARE`) | Vždy vlastní `ARGB_8888` kopie + `recycle()` jen pokud bitmapa není recyklovaná | `RecentsMenuHooks.java` |
+| Nabíjecí tick se trvale zastavil, když `refreshNow()` vrátil false (displej off, ještě se nenabíjí) | Tick se vždy znovu naplánuje; navíc `ContentObserver` na `s23enh_pref_lockscreen_charging_info` znovu spustí monitoring po změně preference | `ChargingInfoHooks.java` |
+| CI kontroloval jen texty, ne Java; žádný wrapper | Přidán wrapper Gradle 9.9.1, CI spustí `:app:testDebugUnitTest`, přidány 2 instrumentační smoke testy | `gradlew*`, `ci.yml`, `app/src/androidTest` |
+| NOTES byly „zmrazené“ a neobsahovaly neúspěchy | Přepsány na živý log (tato sekce + sekce 11/12) | `NOTES.md` |
+
+### 10.2 Co zůstává **otevřené / riskantní**
+
+| # | Oblast | Problém | Stav |
+| :-- | :--- | :--- | :--- |
+| 1 | Import nastavení | `MainActivity.importSettings()` přijímá libovolné klíče a typy bez validace; `Number` se ukládá jako `putFloat`, takže pozdější `getInt()` vyhodí `ClassCastException`. `allowBackup="true"` bez `dataExtractionRules` navíc umožňuje obnovu škodlivých dat. | ❌ Neopraveno (záměrně mimo zadání oprav) |
+| 2 | Podpis updateru | Kontrola podpisu nyní existuje, ale release build stále defaultuje na **veřejný debug keystore**. Útočník se znalostí `android`/`debug` může podepsat „kompatibilní“ APK; GitHub TLS + platformní kontrola signerů je jediná další obrana. Žádný cert pinning. | 🟡 Částečně zmírněno |
+| 3 | Oprávnění | `WRITE_SECURE_SETTINGS` a app-op `WRITE_SETTINGS` jdou udělit jen přes ADB/root mimo aplikaci. Dialog to nyní vysvětluje, ale bez grantu je modul funkčně mrtvý. | 🟡 Známé, zdokumentované |
+| 4 | Kamera | Hook `EnumMap.put` běží pro každý enum v procesu kamery; `isSkipPostProcEnabled()` volá `SharedPreferences.getAll()` na každém `enableNodeChain`; tlumič hledá bool pole dle názvu `p` v `a8.v`. Vše je extrémně vázané na konkrétní build. | 🟡 Funguje, křehké |
+| 5 | SystemUI | Compose internals (`$$ExternalSyntheticLambda0`, `f$3`, `measure-3p2s80s`), substring heuristiky, globální hook `Resources#getInteger`, konfliktní limit ikon (`want` vs `Integer.MAX_VALUE`), `sInstalled`/`sInitDone` nastaveny před koncem inicializace. | 🟡 Funguje, křehké |
+| 6 | Burn-in | `IndicatorMarqueeGardener.updateMarqueeValues` vrací `null` bez `proceed()` (záměr: blokovat marquee). Pokud se metoda v nové verzi stane návratovou, může SystemUI narušit. | 🟡 Nutno ověřit při update |
+| 7 | Status bar akce | Hidden API (`goToSleep`, `injectInputEvent`, `statusbar` service) – tlačítko Test v companion app může selhat, i když hook v SystemUI funguje; `sTorchOn` se přepisuje pro libovolné camera ID; konstanta `ACTION_APP` nemá větev v dispatcheru. | 🟡 Funguje částečně |
+| 8 | Recents | Re-entrant `LayoutInflater#inflate` hook spoléhá na dedup podle tagů; fallback cíle přes `getRecentTasks()` je pro third-party nefunkční; `TaskIconView#c` je obfuskované jméno; akce vyžadují `su`. | 🟡 Funguje, křehké |
+| 9 | ChargingInfo | Heuristika proudu (S23-specifický práh 20 000, extras v µA vs BatteryManager) a napětí (`>100 ? /1000`) může dát špatné hodnoty; `isInteractive()` fail-open při výjimce. Tick už se obnovuje, ale hodnoty nejsou univerzální. | 🟡 Funguje na S23 |
+| 10 | Tiché selhání | Desítky `catch (Throwable)` v hookách jen logují. Funkce se „neprojeví“ bez jasného signálu pro uživatele. | 🟡 Známý design |
+| 11 | Dokumentace | README uvádí 2–3 řádky lockscreen widgetů, kód dovoluje 2–4. NOTES dříve obsahovaly řadu zastaralých údajů (sekce 3/9 jsou původní výzkum, ne aktuální stav). | 🟡 Postupně opravováno |
+| 12 | Testování | Instrumentační testy existují, ale CI je nespouští (není emulator job). Na API 30 (Android 11) nic neověřeno, přestože je to `minSdk`. | 🟡 Pokrytí neúplné |
+| 13 | Restart SystemUI | `restartSystemUiNow()` hlásí úspěch dřív, než je ověřeno; `su killall` nemusí být dostupné a FAB se nikdy nevrátí na `GONE`. | 🟡 Kosmetické / UX |
+| 14 | Prerelease verze | `parseParts()` odstraňuje příponu za `-`, takže `2.7-beta` se považuje za `2.7` a uživatel beta buildu nedostane výzvu na stabilní vydání. | ❌ Neopraveno |
+
+---
+
+## 11. Slepé uličky a vrácené experimenty (nezkoušet znovu bez nových důvodů)
+
+| Experiment | Proč nefunguje / proč byl vrácen | Datum / zdroj |
+| :--- | :--- | :--- |
+| Gesto v rohu pro asistenta | Všechny tři SystemUI brány jdou odemknout, ale Samsung launcher (uid 10165, `[Gesture Monitor] swipe-up`) krade pointer stream na InputDispatcher úrovni. Kód i přepínač byly odstraněny. | 2026-11-07, sekce 3 výše |
+| Quick Share s iPhony | UI jde odemknout, ale v `libwifi-hal-qcom.so` chybí AWDL médium; k dispozici je jen Wi-Fi Aware → maximálně QR/link. | 2026-11-14, sekce 9 |
+| Now brief / Now nudge | `FRAMEWORK_CONFIG_AGENT_WITH_PDE=0` – Personal Data Intelligence na S23 absentuje. | 2026-11-14 |
+| 8K HDR10 | `hdr10="true"` jen odemkne UI; výstup z `c2.qti.hevc.encoder` je 8-bit SDR bt709. Změřeno na souboru `20261128_213201.mp4`. | 2026-11-28 |
+| **8K optical lens switching** | #22 přidalo `PREF_CAM_8K_LENSES` a patch `physical-zoom-supported`; #23 odstranilo přepínač a logiku, #24 dočistilo zbytky. Přínos nebyl prokázaný a kód se během jednoho dne vrátil. | #22/#23/#24, 2026-11-28 |
+| **UHD 60 physical-zoom override** | #12 přidáno, #19 vráceno – stejná cesta jako výše, bez stabilního přínosu. | 2026-11-28 |
+| Aux objektivy pro 3rd-party (K2) | `vendor.camera.aux.packagelist` + restart `cameraserver` vyžaduje root a **reboot**, což je zakázané pravidlo provozu. Připravené, ale neaktivní. | 2026-11-14 |
+| Satelitní SOS | Flag y jsou v buildu, ale Snapdragon 8 Gen 2 nemá NTN modem (`satelliteTechnology=NT_RADIO_TECHNOLOGY_UNKNOWN`). | 2026-11-14 |
+| CSC XML jako zdroj pravdy | Soubor je na firmwaru binární/komprimovaný a obsahuje jen US CSC; EU varianty v něm nejsou. | 2026-11-14 |
+| Injekce chybějících floating-feature tagů | Většina flagship tagů už v XML je; absence tagu ≠ vypnutá funkce (DeX funguje bez `COMMON_CONFIG_DEX_MODE`). Cesta je vyčerpaná. | 2026-11-14 |
+| APV kodek | Qualcomm Chi ISP produkuje `YCbCr_420_SP_VENUS_UBWC`, které `c2.android.apv.encoder` neumí číst. | 2026-11-11 |
+| 3D LUT, Auto HDR, low-battery flash, unlimited video, zero shutter lag, Knox bypass, SMS→MMS, semantic gallery search, Log color correction, Vulkan, volume warning, Messages/Photo Editor/Knox hooky | Odstraněno záměrně na žádost / jako nefunkční; viz původní seznam v sekci 3. | 2026-11-11 až 14 |
+| No-root warning toast | Přidán v #14, vrácen v #15 – uživatele zbytečně znervózňoval. | 2026-11-28 |
+| Ruční AAPT2/D8 build pipeline | Nahrazen Gradlem v 2.3; `d8 --min-api 31` neodpovídá `minSdk 30`. Starý postup v sekci 6 je historie. | 2026-11-25 |
+| `PrefProvider` ContentProvider | Odstraněn v 2.8 kvůli bezpečnosti; CI nyní jeho návrat zakazuje. Jediný kanál je `Settings.Global`. | 2026-11-27 |
+
+---
+
+## 12. Jak psát tento soubor
+
+Pravidlo: **každý pokus sem patří, i když selhal.** Neúspěch se nemaže – přepíše se na `❌` s důvodem, aby se neopakoval.
+
+```markdown
+### YYYY-MM-DD – název pokusu / opravy
+- Co se zkoušelo:
+- Výsledek: ✅ funguje / 🟡 funguje částečně / ❌ nefunguje / 🔍 průzkum
+- Důkazy: logcat, dumpsys, soubor, screenshot, ffprobe, commit
+- Proč to nefunguje / co zbývá vyzkoušet:
+- Verze / commit:
+```
+
+Při změně kódu věnujte pár řádků i tomu, **co jste zkoušeli a rozhodli se nechat být**. Sekce 10 (otevřené problémy) a 11 (slepé uličky) se aktualizují dřív, než se podobný experiment zopakuje. Uživatelské shrnutí patří do README/CHANGELOG, syrové poznatky sem.
+
+---
+
+## 13. Audit: Skip post-processing (2026-11-29)
+
+Rozsah: `HookEntry.java:49-60, 681-882`, `MainActivity.java:72, 184, 413, 720`, `strings.xml:25-26`, CHANGELOG/README a DEX z `SamsungCamera.apk`. auditing statický – **na zařízení neověřeno**.
+
+### Tok funkce
+
+```
+App: pref_camera_skip_postproc (default false)
+  -> Settings.Global["s23enh_pref_camera_skip_postproc"]
+  -> HookEntry.isSkipPostProcFeatureEnabled() (čte app kontextem)
+  -> injekce SwitchPreferenceCompat "s23enh_skip_postproc" do Camera Settings
+  -> kliknuti uloží Boolean do SharedPreferences kamery
+  -> isSkipPostProcEnabled() = master AND kamerový přepínač
+  -> NodeChain.enableNodeChain(false) pro názvy v POST_PROC_CHAINS
+```
+
+### Ověřeno ze shipping DEX (`SamsungCamera.apk`)
+
+- `NodeChain`, `NodeChain$Key`, `NodeChainKeyContainer` a `enableNodeChain` existují (`classes3.dex`) → cíl hooku je na tomto firmware správný.
+- Z 25 názvů v `POST_PROC_CHAINS` je v DEX přítomných **24**; **`AI_ISP_ZOOM` chybí ve všech čtyřech dex** → mrtvý záznam (viz níže).
+- `sc/p1` v DEX neexistuje → fallback v `resolveCameraSettingsFragmentClass` (`HookEntry.java:725`) je na tomto firmware mrtvý; funguje jen primární cesta přes pole typu `PreferenceFragmentCompat` v `CameraSettingActivity`.
+- Řetězcový literál `com.sec.android.app.camera_preferences` v DEX není → název souboru preferencí se pravděpodobně skládá za běhu, ale **staticky potvrzen není**.
+
+### Zjištění
+
+| # | Zjištění | Závažnost | Stav |
+| :-- | :--- | :--- | :--- |
+| A1 | `AI_ISP_ZOOM` v firmware neexistuje; seznam má reálně 24 aktivních položek, dokumentace říká 25 | Nízká | ❌ Neopraveno |
+| A2 | `isSkipPostProcEnabled()` volá při každém `enableNodeChain` reflexi `currentApp()` a `SharedPreferences.getAll()` celé mapy – zbytečná alokace ve foto hot path | Střední | ❌ Neopraveno |
+| A3 | Název preference souboru kamery ověřen jen nepřímo | **Vysoká** | ✅ **Vyvráceno na zařízení** – soubor `com.sec.android.app.camera_preferences.xml`, klíč se ukládá jako String i Boolean, kód oba stavy čte správně |
+| A4 | Injekce používá `OnPreferenceClickListener` na `SwitchPreferenceCompat`, nikoli `OnPreferenceChangeListener` | Střední | ✅ **Funguje na zařízení** – kliknutí přepne UI, zapíše hodnotu a vyvolá log |
+| A5 | `hookAllMethods(..., "enableNodeChain")` nerozlišuje overloady; při jiné signatuře by `proceed(new Object[]{false})` vyhodil výjimku a následný `chain.proceed()` by metodu spustil podruhé | Střední | ❌ Neopraveno |
+| A6 | Všechny chyby v hooku jsou tiše pohlceny (`catch (Throwable ignored)`); uživatel neví, že se přepínač neobjevil nebo že se chain nepodářilo vypnout | Nízká | ❌ Neopraveno |
+| A7 | Dokumentace (NOTES §3, #17) uvádí `sc.p1#onCreatePreferences` jako hlavní cestu, ale kód ji má jen jako fallback a fallback je na tomto firmware mrtvý | Nízká | ❌ Neopraveno |
+| A8 | Funkce nemá žádný test dvojího gate (master + lokální pref, Boolean i String hodnota) | Nízká | ❌ Neopraveno |
+| A9 | Videa záměrně neovlivněna (pouze still pipeline) – sedí s dokumentací | — | ✅ OK |
+| A10 | Dvojí gate je v UI popsán správně (`desc_camera_skip_postproc`: „Unlocks the switch inside Camera Settings“) | — | ✅ OK |
+
+### Výsledek testu na zařízení (2026-11-29, SM-S918B / Android 17)
+
+Kompletně otestováno přes ADB, **bez restartu zařízení**:
+
+1. `settings get global s23enh_pref_camera_skip_postproc` → `1` (master zapnutý).
+2. Nastavení fotoaparátu (gear v quick controls) → řádek **Skip post-processing** se reálně zobrazuje, výchozí stav OFF.
+3. Kliknutí na přepínač → `checked="true"`, v souboru `com.sec.android.app.camera_preferences.xml` se hodnota změní na `<boolean name="s23enh_skip_postproc" value="true" />` a v logcatu je `Camera settings: skip post-processing = true`.
+4. Pořízená fotka (`20261129_075812.jpg`, 4000×3000, 1 081 791 B) → v logcatu 5 řetězců: `SUPER_NIGHT`, `LOCAL_TM`, `FACE_RESTORATION`, `BEAUTY`, `SELFIE_CORRECTION`.
+5. Vypnutí přepínač a druhá fotka (`20261129_075836.jpg`, 4000×3000, 6 485 225 B) → **žádný** `Post-processing chain skipped` log. Rozdíl velikosti ~6× je nepřímý důkaz, že se výstup liší.
+6. `settings put global s23enh_pref_camera_skip_postproc 0` → po znovuotevření nastavení kamery se řádek **neobjeví** (master gate funguje). Hodnota byla vrácena na `1`.
+
+Poznámka k A1: při tomto testu se ozvalo jen 5 chainů, ne 24/25 – hook loguje pouze řetězce, které kamera skutečně zapne. To **neznamená**, že ostatní položky seznamu jsou zbytečné, ale znamená, že reálné pokrytí je nutné měřit z logcatu, ne z délky seznamu.
+
+Stav po testu: master `1`, lokální přepínač `false` (původně byl uložen jako String `"false"`, nyní jako Boolean `false` – funkčně ekvivalentní).
+
+#### Doplňkové fotky 08:00–08:03 (žádost o „další 2 testovací fotky“)
+
+| Čas | Soubor | Režim | Skip | Velikost | Log `Post-processing chain skipped` |
+| :--- | :--- | :--- | :--- | ---: | :--- |
+| 08:00:37 | `20261129_080037.jpg` | PHOTO | OFF | 4 115 899 B | žádný |
+| 08:01:06 | `20261129_080106.jpg` | PHOTO | ON | 4 214 167 B | žádný |
+| 08:02:16 | `20261129_080216.jpg` | NIGHT | ON | 4 143 238 B | žádný |
+| 08:03:10 | `20261129_080310.jpg` | NIGHT | OFF | 1 938 122 B | žádný |
+
+Závěr z logů: v těchto čtyřech snímcích se hook neprojevil, přestože v prvním testu (07:58) se projevil pěti chainy. Scéna se mezitím změnila (světlá místnost místo tmy) a v nočním režimu logcat ukazuje `PppNodeController: configureSuperNightNodeChain: superNightNode chain is enabled`, ale žádný náš skip log.
+
+**Rozhodující validace (2026-11-29): uživatel vizuálním srovnáním fotek potvrdil, že funkce funguje.** Absence `Post-processing chain skipped` v logcatu tedy **není** důkazem nefunkčnosti – znamená jen, že se v dané scéně příslušné chainy buď neaktivovaly, nebo je kamera zapne cestou, u které se náš log nevypíše. Logování je tedy neúplný indikátor; vizuální výsledek má přednost.
+
+| # | Nové zjištění | Závažnost | Stav |
+| :-- | :--- | :--- | :--- |
+| A11 | V nočním režimu se `SUPER_NIGHT` konfiguruje jinou cestou, u které se náš skip log neobjeví | Střední | 🟡 Otevřené k prozkoumání – **výsledek je vizuálně správný**, nejasná je jen cesta zápnutí chainu |
+| A12 | Log `Post-processing chain skipped` se neobjevil ve všech testovaných snímcích | Nízká | ✅ **Vizuálně vyvráceno jako chyba funkce** – log není spolehlivý indikátor, uživatel potvrdil rozdíl ve výstupu |
+| A13 | **Pád fotoaparátu v 50 MP i 200 MP režimu se zapnutým skipem** (potvrzeno uživatelem i logem) – `AI_HIGH_RES` je v seznamu vypínaných chainů, takže se do `SefNode`/SEF insertion dostane RAW10 místo YUV/JPEG → `AssertionError: not supported image format - RAW10`, `PostProcessThread` padá | **Kritická** | 🟡 **200 MP vyřešeno gateem; 50 MP ponecháno + varování** (2026-11-29) |
+
+#### A13 – proč fotoaparát spadl (logcat 08:06–08:13, 6 stejných pádů)
+
+Řetězec důkazů z jedné události (08:12:58–08:12:59, PID 16211):
+
+```
+I S23Enhancer: Post-processing chain skipped: AI_HIGH_RES
+I S23Enhancer: Post-processing chain skipped: LOCAL_TM
+I S23Enhancer: Post-processing chain skipped: FACE_RESTORATION
+I S23Enhancer: Post-processing chain skipped: BEAUTY
+I S23Enhancer: Post-processing chain skipped: SELFIE_CORRECTION
+I PppNodeController: configureNodeChain: [AI_HIGH_RES(AiHighResNodeBase) - ENCODER(ImageCodecNodeBase, SefNode)]
+I SefNode: processPicture ... ImageInfo[size=8160x6120  ... format=RAW10], DirectByteBuffer cap=62668800  format=RAW10   (50 MP)
+I SefNode: processPicture ... ImageInfo[size=16320x12240 ... format=RAW10], DirectByteBuffer cap=399513600 format=RAW10   (200 MP)
+I PostSavingModuleSefInsertToFile: runModule E
+E SEFInterface: addSefInFile is failed - invalid format : RAW10
+E AndroidRuntime: FATAL EXCEPTION: PostProcessThread
+E AndroidRuntime: java.lang.AssertionError: not supported image format - RAW10
+   at com.samsung.android.camera.core2.node.SEFInterface.d(...)
+   at com.samsung.android.camera.core2.processor.postSaving.module.PostSavingModuleSefInsertToFile.runModule(...)
+```
+
+Stejný pád se opakoval v 08:06:39, 08:06:54, 08:07:15, 08:09:42, 08:12:27, 08:12:38 a 08:12:59 – vždy se zapnutým skipem (`s23enh_skip_postproc=true`, aktuálně uloženo jako String). Uživatel potvrdil, že se to děje **v 50 MP i 200 MP režimu**; v 12 MP režimu je výstup vizuálně v pořádku. V adresáři jsou dva soubory o velikosti **399 513 600 B** (`20261129_080636.jpg`, `20261129_080712.jpg`) – nekomprimovaný RAW10 buffer 16320×12240 (200 MP) zapsaný pod příponou `.jpg`, nikoli skutečná fotka. Pro 50 MP by odpovídal buffer 8160×12240 → 62 668 800 B, který je v logu taktéž patrný.
+
+**Mechanismus:** `POST_PROC_CHAINS` vypne i `AI_HIGH_RES` (a potenciálně `HIGH_RES`/`FUSION_HIGH_RES`/`SR`), které v normální pipeline převádějí RAW10 na zpracovatelný YUV/JPEG. Když se při high-res snímku vypnou, `SefNode` dostane RAW10 a `SEFInterface.addSefInFile()` to neumí zapsat → AssertionError v vlákně `PostProcessThread` → pád procesu.
+
+**Možné opravy (neimplementováno):**
+1. Odstranit `AI_HIGH_RES`, `HIGH_RES`, `FUSION_HIGH_RES` (příp. `*SR*`) z `POST_PROC_CHAINS` – nejjednodušší, ale high-res fotky pak nebudou „přeskočené“.
+2. Detekovat high-res/200 MP snímek a pro něj skip vůbec neaplikovat (gate v `isSkipPostProcEnabled()` podle velikosti/stream option).
+3. Hooknout `SEFInterface.addSefInFile` / `PostSavingModuleSefInsertToFile` a při RAW10 vložení SEF přeskočit (nebo deaktivovat `SefNode` v encoder chainu). Varianta 2 je nejbezpečnější.
+
+#### Oprava A13 (2026-11-29, na přání uživatele)
+
+- **200 MP**: skip se **neaplikuje vůbec**. `isSkipPostProcEnabled()` čte `back_camera_resolution` z preferencí kamery (hodnota `145`) a vrátí `false`; do logu se jednou napíše `Skip post-processing disabled for 200 MP (unsupported)`.
+- **50 MP**: skip **zůstává zapnutý**, ale u přepínače se zobrazí varování „⚠ 50 MP může fotoaparát spadnout (RAW10/SEF).“ / „⚠ 50 MP may crash the Camera app (RAW10/SEF).“ Stejné varování je i v popisku master přepínače v aplikaci (EN + CS).
+- Mapování indexů rozlišení: **12 MP = 108, 50 MP = 134, 200 MP = 145** (ověřeno v UI kamery).
+- Nová třída `CameraResolutionGate.java` (bez Xposed závislosti) + 7 unit testů porovnání String/Number hodnot. `:app:testDebugUnitTest` a `:app:assembleRelease` prošly.
+- **Ověření na zařízení**: po instalaci nové APK, skip `true`, rozlišení nastaveno na 200 MP, pořízen snímek → **žádný pád**, žádné `Post-processing chain skipped`, v logu je záznam o gate. Rozlišení vráceno na 12 MP (`108`). Poznámka: při tomto 200 MP testu se do DCIM neuložil nový JPEG (media DB zůstala na posledním souboru z 08:12) – snapshot proběhl (`Capture completed`, `onPictureSaved`), ale výsledek se neprojevil v galerii; není jasné, zda jde o vedlejší efekt režimu nebo uložení, **`Pád už nenastal`**.
+
+Stav zařízení po testu: master `1`, lokální přepínač `true`, rozlišení `108` = 12 MP. U 50 MP nadále hrozí pád – varování je v UI, ale oprava nebyla požadována.
+
+---
+
+## 14. Co dál přidat / backlog (stav 2026-11-29)
+
+Seřazeno podle poměru přínos / riziko. Nic z toho není implementováno.
+
+| Priorita | Položka | Proč | Náročnost |
+| :-- | :--- | :--- | :--- |
+| 1 | **Validace importu nastavení** (whitelist klíčů + typů, limit velikosti, `allowBackup=false` / `dataExtractionRules`) | `MainActivity.importSettings()` přijme libovolný klíč a typ; `Number` → `putFloat` pak vyhodí `ClassCastException` při `getInt()`. Bezpečnostní i stabilitní riziko, původně vynechaná oprava #2 | Malá |
+| 2 | **Diagnostika tichých selhání hooků** – přehled stavu hooků místo desítek `catch (Throwable)` | ✅ **Implementováno 2026-11-29** – viz samostatný odstavec níže | Střední |
+| 3 | **Cache stavu skip-postproc + `OnSharedPreferenceChangeListener`** | `isSkipPostProcEnabled()` volá `currentApp()` + `getAll()` na každém `enableNodeChain` (foto hot path) | Malá |
+| 4 | **Opravit seznam chainů a filtrovat overloady hooku** – smazat mrtvý `AI_ISP_ZOOM`, `hookAllMethods` omezit na `enableNodeChain(boolean)` | Zbytečný záznam + riziko dvojího `proceed()` při jiné signatuře (A1, A5) | Malá |
+| 5 | **50 MP pád – definitivní oprava** (gate jako u 200, nebo hook `SEFInterface.addSefInFile` pro RAW10) | Uživatel si výslovně přál ponechat 50 MP s varováním; termín opravy záleží na něm | Střední |
+| 6 | **Sjednotit `minSdk` / updater a prerelease verze** | `parseParts()` zahazuje `-beta`, takže beta nedostane stabilní update (A14 v sekci 10.2) | Malá |
+| 7 | **CI: spustit instrumentační smoke testy na emulatoru** | Testy existují, ale CI je jen zkompiluje, nespustí | Střední |
+| 8 | **Oprava prerelease / install-permission flow v updateru** | Po udělení oprávnění instalace se proces neobnoví; uživatel musí znovu kliknout | Malá |
+| 9 | **Dokumentační dočištění**: README uvádí 2–3 řádky widgetů, kód dovoluje 2–4; NOTES §3 stále popisuje `sc.p1` jako hlavní cestu (A7) | Malé rozpory, které matou | Malá |
+| 10 | **Release key + migrační průvodce** | Při přechodu z veřejného debug klíče na release key nelze aktualizovat stejný package; nutný uninstall / nové applicationId + export/import | Střední |
+
+### Implementace diagnostiky hooků (2026-11-29)
+
+- Nová třída `HookDiagnostics.java`: zapisuje do `Settings.Global` klíče `s23enh_hooks_<subsystem>` (`1` = OK, `2` = selhání), `s23enh_hooks_updated_at`, `s23enh_hooks_errors`, `s23enh_hooks_last_error`.
+- `HookEntry` hlásí subsystémy `camera`, `settings`, `systemui`, `aod`, `recents`, `system_server`, `telephony`; vnější `catch` v `onPackageReady` / `onSystemServerStarting` inkrementuje počítadlo chyb a ukládá poslední chybu. Zápis je **asynchronní** (`Handler` na main looperu, až do 10× po 500 ms), protože v `onPackageReady` ještě neexistuje `currentApplication()` a framework context nemá právo zapisovat do `Settings.Global`.
+- `MainActivity` má v sekci Device řádek **Hook diagnostics** → dialog s přehledem stavů, počtem chyb, poslední chybou a časem poslední aktualizace. EN/CS lokalizováno.
+- **Ověřeno na zařízení**: po instalaci a spuštění kamery se objevily klíče `s23enh_hooks_camera=1`, `s23enh_hooks_settings=1`, `updated_at`; UI zobrazuje `camera ✅ · settings ✅` a dialog detail (`camera: OK`, `settings: OK`, ostatní `unknown`, `0 error(s)`).
+
+Kandidáti mimo tento seznam (kamera, SystemUI, Recents, Charging) jsou podrobně v sekci 10.2 a v auditních sekcích výše; většinou jde o křehkost vůči verzím One UI, ne o funkční chyby.
+
+---
+
+## 15. Automatické udělení oprávnění (root / Shizuku) – 2026-11-29
+
+- Dialog oprávnění má nové tlačítko **Grant automatically / Udělit automaticky**; původní **Copy ADB commands** je nyní druhé tlačítko dialogu (přes nové přetížení `OneUiDialog.showConfirm` s negativním `Runnable`).
+- Priorita: **Shizuku/Sui** → **root `su`** → vyžádání Shizuku oprávnění (`Shizuku.requestPermission`), pokud je binder dostupný → jinak toast s pokynem použít ADB.
+- Shizuku 13.1.5 už nemá veřejné `Shizuku.newProcess()`, takže se používá oficiální **UserService**: `IGrantService.aidl` + `GrantService.java` (běží v shell/root procesu Shizuku a spouští `pm grant` a `appops set`). Zapnutí AIDL přes `buildFeatures.aidl = true`; ProGuard keep pro `GrantService`, `IGrantService$Stub` a `rikka.shizuku.**`.
+- Přidány dependency `dev.rikka.shizuku:api/provider:13.1.5` a `ShizukuProvider` do manifestu (`${applicationId}.shizuku`).
+- Po úspěchu aplikace zavolá `recreate()`, aby se obnovil stav panelu oprávnění.
+
+**Oprava pádu po úspěšném grantu (2026-11-29):** `finishGrant()` volal `recreate()`, ale při obnově aktivity se `SettingsFragment` vytvořil uvnitř `super.onCreate()` dřív, než se v `MainActivity.onCreate()` přiřadilo `mPrefs` → `NullPointerException` v `SettingsFragment.switchPref()` (`getBoolean` na null). Opraveno lenient inicializací v `prefs()`: pokud je `host().mPrefs == null`, vytvoří se z `getSharedPreferences(PREF_NAME, MODE_PRIVATE)`. Ověřeno: opakované kliknutí na „Grant automatically“ po udělení oprávnění už nepádne, aktivita zůstává ve foreground.
+
+**Kdy se ptát na Shizuku oprávnění (doplněno 2026-11-29):**
+- Při startu aplikace – pokud je Shizuku binder živý, oprávnění není uděleno a uživatel nezvolil „deny and don't ask again“ (`shouldShowRequestPermissionRationale()`), zavolá se `Shizuku.requestPermission()`.
+- Při stisku „Grant automatically“ – když Shizuku běží, ale není autorizován, vyžádá se oprávnění znovu (i kdyby byl dostupný root). Po udělení listener zavolá grant, nebo jen zobrazí „Shizuku access granted“, jsou-li už systémová oprávnění v pořádku.
+
+**Ověření na zařízení (SM-S918B)**: oprávnění byla záměrně odebrána (`pm revoke ... WRITE_SECURE_SETTINGS`, `appops set ... WRITE_SETTINGS default`), v aplikaci se objevil dialog, tlačítko „Grant automatically“ vyvolalo Shizuku žádost o přístup. Po „Allow all the time“ se v logu objevily oba příkazy s exit 0 a stav byl `WRITE_SECURE_SETTINGS: granted=true`, `WRITE_SETTINGS: allow`. Startovní vyžádání bylo ověřeno po odebrání autorizace v Shizuku → po spuštění aplikace se okamžitě objevila Shizuku žádost. Root větev nebyla na tomto zařízení ověřena (aplikace nemá v KernelSU udělený root), kód je ale připraven.
+
+### Jak ověřit na zařízení
+
+1. Zapnout master v aplikaci, otevřít Nastavení fotoaparátu – musí se objevit „Skip post-processing“.
+2. Zapnout přepínač, udělat fotku a v logcatu hledat `Post-processing chain skipped: …`; mělo by jít vidět 20+ různých názvů.
+3. Zkontrolovat soubor preferencí: `adb shell ls -l /data/data/com.sec.android.app.camera/shared_prefs/` a hledat klíč `s23enh_skip_postproc` (root / `run-as` podle situace).
+4. Porovnat výslednou fotku se zapnutým a vypnutým přepínačem (HDR/AI rozdíl) – potvrdí, že se nejedná o no-op.
+
+### Doporučené opravy (pořadí)
+
+1. Opravit A3 – najít skutečný název souboru preferencí z DEX (`getSharedPreferences` v kamerových třídách) nebo přepnout uložení do `Settings.Global` (stejný kanál jako master), čímž se odstraní závislost na interním formátu kamery.
+2. Odstranit `AI_ISP_ZOOM` (A1) a doplnit reálně existující názvy z `NodeChainKeyContainer`.
+3. Zavést cache + `OnSharedPreferenceChangeListener` místo `getAll()` na každé snímku (A2).
+4. Přepínač řešit přes `OnPreferenceChangeListener` a filtrovat hook podle signatury `enableNodeChain(boolean)` (A4, A5).
+5. Přidat unit test pro čistou logiku dvojího gate (A8) a aktualizovat NOTES §3 (A7).
+

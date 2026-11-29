@@ -1,7 +1,11 @@
 package com.s23.enhancements.ui;
 
 import android.content.BroadcastReceiver;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.ComponentName;
 import android.content.Context;
+import android.content.ServiceConnection;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.net.Uri;
@@ -11,6 +15,8 @@ import android.content.pm.ResolveInfo;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.IBinder;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.View;
 import android.widget.Toast;
@@ -27,12 +33,19 @@ import androidx.preference.SwitchPreferenceCompat;
 
 import com.google.android.material.appbar.CollapsingToolbarLayout;
 import com.s23.enhancements.AppUpdater;
+import com.s23.enhancements.GrantService;
+import com.s23.enhancements.HookDiagnostics;
+import com.s23.enhancements.IGrantService;
+import com.s23.enhancements.PermissionGuard;
 import com.s23.enhancements.R;
+import com.s23.enhancements.SettingsMirror;
 import com.s23.enhancements.StatusBarActions;
 import com.s23.enhancements.ui.oneui.OneUiDialog;
 
+import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
@@ -47,6 +60,8 @@ import java.util.Set;
 
 import org.json.JSONObject;
 
+import rikka.shizuku.Shizuku;
+
 /**
  * Companion app main screen built with SESL9 (One UI 9) AppBarLayout,
  * CollapsingToolbarLayout, and PreferenceFragmentCompat.
@@ -54,6 +69,8 @@ import org.json.JSONObject;
 public class MainActivity extends AppCompatActivity {
 
     public static final String PREF_NAME = "s23_preferences";
+    /** Local-only flag: show the permission explanation once, not on every launch. */
+    private static final String KEY_PERM_WARNED = "pref_permissions_warned";
 
     // Camera
     public static final String KEY_CAMERA_LOG_VIDEO = "pref_camera_log_video";
@@ -252,10 +269,230 @@ public class MainActivity extends AppCompatActivity {
         }
         refreshRestartFab();
         syncAllPrefsToGlobal();
+        if (!PermissionGuard.allGranted(this) && !mPrefs.getBoolean(KEY_PERM_WARNED, false)) {
+            mPrefs.edit().putBoolean(KEY_PERM_WARNED, true).apply();
+            getWindow().getDecorView().post(this::showPermissionDialog);
+        }
+        Shizuku.addRequestPermissionResultListener(mShizukuPermissionListener);
+        // If Shizuku is running, ask for its access up front so the one-tap grant works immediately.
+        if (shizukuBinderAlive()
+                && Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED
+                && !Shizuku.shouldShowRequestPermissionRationale()) {
+            Shizuku.requestPermission(REQ_SHIZUKU);
+        }
         AppUpdater.checkOnStartup(this, mPrefs);
     }
 
+    @Override
+    protected void onDestroy() {
+        Shizuku.removeRequestPermissionResultListener(mShizukuPermissionListener);
+        super.onDestroy();
+    }
+
+    private static final int REQ_SHIZUKU = 1001;
+
+    private final Shizuku.OnRequestPermissionResultListener mShizukuPermissionListener =
+            (requestCode, grantResult) -> {
+                if (requestCode == REQ_SHIZUKU
+                        && grantResult == PackageManager.PERMISSION_GRANTED) {
+                    if (!PermissionGuard.allGranted(this)) {
+                        grantPermissionsAutomatically();
+                    } else {
+                        Toast.makeText(this, R.string.perm_shizuku_ready, Toast.LENGTH_SHORT).show();
+                    }
+                } else {
+                    Toast.makeText(this, R.string.perm_shizuku_denied, Toast.LENGTH_SHORT).show();
+                }
+            };
+
     private View mRestartFab;
+    private long mLastMirrorFailureToast;
+
+    private void warnMirrorFailure() {
+        long now = SystemClock.elapsedRealtime();
+        if (now - mLastMirrorFailureToast < 10_000L) return;
+        mLastMirrorFailureToast = now;
+        Toast.makeText(this, R.string.perm_mirror_failed, Toast.LENGTH_LONG).show();
+    }
+
+    /** Explains the out-of-band permissions and offers automatic (root/Shizuku) or ADB grant. */
+    void showPermissionDialog() {
+        String pkg = getPackageName();
+        String message = getString(R.string.perm_message_auto,
+                getString(R.string.perm_adb_secure, pkg),
+                getString(R.string.perm_adb_appops, pkg));
+        OneUiDialog.showConfirm(
+                this,
+                getString(R.string.perm_title),
+                message,
+                getString(R.string.perm_grant_auto),
+                this::grantPermissionsAutomatically,
+                getString(R.string.perm_copy),
+                this::copyAdbCommands);
+    }
+
+    private void copyAdbCommands() {
+        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm != null) {
+            cm.setPrimaryClip(ClipData.newPlainText("adb", PermissionGuard.adbCommands(getPackageName())));
+            Toast.makeText(this, R.string.perm_copied, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private boolean shizukuBinderAlive() {
+        try {
+            return Shizuku.pingBinder();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private boolean shizukuReady() {
+        return shizukuBinderAlive() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** Prefers Shizuku/Sui, falls back to root su, otherwise asks for Shizuku access. */
+    private void grantPermissionsAutomatically() {
+        Toast.makeText(this, R.string.perm_auto_granting, Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            // When Shizuku is running but not yet authorized, ask for its permission first
+            // (this also covers the button press if the startup request was missed).
+            if (shizukuBinderAlive()
+                    && Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+                runOnUiThread(() -> Shizuku.requestPermission(REQ_SHIZUKU));
+                return;
+            }
+            if (shizukuReady()) {
+                runOnUiThread(this::bindGrantService);
+                return;
+            }
+            if (rootAvailable()) {
+                runRootCommands();
+                return;
+            }
+            runOnUiThread(() -> Toast.makeText(
+                    this, R.string.perm_no_method, Toast.LENGTH_LONG).show());
+        }, "s23enh-perm-grant").start();
+    }
+
+    private String[] grantCommands() {
+        String pkg = getPackageName();
+        return new String[]{
+                "pm grant " + pkg + " android.permission.WRITE_SECURE_SETTINGS",
+                "appops set " + pkg + " WRITE_SETTINGS allow"
+        };
+    }
+
+    private void runRootCommands() {
+        boolean allOk = true;
+        for (String command : grantCommands()) {
+            allOk &= runPrivileged(command);
+        }
+        finishGrant(allOk);
+    }
+
+    private void finishGrant(boolean allOk) {
+        boolean granted = PermissionGuard.allGranted(this);
+        runOnUiThread(() -> {
+            Toast.makeText(this,
+                    allOk && granted ? R.string.perm_auto_success : R.string.perm_auto_failed,
+                    Toast.LENGTH_LONG).show();
+            if (granted) recreate();
+        });
+    }
+
+    private boolean rootAvailable() {
+        return runPrivileged("id") && hasRootOutput;
+    }
+
+    private volatile boolean hasRootOutput;
+
+    /** Executes a shell command as root via su. Shizuku uses GrantService instead. */
+    private boolean runPrivileged(String command) {
+        hasRootOutput = false;
+        Process process = null;
+        try {
+            process = Runtime.getRuntime().exec(new String[]{"su", "-c", command});
+            StringBuilder out = new StringBuilder();
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(process.getInputStream()))) {
+                String line;
+                while ((line = reader.readLine()) != null) out.append(line).append('\n');
+            }
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(process.getErrorStream()))) {
+                String line;
+                while ((line = reader.readLine()) != null) out.append(line).append('\n');
+            }
+            int exit = process.waitFor();
+            if ("id".equals(command) && out.toString().contains("uid=0")) hasRootOutput = true;
+            return exit == 0;
+        } catch (Throwable t) {
+            return false;
+        } finally {
+            if (process != null) process.destroy();
+        }
+    }
+
+    private IGrantService mGrantService;
+
+    private Shizuku.UserServiceArgs grantServiceArgs() {
+        return new Shizuku.UserServiceArgs(new ComponentName(this, GrantService.class))
+                .daemon(false)
+                .processNameSuffix("grant")
+                .debuggable(false)
+                .version(1);
+    }
+
+    private void bindGrantService() {
+        try {
+            Shizuku.bindUserService(grantServiceArgs(), mGrantConnection);
+        } catch (Throwable t) {
+            Toast.makeText(this, R.string.perm_auto_failed, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private final ServiceConnection mGrantConnection = new ServiceConnection() {
+        @Override
+        public void onServiceConnected(ComponentName name, IBinder service) {
+            mGrantService = IGrantService.Stub.asInterface(service);
+            new Thread(() -> {
+                boolean allOk = true;
+                for (String command : grantCommands()) {
+                    try {
+                        allOk &= mGrantService.exec(command) == 0;
+                    } catch (Throwable ignored) {
+                        allOk = false;
+                    }
+                }
+                finishGrant(allOk);
+                try {
+                    Shizuku.unbindUserService(grantServiceArgs(), mGrantConnection, false);
+                } catch (Throwable ignored) {
+                }
+            }, "s23enh-shizuku-grant").start();
+        }
+
+        @Override
+        public void onServiceDisconnected(ComponentName name) {
+            mGrantService = null;
+        }
+    };
+
+    static String permissionStatusSummary(Context ctx) {
+        if (PermissionGuard.allGranted(ctx)) {
+            return ctx.getString(R.string.perm_status_ok);
+        }
+        StringBuilder missing = new StringBuilder();
+        if (!PermissionGuard.hasWriteSecureSettings(ctx)) {
+            missing.append(ctx.getString(R.string.perm_missing_secure));
+        }
+        if (!PermissionGuard.hasWriteSettingsAppOp(ctx)) {
+            if (missing.length() > 0) missing.append(", ");
+            missing.append(ctx.getString(R.string.perm_missing_write_settings));
+        }
+        return ctx.getString(R.string.perm_status_missing, missing.toString());
+    }
 
     /**
      * Every status bar toggle is applied live by the SystemUI pref observer, so the only case that
@@ -317,26 +554,20 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void mirrorToGlobal(String key, boolean value) {
-        try {
-            Settings.Global.putInt(getContentResolver(), GLOBAL_PREFIX + key, value ? 1 : 0);
-        } catch (Throwable t) {
-            android.util.Log.e("S23EnhancerApp", "mirror failed for " + key + ": " + t);
+        if (!SettingsMirror.putBoolean(this, key, value)) {
+            warnMirrorFailure();
         }
     }
 
     private void mirrorIntToGlobal(String key, int value) {
-        try {
-            Settings.Global.putInt(getContentResolver(), GLOBAL_PREFIX + key, value);
-        } catch (Throwable t) {
-            android.util.Log.e("S23EnhancerApp", "mirrorInt failed for " + key + ": " + t);
+        if (!SettingsMirror.putInt(this, key, value)) {
+            warnMirrorFailure();
         }
     }
 
     private void mirrorStringToGlobal(String key, String value) {
-        try {
-            Settings.Global.putString(getContentResolver(), GLOBAL_PREFIX + key, value == null ? "" : value);
-        } catch (Throwable t) {
-            android.util.Log.e("S23EnhancerApp", "mirrorString failed for " + key + ": " + t);
+        if (!SettingsMirror.putString(this, key, value)) {
+            warnMirrorFailure();
         }
     }
 
@@ -555,7 +786,13 @@ public class MainActivity extends AppCompatActivity {
         }
 
         private SharedPreferences prefs() {
-            return host().mPrefs;
+            MainActivity activity = host();
+            // During Activity recreation the fragment is restored inside super.onCreate(),
+            // before the activity field below is assigned.
+            if (activity.mPrefs == null) {
+                activity.mPrefs = activity.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+            }
+            return activity.mPrefs;
         }
 
         private void toast(String msg) {
@@ -633,6 +870,27 @@ public class MainActivity extends AppCompatActivity {
             device.setSelectable(false);
             device.setIconSpaceReserved(false);
             cat.addPreference(device);
+
+            Preference perm = actionPref(cat, ctx, R.string.perm_title);
+            perm.setSummary(permissionStatusSummary(ctx));
+            perm.setOnPreferenceClickListener(p -> {
+                host().showPermissionDialog();
+                p.setSummary(permissionStatusSummary(ctx));
+                return true;
+            });
+
+            Preference diag = actionPref(cat, ctx, R.string.diag_hooks_title);
+            diag.setSummary(HookDiagnostics.summary(ctx));
+            diag.setOnPreferenceClickListener(p -> {
+                OneUiDialog.showConfirm(
+                        host(),
+                        getString(R.string.diag_hooks_title),
+                        HookDiagnostics.detail(ctx),
+                        getString(R.string.diag_hooks_ok),
+                        null);
+                p.setSummary(HookDiagnostics.summary(ctx));
+                return true;
+            });
         }
 
         private void addBatterySection(PreferenceScreen screen, Context ctx) {
