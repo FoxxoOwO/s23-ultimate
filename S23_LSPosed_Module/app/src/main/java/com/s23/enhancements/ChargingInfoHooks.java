@@ -65,14 +65,14 @@ final class ChargingInfoHooks {
                     try {
                         attachKeyguardLine(module, (ViewGroup) chain.getArg(0));
                     } catch (Throwable t) {
-                        Log.w(TAG, "ChargingInfo keyguard inject failed: " + t.getMessage());
+                        module.reportIssue("aod", "keyguard charging line inject", t);
                     }
                 }
                 return res;
             });
             Log.i(TAG, "Hooked KeyguardIndicationController#setIndicationArea");
         } catch (Throwable t) {
-            Log.w(TAG, "KeyguardIndicationController hook failed: " + t.getMessage());
+            module.reportIssue("aod", "KeyguardIndicationController hook", t);
         }
 
         try {
@@ -87,7 +87,7 @@ final class ChargingInfoHooks {
             });
             Log.i(TAG, "Hooked PluginAODManager#setAODPlugin");
         } catch (Throwable t) {
-            Log.w(TAG, "PluginAODManager hook failed: " + t.getMessage());
+            module.reportIssue("aod", "PluginAODManager hook", t);
         }
     }
 
@@ -110,7 +110,7 @@ final class ChargingInfoHooks {
                     try {
                         attachAodLine((View) chain.getThisObject());
                     } catch (Throwable t) {
-                        Log.w(TAG, "ChargingInfo AOD inject failed: " + t.getMessage());
+                        module.reportIssue("aod", "AOD charging line inject", t);
                     }
                 }
                 return res;

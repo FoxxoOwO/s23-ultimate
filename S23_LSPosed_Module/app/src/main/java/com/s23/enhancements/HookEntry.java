@@ -2,6 +2,7 @@ package com.s23.enhancements;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.database.ContentObserver;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.hardware.camera2.CaptureRequest;
@@ -54,18 +55,37 @@ public class HookEntry extends XposedModule {
     /** Key of the switch injected into the Camera settings screen (Camera's own prefs). */
     private static final String CAM_UI_PREF_KEY = "s23enh_skip_postproc";
 
-    /** Camera's selected back-camera resolution index (see CameraResolutionGate). */
+    /** Camera's selected back-camera resolution index (kept for the prefs watcher). */
     private static final String CAM_PREF_RESOLUTION = "back_camera_resolution";
 
-    /** core2 NodeChain keys that only alter pixels; a disabled chain passes its input through. */
+    /**
+     * core2 NodeChain keys that only alter pixels; a disabled chain passes its input through.
+     * AI_HIGH_RES is deliberately NOT here: Samsung uses it to convert the 200 MP RAW10 sensor
+     * buffer even for 12 MP photos. Disabling it lets RAW10 reach SEF, which throws
+     * "not supported image format - RAW10" in PostProcessThread and crashes the camera.
+     * SUPER_NIGHT and LL_HDR are also excluded: skipping them breaks the multi-frame pending
+     * requests (AI_HIGHR ES_LLS / SUPER_NIGHT_HANDHELD) and leaves the camera spinning forever.
+     */
     private static final java.util.Set<String> POST_PROC_CHAINS = new java.util.HashSet<>(Arrays.asList(
-            "AI_ISP", "AI_ISP_ZOOM", "AI_HIGH_RES", "AI_CLEAR_ZOOM", "HIGH_RES", "FUSION_HIGH_RES",
-            "SR", "UW_SR", "RAW_SR", "MACRO_RAW_SR", "TETRA_SR", "SUPER_NIGHT",
-            "LL_HDR", "MF_HDR", "AEB_HDR", "HYBRID_HDR", "SS_HDR", "HIFI_LLS",
+            "AI_ISP", "AI_ISP_ZOOM", "AI_CLEAR_ZOOM", "HIGH_RES", "FUSION_HIGH_RES",
+            "SR", "UW_SR", "RAW_SR", "MACRO_RAW_SR", "TETRA_SR",
+            "MF_HDR", "AEB_HDR", "HYBRID_HDR", "SS_HDR", "HIFI_LLS",
             "LOCAL_TM", "DE_FLICKER", "DE_FLICKER_HDR", "SIE", "FACE_RESTORATION",
             "BEAUTY", "SELFIE_CORRECTION"));
     private final java.util.Set<String> mLoggedSkippedChains =
             java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final java.util.Set<Object> mAiHighResDummyLoaded =
+            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    /**
+     * Experimental: load Samsung's dummy AI model instead of the full model when skipping.
+     * DISABLED: on-device testing showed the picture never finishes ("processing" spinner spins
+     * forever). Keep the code for reference; flip to true only with a way to abort safely.
+     */
+    private static final boolean TRY_AI_HIGH_RES_DUMMY_MODEL = false;
+
+    /** Aggressive mode: save through Samsung's DRAFT_RECOVERY chain (no AI) instead of the
+     * normal post-saving pipeline. Default off; mirrored from the companion app. */
+    private static final String PREF_CAM_AGGRESSIVE_SKIP = "pref_camera_aggressive_skip";
 
     /** Battery info: unlock the EU-regulatory rows (health, cycles, dates) in Settings. */
     private static final String PREF_BATTERY_INFO = "pref_system_battery_info";
@@ -269,6 +289,13 @@ public class HookEntry extends XposedModule {
                 }
             }
         }, 300L);
+    }
+
+    /** Reports a failure from an inner hook catch to the diagnostics channel. */
+    void reportIssue(String subsystem, String where, Throwable t) {
+        String detail = where + ": " + (t == null ? "unknown" : String.valueOf(t.getMessage()));
+        Log.w(TAG, detail);
+        reportHookError(subsystem, detail);
     }
 
     private void reportHookError(String subsystem, String detail) {
@@ -754,55 +781,67 @@ public class HookEntry extends XposedModule {
      * Effective skip state: only active when the master switch in S23 Enhancer is enabled AND
      * the in-Camera settings switch (s23enh_skip_postproc) is turned ON (default false).
      */
-    private boolean isSkipPostProcEnabled() {
-        if (!isSkipPostProcFeatureEnabled()) {
-            return false;
-        }
-        Context ctx = currentApp();
-        if (ctx != null) {
-            try {
-                Map<String, ?> all = cameraPrefs(ctx).getAll();
-                Object raw = all.get(CAM_UI_PREF_KEY);
-                // Samsung's settings framework may store the value as a String.
-                boolean wanted = raw instanceof Boolean ? (Boolean) raw
-                        : raw != null && "true".equals(String.valueOf(raw));
-                if (!wanted) return false;
-
-                // 200 MP leaves RAW10 in the pipeline and crashes SEF insertion
-                // (AssertionError: not supported image format - RAW10). Never skip there.
-                if (CameraResolutionGate.hasResolutionValue(
-                        all.get(CAM_PREF_RESOLUTION), CameraResolutionGate.RES_200MP)) {
-                    if (mLogged200MpSkipBlock.compareAndSet(false, true)) {
-                        Log.i(TAG, "Skip post-processing disabled for 200 MP (unsupported)");
-                    }
-                    return false;
-                }
-                return true;
-            } catch (Throwable ignored) {
-            }
-        }
-        return false;
-    }
-
-    private static final java.util.concurrent.atomic.AtomicBoolean mLogged200MpSkipBlock =
+    private volatile Boolean mSkipPostProcCache;
+    private final java.util.concurrent.atomic.AtomicBoolean mSkipWatchersRegistered =
             new java.util.concurrent.atomic.AtomicBoolean(false);
 
-    /** Human-readable warning for the injected camera switch, based on selected resolution. */
-    private String skipPostProcWarning(Context ctx, boolean cs) {
-        Object res = cameraPrefs(ctx).getAll().get(CAM_PREF_RESOLUTION);
-        if (CameraResolutionGate.hasResolutionValue(res, CameraResolutionGate.RES_200MP)) {
-            return cs ? "\n⚠ 200 MP není podporováno – přeskočení se nevztahuje."
-                      : "\n⚠ 200 MP is not supported - skipping is disabled.";
+    private final SharedPreferences.OnSharedPreferenceChangeListener mSkipPrefsListener =
+            (sp, key) -> {
+                if (CAM_UI_PREF_KEY.equals(key) || CAM_PREF_RESOLUTION.equals(key)) {
+                    Context ctx = currentApp();
+                    if (ctx != null) mSkipPostProcCache = computeSkipPostProc(ctx);
+                }
+            };
+
+    private final ContentObserver mSkipMasterObserver = new ContentObserver(
+            new Handler(Looper.getMainLooper())) {
+        @Override
+        public void onChange(boolean selfChange) {
+            Context ctx = currentApp();
+            if (ctx != null) mSkipPostProcCache = computeSkipPostProc(ctx);
         }
-        if (CameraResolutionGate.hasResolutionValue(res, CameraResolutionGate.RES_50MP)) {
-            return cs ? "\n⚠ 50 MP může fotoaparát spadnout (RAW10/SEF)."
-                      : "\n⚠ 50 MP may crash the Camera app (RAW10/SEF).";
+    };
+
+    /** Cached effective skip state; recomputed only when a controlling preference changes. */
+    private boolean isSkipPostProcEnabled() {
+        Context ctx = currentApp();
+        if (ctx != null) {
+            ensureSkipWatchers(ctx);
+            Boolean cached = mSkipPostProcCache;
+            if (cached != null) return cached;
+            boolean result = computeSkipPostProc(ctx);
+            mSkipPostProcCache = result;
+            return result;
         }
-        if (CameraResolutionGate.hasResolutionValue(res, CameraResolutionGate.RES_12MP)) {
-            return "";
+        return computeSkipPostProc(null);
+    }
+
+    private void ensureSkipWatchers(Context ctx) {
+        if (!mSkipWatchersRegistered.compareAndSet(false, true)) return;
+        try {
+            cameraPrefs(ctx).registerOnSharedPreferenceChangeListener(mSkipPrefsListener);
+        } catch (Throwable ignored) {
         }
-        return cs ? "\n⚠ Vyšší rozlišení může být nestabilní (RAW10/SEF)."
-                  : "\n⚠ Higher resolutions may be unstable (RAW10/SEF).";
+        try {
+            ctx.getContentResolver().registerContentObserver(
+                    Settings.Global.getUriFor(GLOBAL_PREFIX + PREF_CAM_SKIP_POSTPROC),
+                    false, mSkipMasterObserver);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Pure computation of the double gate (master mirror + camera switch). */
+    private boolean computeSkipPostProc(Context ctx) {
+        if (ctx == null || !isSkipPostProcFeatureEnabled()) return false;
+        try {
+            Map<String, ?> all = cameraPrefs(ctx).getAll();
+            Object raw = all.get(CAM_UI_PREF_KEY);
+            // Samsung's settings framework may store the value as a String.
+            return raw instanceof Boolean ? (Boolean) raw
+                    : raw != null && "true".equals(String.valueOf(raw));
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     private Class<?> resolveCameraSettingsFragmentClass(ClassLoader cl) {
@@ -872,7 +911,7 @@ public class HookEntry extends XposedModule {
             });
             Log.i(TAG, "Hooked Camera settings screen (" + fragCls.getName() + ") for skip-post-processing switch");
         } catch (Throwable t) {
-            Log.w(TAG, "Camera settings screen not found: " + t.getMessage());
+            reportIssue("camera", "Camera settings screen", t);
         }
     }
 
@@ -903,11 +942,9 @@ public class HookEntry extends XposedModule {
         prefCls.getMethod("setKey", String.class).invoke(pref, CAM_UI_PREF_KEY);
         prefCls.getMethod("setTitle", CharSequence.class).invoke(pref,
                 cs ? "P\u0159esko\u010Dit post-procesing" : "Skip post-processing");
-        String summary = (cs
-                ? "Fotky p\u0159esko\u010D\u00ED redukci \u0161umu, HDR, AI ISP a dal\u0161\u00ED zpracov\u00E1n\u00ED Samsung. Projev\u00ED se okam\u017Eit\u011B u dal\u0161\u00EDch sn\u00EDmk\u016F."
-                : "Photos bypass noise reduction, HDR, AI ISP and other Samsung processing. Takes effect immediately for new photos.")
-                + skipPostProcWarning(ctx, cs);
-        prefCls.getMethod("setSummary", CharSequence.class).invoke(pref, summary);
+        prefCls.getMethod("setSummary", CharSequence.class).invoke(pref,
+                cs ? "Fotky p\u0159esko\u010D\u00ED redukci \u0161umu, HDR, AI ISP a dal\u0161\u00ED zpracov\u00E1n\u00ED Samsung. Projev\u00ED se okam\u017Eit\u011B u dal\u0161\u00EDch sn\u00EDmk\u016F."
+                   : "Photos bypass noise reduction, HDR, AI ISP and other Samsung processing. Takes effect immediately for new photos.");
         prefCls.getMethod("setPersistent", boolean.class).invoke(pref, false);
         prefCls.getMethod("setChecked", boolean.class).invoke(pref, isSkipPostProcEnabled());
 
@@ -973,8 +1010,75 @@ public class HookEntry extends XposedModule {
                 return chain.proceed();
             });
             Log.i(TAG, "Hooked NodeChain.enableNodeChain for post-processing skip");
+            if (TRY_AI_HIGH_RES_DUMMY_MODEL) hookAiHighRes(cl);
+            hookDraftRecoverySave(cl);
         } catch (Throwable t) {
-            Log.w(TAG, "Failed to hook post-processing chains: " + t.getMessage());
+            reportIssue("camera", "NodeChain post-processing hook", t);
+        }
+    }
+
+    /**
+     * AI_HIGH_RES cannot be disabled: Samsung uses it to convert the 200 MP RAW10 sensor buffer even
+     * for 12 MP photos. Instead load the built-in dummy model before makeAiHighRes() so the native
+     * command still produces a correctly formatted output buffer without the AI enhancement.
+     */
+    private void hookAiHighRes(ClassLoader cl) {
+        try {
+            Class<?> cls = cl.loadClass(
+                    "com.samsung.android.camera.core2.node.aiHighRes.samsung.SecAiHighResNodeBase");
+            final Method loadDummy = cls.getDeclaredMethod("loadDummyModel");
+            loadDummy.setAccessible(true);
+            hookAllMethods(cls, "makeAiHighRes", chain -> {
+                if (!isSkipPostProcEnabled()) return chain.proceed();
+                Object node = chain.getThisObject();
+                synchronized (mAiHighResDummyLoaded) {
+                    if (mAiHighResDummyLoaded.add(node)) {
+                        try {
+                            loadDummy.invoke(node);
+                            Log.i(TAG, "AI_HIGH_RES: dummy model loaded (AI skipped)");
+                        } catch (Throwable t) {
+                            reportIssue("camera", "AI_HIGH_RES loadDummyModel", t);
+                        }
+                    }
+                }
+                return chain.proceed();
+            });
+            Log.i(TAG, "Hooked SecAiHighResNodeBase#makeAiHighRes for dummy model");
+        } catch (Throwable t) {
+            reportIssue("camera", "AI_HIGH_RES hook", t);
+        }
+    }
+
+    /**
+     * Aggressive mode (#5): bypass the normal PostSaving module chain and let Samsung's own
+     * DRAFT_RECOVERY node chain (decode/filter/watermark/encode/SEF, no AI) produce the JPEG.
+     * Enabled only when the companion app's aggressive-skip preference is on.
+     */
+    private void hookDraftRecoverySave(ClassLoader cl) {
+        try {
+            Class<?> groupCls = cl.loadClass(
+                    "com.samsung.android.camera.core2.processor.postSaving.PostSavingStateManagerGroup");
+            final Method recovery = groupCls.getDeclaredMethod("recovery", int.class);
+            recovery.setAccessible(true);
+            hookAllMethods(groupCls, "runComplete", chain -> {
+                if (!isSkipPostProcEnabled()
+                        || !isPrefAppCtx(PREF_CAM_AGGRESSIVE_SKIP, false)) {
+                    return chain.proceed();
+                }
+                try {
+                    int sequence = (Integer) chain.getArg(0);
+                    recovery.invoke(chain.getThisObject(), sequence);
+                    Log.i(TAG, "Aggressive skip: DRAFT_RECOVERY save for ppSequenceId " + sequence);
+                    // Do not run the normal PostSaving module chain.
+                    return false;
+                } catch (Throwable t) {
+                    reportIssue("camera", "DRAFT_RECOVERY forced save", t);
+                    return chain.proceed();
+                }
+            });
+            Log.i(TAG, "Hooked PostSavingStateManagerGroup#runComplete for DRAFT_RECOVERY test");
+        } catch (Throwable t) {
+            reportIssue("camera", "DRAFT_RECOVERY hook", t);
         }
     }
 

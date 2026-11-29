@@ -38,6 +38,7 @@ import com.s23.enhancements.HookDiagnostics;
 import com.s23.enhancements.IGrantService;
 import com.s23.enhancements.PermissionGuard;
 import com.s23.enhancements.R;
+import com.s23.enhancements.SettingsImportValidator;
 import com.s23.enhancements.SettingsMirror;
 import com.s23.enhancements.StatusBarActions;
 import com.s23.enhancements.ui.oneui.OneUiDialog;
@@ -50,6 +51,7 @@ import java.io.OutputStream;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -80,6 +82,7 @@ public class MainActivity extends AppCompatActivity {
     public static final String KEY_CAMERA_JPEG_100 = "pref_camera_jpeg_100";
     public static final String KEY_CAMERA_SHUTTER_MUTE = "pref_camera_shutter_mute";
     public static final String KEY_CAMERA_SKIP_POSTPROC = "pref_camera_skip_postproc";
+    public static final String KEY_CAMERA_AGGRESSIVE_SKIP = "pref_camera_aggressive_skip";
 
     // Display
     public static final String KEY_DISPLAY_OUTDOOR = "pref_display_outdoor_mode";
@@ -191,7 +194,7 @@ public class MainActivity extends AppCompatActivity {
     private static final String[] ALL_KEYS = {
             KEY_CAMERA_LOG_VIDEO, KEY_CAMERA_4K60_LENSES, KEY_CAMERA_4K120_SLOWMO, KEY_CAMERA_FRONT_4K60,
             KEY_CAMERA_JPEG_100,
-            KEY_CAMERA_SHUTTER_MUTE, KEY_CAMERA_SKIP_POSTPROC,
+            KEY_CAMERA_SHUTTER_MUTE, KEY_CAMERA_SKIP_POSTPROC, KEY_CAMERA_AGGRESSIVE_SKIP,
             KEY_DISPLAY_OUTDOOR, KEY_DISPLAY_SCREEN_MODE, KEY_DISPLAY_SCREEN_TIMEOUT,
             KEY_DISPLAY_ACTION_TIMEOUT, KEY_DISPLAY_EAD, KEY_DISPLAY_FONTS,
             KEY_LOCKSCREEN_CHARGING_INFO,
@@ -320,7 +323,8 @@ public class MainActivity extends AppCompatActivity {
         String pkg = getPackageName();
         String message = getString(R.string.perm_message_auto,
                 getString(R.string.perm_adb_secure, pkg),
-                getString(R.string.perm_adb_appops, pkg));
+                getString(R.string.perm_adb_appops, pkg))
+                + "\n\n" + getString(R.string.perm_shizuku_state, shizukuStatus(this));
         OneUiDialog.showConfirm(
                 this,
                 getString(R.string.perm_title),
@@ -479,9 +483,26 @@ public class MainActivity extends AppCompatActivity {
         }
     };
 
+    /** Human-readable Shizuku/Sui authorization state for the permissions panel. */
+    static String shizukuStatus(Context ctx) {
+        try {
+            if (!Shizuku.pingBinder()) return ctx.getString(R.string.perm_shizuku_not_running);
+            if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
+                return ctx.getString(R.string.perm_shizuku_authorized);
+            }
+            if (Shizuku.shouldShowRequestPermissionRationale()) {
+                return ctx.getString(R.string.perm_shizuku_denied_state);
+            }
+            return ctx.getString(R.string.perm_shizuku_available);
+        } catch (Throwable ignored) {
+            return ctx.getString(R.string.perm_shizuku_not_running);
+        }
+    }
+
     static String permissionStatusSummary(Context ctx) {
+        String shizuku = ctx.getString(R.string.perm_shizuku_state, shizukuStatus(ctx));
         if (PermissionGuard.allGranted(ctx)) {
-            return ctx.getString(R.string.perm_status_ok);
+            return ctx.getString(R.string.perm_status_ok) + " · " + shizuku;
         }
         StringBuilder missing = new StringBuilder();
         if (!PermissionGuard.hasWriteSecureSettings(ctx)) {
@@ -491,7 +512,7 @@ public class MainActivity extends AppCompatActivity {
             if (missing.length() > 0) missing.append(", ");
             missing.append(ctx.getString(R.string.perm_missing_write_settings));
         }
-        return ctx.getString(R.string.perm_status_missing, missing.toString());
+        return ctx.getString(R.string.perm_status_missing, missing.toString()) + " · " + shizuku;
     }
 
     /**
@@ -594,6 +615,7 @@ public class MainActivity extends AppCompatActivity {
 
     private static boolean defaultFor(String key) {
         if (KEY_CAMERA_SKIP_POSTPROC.equals(key)
+                || KEY_CAMERA_AGGRESSIVE_SKIP.equals(key)
                 || KEY_SB_ONE_CONN_ICON.equals(key)
                 || KEY_SB_BACK_BUTTON.equals(key)
                 || KEY_SB_NET_SPEED.equals(key)
@@ -725,23 +747,39 @@ public class MainActivity extends AppCompatActivity {
                 ByteArrayOutputStream buf = new ByteArrayOutputStream();
                 byte[] chunk = new byte[8192];
                 int n;
-                while ((n = is.read(chunk)) > 0) buf.write(chunk, 0, n);
-                JSONObject in = new JSONObject(new String(buf.toByteArray(), StandardCharsets.UTF_8));
+                while ((n = is.read(chunk)) > 0) {
+                    buf.write(chunk, 0, n);
+                    if (buf.size() > SettingsImportValidator.MAX_FILE_SIZE) {
+                        throw new IllegalArgumentException("settings file too large");
+                    }
+                }
+
+                Set<String> booleans = new HashSet<>(Arrays.asList(ALL_KEYS));
+                booleans.add(KEY_AUTO_UPDATE);
+                booleans.add(KEY_PERM_WARNED);
+                Map<String, Object> validated = SettingsImportValidator.validate(
+                        new String(buf.toByteArray(), StandardCharsets.UTF_8),
+                        booleans,
+                        new HashSet<>(Arrays.asList(ALL_INT_KEYS)),
+                        new HashSet<>(Arrays.asList(ALL_STRING_KEYS)));
 
                 SharedPreferences.Editor ed = prefs().edit();
-                for (java.util.Iterator<String> it = in.keys(); it.hasNext(); ) {
-                    String key = it.next();
-                    Object v = in.get(key);
+                for (Map.Entry<String, Object> entry : validated.entrySet()) {
+                    String key = entry.getKey();
+                    Object v = entry.getValue();
                     if (v instanceof Boolean) ed.putBoolean(key, (Boolean) v);
+                    else if (v instanceof Long) ed.putLong(key, (Long) v);
                     else if (v instanceof Integer) ed.putInt(key, (Integer) v);
-                    else if (v instanceof Number) ed.putFloat(key, ((Number) v).floatValue());
-                    else ed.putString(key, String.valueOf(v));
+                    else ed.putString(key, (String) v);
                 }
                 ed.apply();
                 host().syncAllPrefsToGlobal();
                 host().markRestartPending();
                 toast(getString(R.string.toast_settings_imported));
                 if (getActivity() != null) getActivity().recreate();
+            } catch (IllegalArgumentException invalid) {
+                android.util.Log.w("S23EnhancerApp", "Invalid settings import: " + invalid.getMessage());
+                toast(getString(R.string.toast_settings_invalid));
             } catch (Throwable t) {
                 toast(getString(R.string.toast_settings_io_failed));
             }
@@ -920,6 +958,7 @@ public class MainActivity extends AppCompatActivity {
             switchPref(cat, ctx, KEY_CAMERA_JPEG_100, R.string.title_camera_jpeg_100, R.string.desc_camera_jpeg_100, true);
             switchPref(cat, ctx, KEY_CAMERA_SHUTTER_MUTE, R.string.title_camera_shutter_mute, R.string.desc_camera_shutter_mute, true);
             switchPref(cat, ctx, KEY_CAMERA_SKIP_POSTPROC, R.string.title_camera_skip_postproc, R.string.desc_camera_skip_postproc, false);
+            switchPref(cat, ctx, KEY_CAMERA_AGGRESSIVE_SKIP, R.string.title_camera_aggressive_skip, R.string.desc_camera_aggressive_skip, false);
         }
 
         private void addDisplaySection(PreferenceScreen screen, Context ctx) {

@@ -604,6 +604,24 @@ Stejný pád se opakoval v 08:06:39, 08:06:54, 08:07:15, 08:09:42, 08:12:27, 08:
 
 Stav zařízení po testu: master `1`, lokální přepínač `true`, rozlišení `108` = 12 MP. U 50 MP nadále hrozí pád – varování je v UI, ale oprava nebyla požadována.
 
+#### A13–pokračování: pád i při 12 MP (2026-11-29, 13:16–13:23)
+
+Logcat ukázal, že i při zvoleném rozlišení 12 MP (`back_camera_resolution=108`, capture stream 4000×3000) kamera interně zpracovává **16320×12240 RAW10** buffer (200 MP) a těsně před pádem vypne `AI_HIGH_RES`:
+
+```
+13:16:54.451 S23Enhancer: Post-processing chain skipped: AI_HIGH_RES
+13:16:54.458 SecImageCodecNode: processPicture ... size=16320x12240, format=RAW10
+13:16:54.459 SefNode: processPicture ... format=RAW10
+13:16:55.108 SEFInterface: addSefInFile is failed - invalid format : RAW10
+FATAL EXCEPTION: PostProcessThread
+```
+
+Samotný gate podle zvoleného rozlišení (200 MP = 145) tedy nestačí – `AI_HIGH_RES` je konverzní chain, která RAW10 převádí dál, a nesmí být v `POST_PROC_CHAINS`. Oprava: `AI_HIGH_RES` ze seznamu odstraněn (přidán komentář s důvodem). **Ověřeno na zařízení**: po instalaci a nové snímku se chainy `SUPER_NIGHT`, `LOCAL_TM`, `FACE_RESTORATION`, `BEAUTY`, `SELFIE_CORRECTION` stále skipují, crash buffer je prázdný a vznikl normální JPEG (`20261129_132312.jpg`, 999 138 B). Při prvním snímku po studeném startu se ještě objevil `.dng` (35 MB) – po zahřání pipeline už JPEG; je to nutné sledovat, ale pád už nenastal.
+
+**Re-enable 50/200 MP (2026-11-29, 13:28–13:34):** protože RAW10 už nepřichází do SEF (AI_HIGH_RES zůstává zapnutý), odstraněn i gate podle zvoleného rozlišení a varovné texty. `CameraResolutionGate.java` a jeho test byly smazány jako mrtvý kód. **Ověřeno na zařízení**: se zapnutým skipem a rozlišením 200 MP (`back_camera_resolution=145`) vznikl JPEG `20261129_132853.jpg` (15 882 246 B), crash buffer prázdný. 50 MP nebylo možné v tuto chvíli ověřit, protože obrazovku zabíral prohlížeč a kamera si při startu přepsala preferenci zpět na 108; mechanismus je ale stejný jako u 200 MP. Visuální rozdíl oproti vypnutému skipu je nyní menší – `AI_HIGH_RES` (převod/remosaic 200→12 MP) se záměrně nevypíná, takže část zpracování zůstává.
+
+**Kolečko „zpracovává se“ u 50/200 MP (2026-11-29, 14:02):** potvrzeno na zařízení. Snímek se nakonec uložil, ale `PostSavingStateManager` strávil ~20 s ve stavu `DRAFT` + `recovery` (`updateRecoveryTryCountToRecoveryFile` 1→2). V logu jsou u toho `V2/SecAiHighResNode: setGlobalToneMap failed because global tone map is null`, `MFP30IF SetPropertyValue ... input error` a `snpe Failed to read property ro.hardware.chipname` – tedy AI model (SNPE) v `AI_HIGH_RES` běží déle a post-saving čeká. U 12 MP se `makeAiHighRes` vůbec nevolá a snímek je hotový do ~2 s. Závěr: pomalé zpracování je vlastnost cesty 50/200 MP, ne nového hooku. Experimentální `loadDummyModel` hook je **vypnutý** (`TRY_AI_HIGH_RES_DUMMY_MODEL = false`), protože se při něm zpracování zaseklo úplně. Rozlišení vráceno na 12 MP (`108`).
+
 ---
 
 ## 14. Co dál přidat / backlog (stav 2026-11-29)
@@ -650,6 +668,29 @@ Kandidáti mimo tento seznam (kamera, SystemUI, Recents, Charging) jsou podrobn�
 
 **Ověření na zařízení (SM-S918B)**: oprávnění byla záměrně odebrána (`pm revoke ... WRITE_SECURE_SETTINGS`, `appops set ... WRITE_SETTINGS default`), v aplikaci se objevil dialog, tlačítko „Grant automatically“ vyvolalo Shizuku žádost o přístup. Po „Allow all the time“ se v logu objevily oba příkazy s exit 0 a stav byl `WRITE_SECURE_SETTINGS: granted=true`, `WRITE_SETTINGS: allow`. Startovní vyžádání bylo ověřeno po odebrání autorizace v Shizuku → po spuštění aplikace se okamžitě objevila Shizuku žádost. Root větev nebyla na tomto zařízení ověřena (aplikace nemá v KernelSU udělený root), kód je ale připraven.
 
+---
+
+## 16. Po vydání 3.2 – co dál přidat (2026-11-29)
+
+Stav položek ze sekce 14: **#2 (diagnostika hooků) hotovo**, ostatní níže. Nové položky jsou označeny „NOVÉ“.
+
+| Priorita | Položka | Proč | Náročnost |
+| :-- | :--- | :--- | :--- |
+| 1 | **Validace importu JSON** (sekce 14 #1) | ✅ **Implementováno** – `SettingsImportValidator`, whitelist klíčů/typů, limit 1 MB, `allowBackup=false` | Malá |
+| 2 | **Rozšířit hook diagnostics o vnitřní `catch` bloky** | ✅ **Implementováno** – `HookEntry#reportIssue()` volaná z vybraných catchů v `HookEntry`, `SystemUiHooks`, `RecentsMenuHooks`, `ChargingInfoHooks` | Střední |
+| 3 | **Cache skip-postproc + `OnSharedPreferenceChangeListener`** (#3) | ✅ **Implementováno** – cache v `HookEntry`, refreshes přes listener na kamerové prefs a `ContentObserver` na master `Settings.Global` | Malá |
+| 4 | **Smazat `AI_ISP_ZOOM`, filtrovat overload `enableNodeChain(boolean)`** (#4) | Mrtvý záznam a riziko dvojího `proceed()` | Malá |
+| 5 | **Definitivní oprava 50 MP** (#5) | Teď jen varování; uživatel rozhodne, zda gateovat i 50 MP | Střední |
+| 6 | **CI emulator job pro instrumentační testy** (#7) | Testy existují, CI je jen sestaví | Střední |
+| 7 | **Prerelease verze + install-permission flow** (#6, #8) | Beta nedostane stabilní update; po udělení oprávnění instalace se flow neobnoví | Malá |
+| 8 | **Release key + migrační průvodce** (#10) | Přechod z veřejného debug klíče vyžaduje uninstall nebo nové `applicationId` | Střední |
+| 9 | **Updater: preferovat pojmenovaný asset** (NOVÉ) | Po vydání 3.2 je asset `S23_LSPosed_Enhancer_v3.2.apk`; logika `fetchLatest()` bere první `.apk`, což je OK, ale měla by dát přednost tomuto vzoru | Malá |
+| 10 | **Zobrazit stav Shizuku autorizace v panelu oprávnění** | ✅ **Implementováno** – `MainActivity.shizukuStatus()` v summary i dialogu | Malá |
+
+Doporučené pořadí: **1 → 3/4 → 7 → 6**. Položku 5 ponechat, dokud uživatel nezmění požadavek „50 MP nechat“.
+
+**Aktuální stav (2026-11-29): položky 10, 3, 2 a 1 implementovány a ověřeny buildem + 7 JVM testy.** Konkrétně: `shizukuStatus()` zobrazuje stav v panelu i dialogu; `HookEntry` cachuje efektivní skip-postproc stav a refreshuje jej přes `OnSharedPreferenceChangeListener` + `ContentObserver`; `HookEntry#reportIssue()` posílá vnitřní selhání camera/SystemUI/AOD/Recents do hook diagnostics; `SettingsImportValidator` (čistá mapová vrstva + JSON parser) odmítá neznámé klíče a špatné typy, omezuje soubor na 1 MB a manifest má `allowBackup="false"`. Změny jsou v `Unreleased` CHANGELOGu – ještě nejsou vydány jako release.
+
 ### Jak ověřit na zařízení
 
 1. Zapnout master v aplikaci, otevřít Nastavení fotoaparátu – musí se objevit „Skip post-processing“.
@@ -664,4 +705,75 @@ Kandidáti mimo tento seznam (kamera, SystemUI, Recents, Charging) jsou podrobn�
 3. Zavést cache + `OnSharedPreferenceChangeListener` místo `getAll()` na každé snímku (A2).
 4. Přepínač řešit přes `OnPreferenceChangeListener` a filtrovat hook podle signatury `enableNodeChain(boolean)` (A4, A5).
 5. Přidat unit test pro čistou logiku dvojího gate (A8) a aktualizovat NOTES §3 (A7).
+
+---
+
+## 17. Cesta snímku od sejmutí po uložení (analýza 2026-11-29)
+
+Mapa sestavená z `SamsungCamera.apk` (dexdump `camera_classes3.dex`) a z logcatu:
+
+1. **Shutter / HAL**: `BlockingImageReader` registruje `FIRST_COMPRESSED_PICTURE` (JPEG), `FIRST_UNCOMPRESSED_PICTURE` (YUV_420_888), `FIRST_RAW_PICTURE` (RAW10), `SECOND_RAW_PICTURE` (RAW_SENSOR), `THUMBNAIL`. `Unihal.uni_configure_streams` nastaví streamy; `Camera3-Device.getJpegBufferSize` počítá buffer (např. 19 444 498 B pro 4000×3000).
+2. **PostProcessRequest**: `PostProcessThread` drží `ProcessSequenceStack` (ReentrantLock), volá `processInComplete()` → `PostProcessorThreadCallback.onSequenceCompleted(resultFile, camCapability, ProcessResult, int)`.
+3. **Node chains**: `PppNodeController.configureNodeChain()` postaví 4 skupiny: `PREPROCESSOR`, `MULTIFRAME` (podle `DynamicShotMode`), `POSTPROCESSOR` (LOCAL_TM, FACE_RESTORATION, BEAUTY, UW/WIDE_DISTORTION, SELFIE_CORRECTION, BOKEH, FILTER, WATERMARK…), `ENCODER` (ImageCodecNode + SefNode). Náš hook vypíná vybrané chainy přes `NodeChain.enableNodeChain(false)`.
+4. **AI_HIGH_RES / SEF**: u 50/200 MP (a někdy i 12 MP) běží `SecAiHighResNodeBase.makeAiHighRes()` → nativní `NATIVE_COMMAND_MAKE_AI_HIGH_RES`, výstup `ResultBuffer` se zabalí do `ImageBuffer` s `ImageInfo` vstupu. `SefNode.processPicture` a `SEFInterface.addSefInFile` vkládají metadata. Když je RAW10 v invalidním formátu, `SEFInterface.d()` hodí `AssertionError` → pád `PostProcessThread` (příčina dřívějších pádů).
+5. **Post-saving**: `PostProcessor$1.onSequenceCompleted()` volá `PostSavingStateManagerGroup.runComplete(ppSequenceId, imageBuffer, extraBundle, consumer)`. Stavy: `IDLE → DRAFT → (RECOVERY) → COMPLETE`. Moduly v `PostSavingStateDraft.runComplete()`: `ValidationCheck → SefInsert → ImageWrite → MpUpdate → ScanFile → NotifyingComplete → RemoveTemp`. `ValidationCheck` kontroluje, zda `ImageBuffer` není null/released; `PostSavingState.runModules()` chytá výjimku, loguje `runModules is failed - recovery start` a vrací false → `DRAFT.recovery()`.
+6. **Recovery**: `PostSavingStateRecovery.checkNeedDraftRecoveryProcess()` rozhoduje podle `needEncode`, `needFilterRecovery`, `needWatermarkRecovery` (formát výstupu vs očekávaný JPEG). Přidá `PostSavingModuleDraftRecoveryProcess` (přes `DraftRecoveryNodeChainAccessor`), znovu `SefInsert`, `Recovery`, `NotifyingComplete`, `RemoveTemp`. To je zdroj ~20 s kolečka u 50/200 MP.
+7. **Finish**: `sendBroadcastNewPicture` → `content://media/external_primary/images/media/<id>`, `PostSavingStateManager clear`, `onStateDone`.
+
+Důkazy v logu: `20261129_140215.jpg` (50 MP) se uložil, ale `DRAFT→RECOVERY` trval 14:02:27–14:02:38; u 12 MP je `DRAFT→COMPLETE` do ~2 s a `makeAiHighRes` se nevolá.
+
+### Doplnění – odpovědi na otevřené otázky (2026-11-29, 14:17–14:19)
+
+**Otázka 1 (co spouští recovery):** čerstvý 50 MP snímek v 14:17 vůbec nedošel do post-savingu. `PostProcessThread` se zasekl v:
+
+```
+PostProcessThread - waitPendingRequest await for pendingRequest(AI_HIGHR
+ES_LLS)
+```
+
+(opakovaně pro 3 `RESOURCE_IMAGE` žádosti; `dsMode AI_HIGHRES_LLS`). `waitPendingRequest()` v DEXu volá `Condition.awaitUninterruptibly()` **bez timeoutu** – čeká, než maker označí pending request za aktivní. Žádný post-saving modul tedy výjimku nehodil; `PostSavingStateManager` zůstal v `IDLE→DRAFT` a nic dalšího. U studeného 12 MP snímku (14:18:57) byl problém jiný a je v logu přesně:
+
+```
+setSequenceResultToError(ERROR, ppSequenceId 0, processCount 1/11,
+  dsMode SUPER_NIGHT_HANDHELD): IllegalArgumentException:
+  processResult data must be null when currentProcessCount is less than totalProcessCount
+errorSequence → PostSavingStateManagerGroup.recovery → DRAFT->RECOVERY
+checkNeedDraftRecoveryProcess : (needEncode : false, needFilterRecovery : false,
+  needWatermarkRecovery : false)
+loadBufferFromDraftImageFile ... format=JPEG
+RECOVERY->COMPLETE → 20261129_141857.jpg (4 496 804 B)
+```
+
+Tedy: spouštěčem recovery není modul v `runModulesInternal()`, ale **chyba v PostProcessThread dřív, než se vytvoří finální `PostProcessRequest`**. `PostSavingState.runModules()` je jen obecný záchranný mechanismus pro případy, kdy výjimku hodí přímo modul (např. `ValidationCheck` s `Invalid imageBuffer`).
+
+**Otázka 3 (občasné zaseknutí u 12 MP):** ke stejnému stavu vede `SUPER_NIGHT_HANDHELD` (`dsMode 0x50`) – multi-frame sekvence 11 resource images. Pokud náš skip vypne `SUPER_NIGHT`/`LL_HDR` chain, maker přesto očekává data z 11 snímků a dostane nekonzistentní `ProcessResult` → error → recovery z draft JPEG. Snímek se nakonec uloží, ale kolečko se točí, než se recovery dokončí.
+
+**Otázka 2 (lze `needEncode` uspokojit bez AI modelu?): ANO.** `PostSavingStateRecovery.recovery()` používá `DraftRecoveryNodeChainAccessor` s jediným klíčem `NODE_CHAIN_KEY_DRAFT_RECOVERY`. Jeho chain obsahuje jen `decodeImageCodecNode → NonDestructionNode → SecFilterNode → WatermarkNode → encodeImageCodecNode → SefNode` – žádný `aiHighRes`/SNPE uzel. `PostSavingModuleDraftRecoveryProcess.runModule()` předá `configureNodeChain(..., null)` (bez `NodeChainConfiguration`), zavolá `getNodeChain().o(imageBuffer, extraBundle)` a výsledek uloží; výjimky jen loguje a pokračuje. `PostSavingModuleRecovery.runModule()` už jen mění příponu, píše `ContentValues` do SecMp/MediaProvider, `FileUtils.saveToFile`, případně `MotionPhotoManager.composeMotionPhotoPpp` a `scanFile`. Šest `NODE_CHAIN_KEY_DRAFT_PROCESSING_*` chainů z `DraftJpegNodeChainAccessor` (dual/single bokeh, original draft, filter, watermark, encoder) se v recovery nepoužívá. `needEncode` se tedy řeší běžným `ImageCodecNode` v DRAFT_RECOVERY chainu, **ne** znovu spuštěným AI_HIGH_RES. Důsledek: pomalost 50/200 MP není nutná kvůli recovery; je v maker pipeline (`waitPendingRequest` / `makeAiHighRes`) před ní.
+
+**Implementace varianty 2 a ověření (2026-11-29, 14:28–14:30):** `SUPER_NIGHT` a `LL_HDR` odstraněny z `POST_PROC_CHAINS`. Studený 12 MP snímek už nevyhodil `setSequenceResultToError(SUPER_NIGHT_HANDHELD)` ani recovery – stav přešel `IDLE→DRAFT→COMPLETE` za ~6 s a vznikl `20261129_142852.jpg` (3 576 738 B). Skip stále vypíná `LOCAL_TM`, `FACE_RESTORATION`, `BEAUTY`, `SELFIE_CORRECTION`. 50 MP pořád čeká v `waitPendingRequest(AI_HIGHRES_LLS)` – ale **stejně i se skipem vypnutým** (`s23enh_pref_camera_skip_postproc=0`), takže jde o stock chování kamery v tmavé scéně, ne o regress našeho modulu. Varianta 5 (vlastní encode přes DRAFT_RECOVERY) je tedy **proveditelná** – Samsung ji sám používá a výsledkem je uložený JPEG – ale její přímé vyvolání z hooku by vyžadovalo další práci (získat instanci `PostSavingStateManagerGroup` a sequence id); nativní cesta je ověřena DEXem i logem `checkNeedDraftRecoveryProcess → loadBufferFromDraftImageFile → RECOVERY→COMPLETE`.
+
+**Varianta 5 implementována a otestována (2026-11-29, 15:09):** `HookEntry#hookDraftRecoverySave()` hookuje `PostSavingStateManagerGroup#runComplete` a když je skip aktivní, zavolá `recovery(ppSequenceId)` místo normálního uložení (`TRY_DRAFT_RECOVERY_SAVE = true`). Log potvrdil kompletní cestu:
+
+```
+S23Enhancer: DRAFT_RECOVERY save forced for ppSequenceId 0
+PostSavingStateManagerGroup: recovery : ppSequenceId 0, state DRAFT
+PostSavingStateManager: DRAFT->RECOVERY
+PostSavingStateRecovery: checkNeedDraftRecoveryProcess (needEncode:false, needFilter:false, needWatermark:false)
+PostSavingStateRecovery: loadBufferFromDraftImageFile ... format=JPEG, lim=1045951
+PostSavingStateManager: RECOVERY->COMPLETE, onStateDone
+```
+
+Výsledek `20261129_150936.jpg`: platný JPEG 4000×3000, 1 045 951 B. Srovnání se stejnou scénou bez skipu (`20261129_151045.jpg`, 2 943 766 B) ukázalo průměrnou jasnost 0,9 vs 6,8 – tedy reálné „přeskočení“ zesilování/HDR. U 50 MP varianta 5 nepomůže, protože kamera visí dřív v `waitPendingRequest(AI_HIGHRES_LLS)` ještě před post-savingem. Přepínač `TRY_DRAFT_RECOVERY_SAVE` lze snadno vypnout, pokud by byl výsledek příliš tmavý.
+
+**Retest s viditelnou scénou (2026-11-29, 15:14–15:16):** 12 MP dvojice ze stejného místa:
+- skip ON `20261129_151433.jpg`: 4 022 433 B, průměrná jasnost RGB 81/71/68
+- skip OFF `20261129_151447.jpg`: 1 728 391 B, průměrná jasnost RGB 105/96/93
+
+Vizuálně je skip ON výrazně tmavší a méně „vyhlazený“ (méně Samsung HDR/AI zpracování), skip OFF jasnější s vice detaily v distribuci jasu – přesně očekávaný efekt. Log potvrdil `DRAFT_RECOVERY save forced for ppSequenceId 2`. 50 MP i v této osvětlené scéně znovu uvízlo v `waitPendingRequest(AI_HIGHR ES_LLS)` a žádný soubor nevznikl → varianta 5 ani varianta 2 50 MP neopraví; je to mimo náš post-saving hook. Zařízení vráceno na 12 MP, master skip `1`.
+
+**Finalizace (2026-11-29, 15:29–15:30):** varianta 5 už není kompilační flag, ale volitelná preference `pref_camera_aggressive_skip` (mirror do `Settings.Global` jako `s23enh_pref_camera_aggressive_skip`), výchozě **vypnutá**, s varováním v EN i CS strings. Varianta 2 (`SUPER_NIGHT`/`LL_HDR` vyřazeny) zůstává hlavní výchozí chování. Hook `hookDraftRecoverySave()` se nyní vždy instaluje, ale zasáhne jen když je skip ON **a** aggressive ON. Ověřeno na zařízení:
+- aggressive **OFF** (`s23enh_pref_camera_aggressive_skip=0`): log jen `Post-processing chain skipped: LOCAL_TM/FACE_RESTORATION/BEAUTY/SELFIE_CORRECTION`, žádný DRAFT_RECOVERY, snímek `20261129_152941.jpg` normální cestou.
+- aggressive **ON** (`=1`): `Aggressive skip: DRAFT_RECOVERY save for ppSequenceId 1`, stav `DRAFT->RECOVERY->COMPLETE`, snímek `20261129_153000.jpg`.
+
+Poznámka: aapt2 odmítl apostrof v `Samsung's` v řetězci -> `Invalid unicode escape sequence`; opraveno jako `Samsung\'s`. Zařízení ponecháno na aggressive `0`, skip `1`, 12 MP; žádný reboot, žádný nový release.
 

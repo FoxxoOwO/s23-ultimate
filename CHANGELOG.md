@@ -2,6 +2,24 @@
 
 All notable changes to **S23 Enhancer** are documented in this file.
 
+## [Unreleased]
+
+## [3.3] - 2026-11-29
+
+### Added
+- **Shizuku status in the Permissions panel** — shows running / authorized / denied / not installed, both in the summary row and in the dialog.
+- **Hook diagnostics now include inner hook failures** from camera, SystemUI, AOD and Recents catch blocks, not only dispatch-level errors.
+
+### Changed
+- **Skip post-processing state is cached** and refreshed via `OnSharedPreferenceChangeListener` and a `Settings.Global` observer instead of re-reading all camera preferences on every `enableNodeChain` call.
+- The in-Camera **Skip post-processing** switch no longer shows the 200/50 MP warning; the now-unused `CameraResolutionGate` helper was removed. An experimental hook that loaded Samsung's dummy AI model in `AI_HIGH_RES` is present but **disabled** (`TRY_AI_HIGH_RES_DUMMY_MODEL = false`): on-device it made the processing spinner run forever.
+- **Aggressive skip (experimental #5)**: new opt-in preference `pref_camera_aggressive_skip` ("Aggressive skip (raw draft)"), default **off** and behind a warning in both EN/CS. When enabled together with Skip post-processing, photos are saved through Samsung's `DRAFT_RECOVERY` node chain (decode/filter/watermark/encode/SEF, no AI) instead of the normal post-saving pipeline. On-device it produced a valid 4000×3000 JPEG directly from the draft buffer; photos are noticeably darker/unprocessed. Tested only on the rear camera in Photo mode; 50/200 MP are **not** fixed by this. Variant 2 remains the default behaviour.
+
+### Fixed
+- **Settings import is strictly validated**: whitelist of keys and types, 1 MB size limit, no accidental `putFloat` for integers; `android:allowBackup="false"` prevents restored backups from injecting arbitrary preferences.
+- **Camera crash at 12/50/200 MP with skip post-processing**: Samsung feeds a 200 MP RAW10 buffer through `AI_HIGH_RES` even for 12 MP photos. That chain is no longer disabled, so RAW10 never reaches SEF (`AssertionError: not supported image format - RAW10`). The resolution-based gate and the 200/50 MP warnings were removed — **skip post-processing is enabled again at all resolutions**.
+- **Cold-start 12 MP error**: `SUPER_NIGHT` and `LL_HDR` are no longer disabled either. They are required by the multi-frame pending requests (`SUPER_NIGHT_HANDHELD`, `AI_HIGHRES_LLS`); skipping them produced `processResult data must be null when currentProcessCount is less than totalProcessCount` and a recovery-induced spinner. The 50 MP `waitPendingRequest(AI_HIGHRES_LLS)` wait was confirmed to occur with skip disabled too, i.e. it is stock behaviour in low light, not caused by the module.
+
 ## [3.2] - 2026-11-29
 
 ### Added

@@ -224,7 +224,7 @@ final class SystemUiHooks {
             });
             Log.i(TAG, "Hooked BatteryControllerImpl#updatePowerSave");
         } catch (Throwable t) {
-            Log.w(TAG, "BatteryControllerImpl hook failed: " + t.getMessage());
+            module.reportIssue("systemui", "BatteryControllerImpl", t);
         }
     }
 
@@ -250,7 +250,7 @@ final class SystemUiHooks {
             });
             Log.i(TAG, "Hooked SamsungBatteryComposeView lambda (pct text blank)");
         } catch (Throwable t) {
-            Log.w(TAG, "SamsungBatteryComposeView lambda hook failed: " + t.getMessage());
+            module.reportIssue("systemui", "SamsungBatteryComposeView lambda", t);
         }
 
         // Narrow the pill by the share (%) of the number's reserved width, 0 = Samsung default.
@@ -270,7 +270,7 @@ final class SystemUiHooks {
             });
             Log.i(TAG, "Hooked SamsungBatteryMeasurePolicy#measure (pill width)");
         } catch (Throwable t) {
-            Log.w(TAG, "SamsungBatteryMeasurePolicy hook failed: " + t.getMessage());
+            module.reportIssue("systemui", "SamsungBatteryMeasurePolicy", t);
         }
 
         // Hook BatteryMeterView#updateShowPercent → also hide the external percent TextView
@@ -290,7 +290,7 @@ final class SystemUiHooks {
             });
             Log.i(TAG, "Hooked BatteryMeterView#updateShowPercent");
         } catch (Throwable t) {
-            Log.w(TAG, "BatteryMeterView pct hook failed: " + t.getMessage());
+            module.reportIssue("systemui", "BatteryMeterView pct", t);
         }
     }
 
@@ -392,7 +392,7 @@ final class SystemUiHooks {
             });
             Log.i(TAG, "Hooked ExpandableNotificationRow#setChildrenExpanded");
         } catch (Throwable t) {
-            Log.w(TAG, "Failed to hook notifications: " + t.getMessage());
+            module.reportIssue("systemui", "notifications", t);
         }
     }
 
@@ -435,7 +435,7 @@ final class SystemUiHooks {
             });
             Log.i(TAG, "Hooked Resources#getInteger for max_notif_static_icons");
         } catch (Throwable t) {
-            Log.w(TAG, "Resources#getInteger hook failed: " + t.getMessage());
+            module.reportIssue("systemui", "Resources#getInteger", t);
         }
 
         try {
@@ -471,7 +471,7 @@ final class SystemUiHooks {
             });
             Log.i(TAG, "Hooked NotificationIconContainer#shouldForceOverflow + mMaxIcons");
         } catch (Throwable t) {
-            Log.w(TAG, "NotificationIconContainer hook failed: " + t.getMessage());
+            module.reportIssue("systemui", "NotificationIconContainer", t);
         }
 
         try {
@@ -515,7 +515,7 @@ final class SystemUiHooks {
             }
             Log.i(TAG, "Hooked StatusIconContainer");
         } catch (Throwable t) {
-            Log.w(TAG, "StatusIconContainer hook failed: " + t.getMessage());
+            module.reportIssue("systemui", "StatusIconContainer", t);
         }
     }
 
@@ -546,7 +546,7 @@ final class SystemUiHooks {
             });
             Log.i(TAG, "Hooked TextView#onAttachedToWindow");
         } catch (Throwable t) {
-            Log.w(TAG, "TextView#onAttachedToWindow hook failed: " + t.getMessage());
+            module.reportIssue("systemui", "TextView#onAttachedToWindow", t);
         }
 
         try {
@@ -1255,7 +1255,7 @@ final class SystemUiHooks {
             Log.i(TAG, "Hooked StatusBarWindowView#dispatchTouchEvent");
             return;
         } catch (Throwable t) {
-            Log.w(TAG, "StatusBarWindowView#dispatchTouchEvent hook failed, falling back to ViewGroup: " + t.getMessage());
+            module.reportIssue("systemui", "StatusBarWindowView#dispatchTouchEvent", t);
         }
 
         try {

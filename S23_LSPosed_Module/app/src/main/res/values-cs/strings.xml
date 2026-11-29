@@ -21,7 +21,9 @@
     <string name="title_camera_jpeg_100">100% kvalita JPEG</string>
     <string name="title_camera_shutter_mute">Ztlumení zvuku závěrky</string>
     <string name="title_camera_skip_postproc">Přeskočit post-procesing</string>
-    <string name="desc_camera_skip_postproc">Odemkne přepínač Přeskočit post-procesing přímo v Nastavení fotoaparátu (pouze statické fotky; video není ovlivněno). Pokud je zde vypnuto, přepínač se skryje a do post-procesingu se nezasahuje. Upozornění: 200 MP není podporováno a ignoruje se; 50 MP může způsobit pád fotoaparátu (RAW10/SEF).</string>
+    <string name="desc_camera_skip_postproc">Odemkne přepínač Přeskočit post-procesing přímo v Nastavení fotoaparátu (pouze statické fotky; video není ovlivněno). Pokud je zde vypnuto, přepínač se skryje a do post-procesingu se nezasahuje.</string>
+    <string name="title_camera_aggressive_skip">Agresivní skip (syrový draft)</string>
+    <string name="desc_camera_aggressive_skip">EXPERIMENTÁLNÍ: ukládá nezpracovaný draft přímo přes Samsungovu DRAFT_RECOVERY cestu místo běžného post-processingu. Fotky budou výrazně tmavší a méně zpracované. Otestováno jen na zadní kameře v režimu Foto; 50/200 MP tímto neopraví. Funguje jen se zapnutým Přeskočit post-procesing. Používáte na vlastní riziko.</string>
     <string name="desc_camera_shutter_mute">Umožní vypnout zvuk závěrky fotoaparátu i v regionech vynucených zámkem CSC. Přidá přepínač Zvuk závěrky do nastavení Fotoaparátu.</string>
     <string name="desc_camera_jpeg_100">Ukládá fotografie JPEG ve 100% kvalitě a vypíná dodatečnou rekompresi.</string>
 
@@ -317,6 +319,7 @@
     <string name="toast_settings_exported">Nastavení exportováno</string>
     <string name="toast_settings_imported">Nastavení importováno</string>
     <string name="toast_settings_io_failed">Soubor se nepodařilo načíst nebo zapsat</string>
+    <string name="toast_settings_invalid">Neplatný soubor nastavení — nic nebylo importováno</string>
 
     <!-- Permission diagnostics -->
     <string name="perm_title">Oprávnění</string>
@@ -333,6 +336,11 @@
     <string name="perm_no_method">Není dostupný root ani Shizuku — použijte ADB příkazy</string>
     <string name="perm_shizuku_denied">Oprávnění Shizuku bylo odmítnuto</string>
     <string name="perm_shizuku_ready">Přístup k Shizuku udělen</string>
+    <string name="perm_shizuku_state">Shizuku: %1$s</string>
+    <string name="perm_shizuku_not_running">neběží / není nainstalováno</string>
+    <string name="perm_shizuku_authorized">autorizováno</string>
+    <string name="perm_shizuku_denied_state">odmítnuto (neptat se znovu)</string>
+    <string name="perm_shizuku_available">běží, není autorizováno</string>
     <string name="perm_adb_secure">adb shell pm grant %1$s android.permission.WRITE_SECURE_SETTINGS</string>
     <string name="perm_adb_appops">adb shell appops set %1$s WRITE_SETTINGS allow</string>
     <string name="perm_copy">Kopírovat ADB příkazy</string>

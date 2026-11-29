@@ -23,7 +23,9 @@
     <string name="desc_camera_shutter_mute">Allows muting the camera shutter sound even in regions enforced by CSC lock. Adds the Shutter sound toggle in Camera settings.</string>
     <string name="desc_camera_jpeg_100">Saves JPEG photos at 100% quality and disables extra recompression.</string>
     <string name="title_camera_skip_postproc">Skip Post-processing</string>
-    <string name="desc_camera_skip_postproc">Unlocks the Skip post-processing switch inside Camera Settings (stills only; video is not affected). When disabled here, the switch is hidden and post-processing is untouched. Warning: 200 MP is not supported and is ignored; 50 MP may crash the Camera app (RAW10/SEF).</string>
+    <string name="desc_camera_skip_postproc">Unlocks the Skip post-processing switch inside Camera Settings (stills only; video is not affected). When disabled here, the switch is hidden and post-processing is untouched.</string>
+    <string name="title_camera_aggressive_skip">Aggressive skip (raw draft)</string>
+    <string name="desc_camera_aggressive_skip">EXPERIMENTAL. Saves the unprocessed draft image directly through Samsung\'s DRAFT_RECOVERY chain instead of the normal post-processing pipeline. Photos will be noticeably darker and less processed. Tested only on the rear camera in Photo mode; 50/200 MP are not fixed by this. Works only when Skip post-processing is enabled. Use at your own risk.</string>
 
     <!-- Display -->
     <string name="title_display_outdoor">Outdoor Mode</string>
@@ -317,6 +319,7 @@
     <string name="toast_settings_exported">Settings exported</string>
     <string name="toast_settings_imported">Settings imported</string>
     <string name="toast_settings_io_failed">Could not read or write the file</string>
+    <string name="toast_settings_invalid">Invalid settings file — nothing was imported</string>
 
     <!-- Permission diagnostics -->
     <string name="perm_title">Permissions</string>
@@ -333,6 +336,11 @@
     <string name="perm_no_method">Neither root nor Shizuku is available — use the ADB commands</string>
     <string name="perm_shizuku_denied">Shizuku permission was denied</string>
     <string name="perm_shizuku_ready">Shizuku access granted</string>
+    <string name="perm_shizuku_state">Shizuku: %1$s</string>
+    <string name="perm_shizuku_not_running">not running / not installed</string>
+    <string name="perm_shizuku_authorized">authorized</string>
+    <string name="perm_shizuku_denied_state">denied (don’t ask again)</string>
+    <string name="perm_shizuku_available">running, not authorized</string>
     <string name="perm_adb_secure">adb shell pm grant %1$s android.permission.WRITE_SECURE_SETTINGS</string>
     <string name="perm_adb_appops">adb shell appops set %1$s WRITE_SETTINGS allow</string>
     <string name="perm_copy">Copy ADB commands</string>

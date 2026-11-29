@@ -6,9 +6,15 @@ import org.junit.rules.TemporaryFolder;
 
 import java.io.File;
 import java.io.FileWriter;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 public class ModuleLogicTest {
@@ -59,14 +65,30 @@ public class ModuleLogicTest {
     }
 
     @Test
-    public void testResolutionGate() {
-        assertTrue(CameraResolutionGate.hasResolutionValue("145", CameraResolutionGate.RES_200MP));
-        assertTrue(CameraResolutionGate.hasResolutionValue(145, CameraResolutionGate.RES_200MP));
-        assertTrue(CameraResolutionGate.hasResolutionValue(" 134 ", CameraResolutionGate.RES_50MP));
-        assertTrue(CameraResolutionGate.hasResolutionValue(108, CameraResolutionGate.RES_12MP));
-        assertFalse(CameraResolutionGate.hasResolutionValue("134", CameraResolutionGate.RES_200MP));
-        assertFalse(CameraResolutionGate.hasResolutionValue(null, CameraResolutionGate.RES_200MP));
-        assertFalse(CameraResolutionGate.hasResolutionValue("not-a-number", CameraResolutionGate.RES_200MP));
+    public void testSettingsImportValidation() throws Exception {
+        Set<String> booleans = new HashSet<>(Arrays.asList("pref_camera_log_video", "pref_app_auto_update"));
+        Set<String> ints = new HashSet<>(Arrays.asList("pref_sb_edge_dp"));
+        Set<String> strings = new HashSet<>(Arrays.asList("pref_sb_hidden_icons"));
+
+        Map<String, Object> input = new LinkedHashMap<>();
+        input.put("pref_camera_log_video", true);
+        input.put("pref_sb_edge_dp", 4);
+        input.put("pref_sb_hidden_icons", "wifi,clock");
+        input.put(SettingsImportValidator.KEY_LAST_UPDATE_CHECK, 12345L);
+        Map<String, Object> ok = SettingsImportValidator.validate(input, booleans, ints, strings);
+        assertEquals(Boolean.TRUE, ok.get("pref_camera_log_video"));
+        assertEquals(4, ok.get("pref_sb_edge_dp"));
+        assertEquals("wifi,clock", ok.get("pref_sb_hidden_icons"));
+        assertEquals(12345L, ok.get(SettingsImportValidator.KEY_LAST_UPDATE_CHECK));
+
+        assertThrows(IllegalArgumentException.class, () -> SettingsImportValidator.validate(
+                Map.of("pref_unknown", true), booleans, ints, strings));
+        assertThrows(IllegalArgumentException.class, () -> SettingsImportValidator.validate(
+                Map.of("pref_sb_edge_dp", "4"), booleans, ints, strings));
+        assertThrows(IllegalArgumentException.class, () -> SettingsImportValidator.validate(
+                Map.of("pref_camera_log_video", "true"), booleans, ints, strings));
+        assertThrows(IllegalArgumentException.class, () -> SettingsImportValidator.validate(
+                Map.of("pref_sb_edge_dp", 1.5), booleans, ints, strings));
     }
 
     @Test

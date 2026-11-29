@@ -103,13 +103,13 @@ final class RecentsMenuHooks {
             sTaskIconViewCls = Class.forName(
                     "com.honeyspace.ui.honeypots.tasklist.presentation.TaskIconView", false, cl);
         } catch (Throwable t) {
-            Log.w(TAG, "Recents: TaskIconView lookup failed: " + t.getMessage());
+            module.reportIssue("recents", "TaskIconView lookup", t);
         }
         try {
             sTaskViewCls = Class.forName(
                     "com.honeyspace.ui.honeypots.tasklist.presentation.TaskView", false, cl);
         } catch (Throwable t) {
-            Log.w(TAG, "Recents: TaskView lookup failed: " + t.getMessage());
+            module.reportIssue("recents", "TaskView lookup", t);
         }
 
         // Resilient target capture: hook View#performClick AND TaskIconView#c (best-effort)
@@ -123,7 +123,7 @@ final class RecentsMenuHooks {
                 return chain.proceed();
             });
         } catch (Throwable t) {
-            Log.w(TAG, "Recents: View#performClick hook failed: " + t.getMessage());
+            module.reportIssue("recents", "View#performClick", t);
         }
 
         if (sTaskIconViewCls != null) {
@@ -149,7 +149,7 @@ final class RecentsMenuHooks {
             module.hookAllMethods(PopupWindow.class, "showAtLocation", recordHost);
             module.hookAllMethods(Dialog.class, "show", recordHost);
         } catch (Throwable t) {
-            Log.w(TAG, "Recents: popup host hooks skipped: " + t.getMessage());
+            module.reportIssue("recents", "popup host hooks", t);
         }
 
         // Inject enabled items when One UI inflates task_menu_item_layout
@@ -178,7 +178,7 @@ final class RecentsMenuHooks {
             });
             Log.i(TAG, "RecentsMenuHooks installed in " + processPkg);
         } catch (Throwable t) {
-            Log.w(TAG, "Recents: LayoutInflater hook failed: " + t.getMessage());
+            module.reportIssue("recents", "LayoutInflater hook", t);
         }
     }
 
