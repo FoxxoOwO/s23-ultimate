@@ -19,6 +19,8 @@ All notable changes to **S23 Enhancer** are documented in this file.
 
 ### Fixed
 - **Share APK from the launcher was refused**: the provider allowlist did not include Samsung Home, so the row only produced an "APK prepare failed" toast. The launcher is now allowed for `share_apk` only, and refused calls are logged with their calling uid.
+- **VPN ADB no longer disables the trusted-network check**: only the synthetic connection used when no Wi-Fi is present is auto-trusted, so real access points still have to pass the stock BSSID allowlist.
+- **Dead hook-diagnostic rows are pruned**: keys written by processes that no longer exist are removed when the companion app reads the status (skipped on `hidepid` mounts, where every other PID looks gone).
 - **Sharing a large APK no longer blocks the UI**: the APK copies are prepared on a worker thread instead of the caller's main thread, and stale copies in `cache/shared_apks` are pruned so the cache cannot grow without bound.
 - **Camera preference reload**: all six camera flags are re-read once the hooked app context exists; previously `log_video`, `jpeg_100` and `shutter_mute` stayed at their defaults for the whole process lifetime.
 - **Hook diagnostics are per-process**: subsystem keys, error counters and timestamps are namespaced by PID and aggregated in the companion app, so one process can no longer overwrite another's failure. Added unit tests.

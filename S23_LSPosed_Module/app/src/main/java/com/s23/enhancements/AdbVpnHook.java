@@ -17,6 +17,8 @@ public final class AdbVpnHook {
 
     private static final String TAG = "S23Enhancer";
     public static final String PREF = "pref_adb_vpn";
+    /** SSID/BSSID of the synthetic AdbConnectionInfo used when no Wi-Fi is connected. */
+    private static final String VPN_SENTINEL = "VPN";
 
     private AdbVpnHook() {
     }
@@ -66,14 +68,21 @@ public final class AdbVpnHook {
                 if (real != null) return real;
                 try {
                     return infoCls.getConstructor(String.class, String.class)
-                            .newInstance("VPN", "VPN");
+                            .newInstance(VPN_SENTINEL, VPN_SENTINEL);
                 } catch (Throwable t) {
                     Log.w(TAG, "VPN AdbConnectionInfo failed: " + t);
                     return null;
                 }
             });
-            entry.hookAllMethods(manager, "verifyWifiNetwork", chain ->
-                    enabled(entry) ? Boolean.TRUE : chain.proceed());
+            entry.hookAllMethods(manager, "verifyWifiNetwork", chain -> {
+                if (!enabled(entry)) return chain.proceed();
+                // Trust only the synthetic entry above; real APs still have to pass the stock
+                // BSSID allowlist, otherwise the toggle would disable that check outright.
+                for (Object arg : chain.getArgs()) {
+                    if (VPN_SENTINEL.equals(arg)) return Boolean.TRUE;
+                }
+                return chain.proceed();
+            });
             Log.i(TAG, "Hooked AdbDebuggingManager Wi-Fi checks for VPN ADB");
         } catch (Throwable t) {
             Log.w(TAG, "VPN ADB manager hook failed: " + t);

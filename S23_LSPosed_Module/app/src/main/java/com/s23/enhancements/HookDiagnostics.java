@@ -10,6 +10,7 @@ import android.util.Log;
 
 import com.s23.enhancements.R;
 
+import java.io.File;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.HashMap;
@@ -178,10 +179,39 @@ public final class HookDiagnostics {
         }
     }
 
+    /** PID encoded in a namespaced key, or -1 when the key carries no PID suffix. */
+    static int pidFrom(String key) {
+        int i = key.lastIndexOf('_');
+        if (i < 0 || i + 1 >= key.length()) return -1;
+        try {
+            return Integer.parseInt(key.substring(i + 1));
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    /** True when /proc exposes other uids; with hidepid every other PID looks dead. */
+    private static boolean canSeeOtherPids() {
+        return new File("/proc/1").exists();
+    }
+
+    /** Drop rows left behind by processes that are gone, so the table cannot grow forever. */
+    private static void purgeDeadPids(Context ctx, Map<String, String> all) {
+        if (!canSeeOtherPids()) return;
+        Set<String> dead = new LinkedHashSet<>();
+        for (String key : all.keySet()) {
+            int pid = pidFrom(key);
+            if (pid <= 0 || pid == Process.myPid()) continue;
+            if (!new File("/proc/" + pid).exists()) dead.add(key);
+        }
+        if (!dead.isEmpty()) SettingsMirror.delete(ctx, dead.toArray(new String[0]));
+    }
+
     /** Short status line for the preference summary. */
     public static String summary(Context ctx) {
         purgeLegacy(ctx);
         Map<String, String> all = readAll(ctx);
+        purgeDeadPids(ctx, all);
         StringBuilder sb = new StringBuilder();
         for (String subsystem : SUBSYSTEMS) {
             int s = status(all, subsystem);
@@ -199,6 +229,7 @@ public final class HookDiagnostics {
     public static String detail(Context ctx) {
         purgeLegacy(ctx);
         Map<String, String> all = readAll(ctx);
+        purgeDeadPids(ctx, all);
         StringBuilder sb = new StringBuilder(ctx.getString(R.string.diag_hooks_detail_title))
                 .append('\n');
         for (String subsystem : SUBSYSTEMS) {
