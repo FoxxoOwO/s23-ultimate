@@ -120,6 +120,16 @@
     <string name="desc_wifi_passwords">Zobrazí uložená hesla Wi-Fi jako prostý text bez nutnosti ověření zámkem obrazovky.</string>
     <string name="title_flag_secure">Obejít omezení snímků obrazovky</string>
     <string name="desc_flag_secure">Umožní pořizovat snímky a záznamy obrazovky v aplikacích chráněných příznakem FLAG_SECURE.</string>
+    <string name="title_all_country_iso">Povolit všechny kódy zemí</string>
+    <string name="desc_all_country_iso">Vynutí CSC funkci SupportAllCountryIso v hookovaných aplikacích.</string>
+    <string name="title_adb_vpn">Bezdrátové ADB bez Wi-Fi (VPN)</string>
+    <string name="desc_adb_vpn">Obchází kontroly Wi-Fi v Androidu. Účinné po restartu system_serveru.</string>
+    <string name="row_adb_tcp">Okamžitě zapnout ADB na TCP 5555</string>
+    <string name="desc_adb_tcp">Okamžitá alternativa přes root/Shizuku; ADB pak funguje přes VPN bez Wi-Fi. Připoj se na VPN IP:5555.</string>
+    <string name="toast_adb_tcp_ok">adbd restartován na TCP 5555 — připoj se znovu přes VPN</string>
+    <string name="toast_adb_tcp_fail">Nepodařilo se nastavit adbd (root/Shizuku není dostupný)</string>
+    <string name="title_share_apk">Sdílet</string>
+    <string name="desc_share_apk">Odešle APK této aplikace.</string>
     <string name="title_telemetry">Zakázat telemetrii</string>
     <string name="desc_telemetry">Zastaví odesílání záznamů o pádech a diagnostických hlášení systému.</string>
     <string name="title_app_info_details">Název balíčku a datum instalace v Informacích o aplikaci</string>
@@ -389,6 +399,7 @@
     <string name="toast_settings_imported">Nastavení importováno</string>
     <string name="toast_settings_io_failed">Soubor se nepodařilo načíst nebo zapsat</string>
     <string name="toast_settings_invalid">Neplatný soubor nastavení — nic nebylo importováno</string>
+    <string name="toast_settings_too_large">Soubor nastavení je příliš velký — nic nebylo importováno</string>
 
     <!-- Permission diagnostics -->
     <string name="perm_title">Oprávnění</string>

@@ -328,6 +328,7 @@ public class HookEntry extends XposedModule {
         try {
             ClassLoader cl = param.getClassLoader();
             hookSystemServer(cl);
+            AdbVpnHook.install(this, cl);
             NotificationSummaryBridge.install(this, cl);
             hookFloatingFeatures(cl);
             hookCscFeatures(cl);
@@ -365,6 +366,7 @@ public class HookEntry extends XposedModule {
                 reportHookStatus("telephony", true);
             } else if ("com.android.settings".equals(pkg)) {
                 hookSettings(cl);
+                AppInfoShareHook.install(this, cl);
                 reportHookStatus("settings", true);
             } else if ("com.android.systemui".equals(pkg)) {
                 if (mProcessName == null || "com.android.systemui".equals(mProcessName)) {
@@ -382,6 +384,7 @@ public class HookEntry extends XposedModule {
                 reportHookStatus("aod", true);
             } else if ("com.sec.android.app.launcher".equals(pkg)) {
                 RecentsMenuHooks.install(this, cl, pkg);
+                LauncherShareHook.install(this, cl);
                 reportHookStatus("recents", true);
             } else if ("com.samsung.android.bixby.agent".equals(pkg)) {
                 BixbySummaryBridge.install(this, cl);
@@ -471,6 +474,7 @@ public class HookEntry extends XposedModule {
 
     /** Returns the forced boolean for a device-feature tag, or null to leave the original value. */
     private Boolean forcedBooleanTag(String tag) {
+        reloadCamPrefs();
         if (tag == null) return null;
         if ("SUPPORT_THERMISTOR_TEMPERATURE".equals(tag)) return Boolean.FALSE;
         if (mCamLogVideo) {
@@ -489,6 +493,7 @@ public class HookEntry extends XposedModule {
 
     /** Returns the forced float for a device-feature tag, or null to leave the original value. */
     private Float forcedFloatTag(String tag) {
+        reloadCamPrefs();
         if (!mCamLenses || tag == null) return null;
         if (CAM_SECOND_TELE_ZOOM_TAG.equals(tag)) return 10.0f;
         if (CAM_TELE_ZOOM_TAG.equals(tag)) return 3.0f;
@@ -622,12 +627,20 @@ public class HookEntry extends XposedModule {
      * once a context is available (the map getters run well after that).
      */
     private void reloadCamPrefs() {
-        if (mCamPrefsLoaded || systemContext() == null) return;
+        if (mCamPrefsLoaded) return;
+        // systemContext() returns the non-null "android" framework context before the app
+        // exists, so it must NOT be used as the readiness check here.
+        if (currentApp() == null) return;
+        mCamLogVideo = isPref("pref_camera_log_video", true);
         mCamLenses = isPref("pref_camera_4k60_lenses", true);
+        mCamJpeg100 = isPref("pref_camera_jpeg_100", true);
+        mCamShutterMute = isPref(PREF_CAM_SHUTTER_MUTE, true);
         mCam4k120SlowMo = isPref(PREF_CAM_4K120_SLOWMO, true);
         mCamFront4k60 = isPref(PREF_CAM_FRONT_4K60, true);
         mCamPrefsLoaded = true;
-        Log.i(TAG, "Camcorder prefs loaded: 4k60=" + mCamLenses + " 4k120=" + mCam4k120SlowMo
+        Log.i(TAG, "Camcorder prefs loaded: logVideo=" + mCamLogVideo
+                + " jpeg100=" + mCamJpeg100 + " shutterMute=" + mCamShutterMute
+                + " 4k60=" + mCamLenses + " 4k120=" + mCam4k120SlowMo
                 + " front4k60=" + mCamFront4k60);
     }
 
@@ -694,6 +707,7 @@ public class HookEntry extends XposedModule {
         try {
             Class<?> crbCls = CaptureRequest.Builder.class;
             hookAllMethods(crbCls, "build", chain -> {
+                reloadCamPrefs();
                 if (mCamLenses) {
                     try {
                         CaptureRequest.Builder b = (CaptureRequest.Builder) chain.getThisObject();
@@ -711,6 +725,7 @@ public class HookEntry extends XposedModule {
 
         try {
             hookAllMethods(CaptureRequest.Builder.class, "set", chain -> {
+                reloadCamPrefs();
                 Object key = chain.getArg(0);
                 if (key instanceof CaptureRequest.Key) {
                     String name = ((CaptureRequest.Key<?>) key).getName();
@@ -733,6 +748,7 @@ public class HookEntry extends XposedModule {
 
         try {
             hookAllMethods(Bitmap.class, "compress", chain -> {
+                reloadCamPrefs();
                 if (mCamJpeg100) {
                     Object format = chain.getArg(0);
                     if (Bitmap.CompressFormat.JPEG.equals(format)) {
@@ -1231,7 +1247,8 @@ public class HookEntry extends XposedModule {
                 if ("CscFeature_VoiceCall_ConfigRecording".equals(key) && isPref("pref_telephony_call_recording", true)) {
                     return "RecordingAllowed";
                 }
-                if ("CscFeature_Common_SupportAllCountryIso".equals(key)) {
+                if ("CscFeature_Common_SupportAllCountryIso".equals(key)
+                        && isPref("pref_csc_all_country_iso", true)) {
                     return "TRUE";
                 }
                 return chain.proceed();

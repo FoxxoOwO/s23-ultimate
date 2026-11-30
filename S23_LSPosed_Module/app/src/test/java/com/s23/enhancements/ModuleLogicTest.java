@@ -149,4 +149,32 @@ public class ModuleLogicTest {
                 () -> SettingsImportValidator.validate(
                         raw, new HashSet<String>(), new HashSet<String>(), strings));
     }
+
+    @Test
+    public void testMalformedJsonIsReportedAsInvalidSettingsFile() {
+        // JVM tests stub org.json, so test the translation itself rather than a real parse.
+        IllegalArgumentException e = SettingsImportValidator.invalidJson(
+                new org.json.JSONException("bad json"));
+        assertTrue(e.getMessage().contains("Invalid settings file"));
+    }
+
+    @Test
+    public void testDiagnosticsAggregatePerProcess() {
+        assertTrue(HookDiagnostics.matches(
+                HookDiagnostics.PREFIX + "camera_1234", HookDiagnostics.PREFIX + "camera"));
+        assertTrue(HookDiagnostics.matches(
+                HookDiagnostics.PREFIX + "camera", HookDiagnostics.PREFIX + "camera"));
+        assertFalse(HookDiagnostics.matches(
+                HookDiagnostics.PREFIX + "camera_abc", HookDiagnostics.PREFIX + "camera"));
+
+        Map<String, String> all = new LinkedHashMap<>();
+        all.put(HookDiagnostics.PREFIX + "aod_101", "1");
+        all.put(HookDiagnostics.PREFIX + "aod_202", "2"); // failure must not be masked
+        assertEquals(2, HookDiagnostics.status(all, "aod"));
+        all.put(HookDiagnostics.PREFIX + "errors_101", "2");
+        all.put(HookDiagnostics.PREFIX + "errors_202", "3");
+        assertEquals(5, HookDiagnostics.errors(all));
+        all.put(HookDiagnostics.PREFIX + "last_error_101", "aod: boom");
+        assertTrue(HookDiagnostics.lastErrors(all).contains("aod: boom"));
+    }
 }

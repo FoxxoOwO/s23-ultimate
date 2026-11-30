@@ -2,7 +2,30 @@
 
 All notable changes to **S23 Enhancer** are documented in this file.
 
-## [Unreleased]
+## [3.5] - 2026-11-30
+
+### Added
+- **Wireless ADB without Wi-Fi (over VPN)**: a system_server hook bypasses Android's Wi-Fi checks in `AdbDebuggingManager` (Wi-Fi broadcasts, `getCurrentWifiApInfo()`, trusted-network check); gated by a new *Wireless ADB without Wi-Fi (VPN)* preference and applies after the next system_server restart. An immediate alternative row runs root/Shizuku `setprop service.adb.tcp.port 5555` + `ctl.restart adbd`.
+- **Share APK in app details**: Android Settings → Apps → *app* → App details now has a *Share APK* button in the bottom action bar, between **Open** and **Uninstall** (before Archive/Force stop). It sends the APK of that exact app via ACTION_SEND, using our ContentProvider + FileProvider. Hooked into `AppInfoDashboardFragment` and the Material bottom navigation menu.
+- **Share APK in launcher**: long-pressing an app icon on Samsung Home now shows *Share APK* as the last action alongside Select/Remove/Uninstall/Widgets. Hooked into HoneySpace `GlobalOptionView`, inflating the stock `global_option_item` layout so the native row keeps its styling.
+- **Quick Settings tile long-press**: long-pressing *Outdoor Mode* opens the companion app directly in the Display folder (with the feature switch); long-pressing either ADB tile opens Android's Developer options (including Wireless debugging). Implemented via the standard `QS_TILE_PREFERENCES` activity, which is protected by `BIND_QUICK_SETTINGS_TILE`.
+
+### Security
+- **Secrets no longer mirrored into `Settings.Global`**: the AI API key/prompt/URL/model and the cached self-test result were being written to world-readable `s23enh_*` settings on every launch. They are now companion-app-local; the stale rows are purged on startup. The plaintext Samsung Account token / SCS keys and stale Bixby conversation dumps are purged as well.
+- **SCS identity moved behind the ContentProvider allowlist**: Notes now hands the captured identity to `LocalSummaryProvider` (allowed callers: system_server, own app, My Files, Samsung Notes) instead of writing it to `Settings.Global`; legacy rows are migrated and deleted on read.
+- **Settings export no longer contains the API key** or other device-local state; import whitelist is separate from the mirror whitelist and no longer accepts `pref_permissions_warned`.
+- **Updater validates the candidate APK**: published SHA-256 digest is now mandatory, package name and higher version code are checked, the full signer set is compared, and downloads are bounded by the existing URL allowlist.
+- **Shizuku grant AIDL is typed**: `exec(String)` (arbitrary shell command) was replaced with a fixed `grantPermissions()` operation; command output is no longer logged.
+
+### Fixed
+- **Share APK from the launcher was refused**: the provider allowlist did not include Samsung Home, so the row only produced an "APK prepare failed" toast. The launcher is now allowed for `share_apk` only, and refused calls are logged with their calling uid.
+- **Sharing a large APK no longer blocks the UI**: the APK copies are prepared on a worker thread instead of the caller's main thread, and stale copies in `cache/shared_apks` are pruned so the cache cannot grow without bound.
+- **Camera preference reload**: all six camera flags are re-read once the hooked app context exists; previously `log_video`, `jpeg_100` and `shutter_mute` stayed at their defaults for the whole process lifetime.
+- **Hook diagnostics are per-process**: subsystem keys, error counters and timestamps are namespaced by PID and aggregated in the companion app, so one process can no longer overwrite another's failure. Added unit tests.
+- **Model path** is resolved from the provider's `getFilesDir()` instead of hardcoded user 0 (work profiles work).
+- **Generated summaries are no longer logged** (only a character count); receiver registration uses `RECEIVER_NOT_EXPORTED` on API 33+.
+- **Bixby bridge correlation**: each request carries its own id through to the published result and refuses to block the main thread.
+- **CSC `SupportAllCountryIso` override is now gated** by a new System preference; malformed backup files report the correct error; CI now builds the release APK and runs lint.
 
 ## [3.4.1] - 2026-11-30
 
@@ -26,7 +49,7 @@ All notable changes to **S23 Enhancer** are documented in this file.
 ### Fixed
 - ContentProvider now rejects callers other than `system_server`, this app and My Files; AI API errors are no longer stored as summaries; import whitelist includes the new string keys; audit cleanup and 9 unit tests.
 
-### Added
+### Added (continued)
 - **EXPERIMENTAL: My Files cloud summaries via an LSPosed bridge to Samsung Notes** (opt-in preference, default off, with a warning). A hook in Notes captures `SCSTools.makeAppInfo(CLOUD, ...)` — including the live Samsung Account token from Notes' SA SDK — and mirrors it into `Settings.Global`. My Files hooks then bypass the Language Core / SLC gates, replace `AppInfo` with that cloud identity, and delegate `Extractor.extract()` to `Summarizer` because Notes' credentials are authorised for `SUMMARIZATION` but not `EXTRACTION` (`1025 unsupported service-params`). Verified on device: `updateBriefToSearchTable()` wrote the summary and keywords from a real `scs.Scs/ScsLanguageStream` call. Requires Notes and My Files in the module scope.
 - **Notification summary backend switching**: local/AI hooks are installed unconditionally and the active backend is decided on every summarize call, so switching the radio choice no longer requires a `system_server` restart. Added explicit logs when a notification summary is served by the local or AI backend.
 - **AI API backend actually works in My Files**: fixed a cross-process `BadParcelableException` (R8-renamed `ResultReceiver` subclass could not be unmarshalled) by setting the Bundle classloader in `LocalSummaryProvider.call()`. Before the fix the hook silently fell back to Samsung; now the log shows `My Files summary served by AI API backend` and `updateBriefToSearchTable()` with an AI-generated Czech summary.

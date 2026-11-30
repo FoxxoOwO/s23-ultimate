@@ -1,6 +1,9 @@
 package com.s23.enhancements;
 
-/** Runs privileged shell commands inside a Shizuku user service process. */
+/** Runs a small fixed set of privileged operations inside a Shizuku user service. */
 interface IGrantService {
-    int exec(String command);
+    int grantPermissions();
+
+    /** Put adbd on a fixed TCP port so ADB works without Wi-Fi (over VPN). */
+    int configureAdbTcp(boolean enable);
 }

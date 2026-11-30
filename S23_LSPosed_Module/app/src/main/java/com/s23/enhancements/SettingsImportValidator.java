@@ -22,7 +22,14 @@ public final class SettingsImportValidator {
                                                Set<String> booleanKeys,
                                                Set<String> intKeys,
                                                Set<String> stringKeys) throws JSONException {
-        JSONObject in = new JSONObject(json);
+        final JSONObject in;
+        try {
+            in = new JSONObject(json);
+        } catch (JSONException e) {
+            // JSONException is not an IllegalArgumentException; without this translation a
+            // corrupt backup falls into the generic IOException branch in the UI.
+            throw invalidJson(e);
+        }
         Map<String, Object> raw = new LinkedHashMap<>();
         Iterator<String> it = in.keys();
         while (it.hasNext()) {
@@ -30,6 +37,11 @@ public final class SettingsImportValidator {
             raw.put(key, in.get(key));
         }
         return validate(raw, booleanKeys, intKeys, stringKeys);
+    }
+
+    /** Kept separate so the error translation can be unit-tested without real org.json. */
+    static IllegalArgumentException invalidJson(JSONException cause) {
+        return new IllegalArgumentException("Invalid settings file", cause);
     }
 
     /**

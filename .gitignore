@@ -84,3 +84,8 @@ Thumbs.db
 
 # lokální průzkumné výpisy (.probe/*.xml, props, features)
 .probe/
+
+# Agent/tooling directories kept out of the repo
+/.agents/
+/.pi/
+/android-agent-skills/

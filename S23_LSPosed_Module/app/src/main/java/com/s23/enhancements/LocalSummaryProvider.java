@@ -3,6 +3,8 @@ package com.s23.enhancements;
 import android.content.ContentProvider;
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
 import android.content.res.AssetFileDescriptor;
 import android.database.Cursor;
 import android.net.Uri;
@@ -15,11 +17,16 @@ import android.os.Process;
 import android.provider.Settings;
 import android.util.Log;
 
+import androidx.core.content.FileProvider;
+
 import com.google.mediapipe.tasks.text.textsummarizer.TextSummarizer;
 import com.google.mediapipe.tasks.text.textsummarizer.TextSummarizerResult;
 import com.google.mediapipe.tasks.text.textsummarizer.TextSummarizer.TextSummarizerOptions;
 
 import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -47,6 +54,13 @@ public final class LocalSummaryProvider extends ContentProvider {
             "8b2d4ef09236adb9ead3127325526ba1aa5a59feb7c5de2d3f5958f27479de59";
 
     public static final String METHOD_SUMMARIZE_AI = "summarize_ai";
+    public static final String METHOD_PUT_SCS = "put_scs";
+    public static final String METHOD_GET_SCS = "get_scs";
+    public static final String METHOD_SHARE_APK = "share_apk";
+    public static final String ARG_SCS_JSON = "scs_json";
+    public static final String ARG_PACKAGE = "package";
+    public static final String RES_SCS_AT = "scs_at";
+    public static final String RES_URIS = "uris";
     public static final String ARG_TEXT = "text";
     public static final String ARG_RESULT_RECEIVER = "result_receiver";
     public static final String RES_OK = "ok";
@@ -57,6 +71,11 @@ public final class LocalSummaryProvider extends ContentProvider {
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private volatile TextSummarizer summarizer;
 
+    /** Notes SCS identity (incl. a live Samsung Account token) is process-local to this provider
+     * instead of sitting in world-readable Settings.Global. */
+    private volatile String mScsJson;
+    private volatile long mScsAt;
+
     // ------------------------------------------------------------ consumer API
 
     /** Called from hooked processes. Returns the summary or null. */
@@ -66,7 +85,11 @@ public final class LocalSummaryProvider extends ContentProvider {
             Bundle extras = new Bundle();
             extras.putString("text", text);
             Bundle result = ctx.getContentResolver().call(URI, "summarize", null, extras);
-            Log.i(TAG, "Local summary call -> " + (result == null ? "null" : result.toString()));
+            // Never log Bundle.toString(): it contains the generated summary of the user's
+            // private notes/notifications. Log only the status and a character count.
+            String logSummary = result == null ? null : result.getString("summary");
+            Log.i(TAG, "Local summary call -> " + (logSummary == null ? "no summary"
+                    : "ok (" + logSummary.length() + " chars)"));
             if (result == null) return null;
             String error = result.getString("error");
             if (error != null) {
@@ -142,19 +165,23 @@ public final class LocalSummaryProvider extends ContentProvider {
         return SummaryBackend.is(ctx, SummaryBackend.LOCAL);
     }
 
-    /** Model lives in the module app's filesDir, not in the hooked host's filesDir. */
-    public static final String MODEL_PATH =
-            "/data/user/0/com.s23.enhancements/files/" + MODEL_NAME;
+    /** Model lives in the module app's filesDir, not in the hooked host's filesDir. Resolve it
+     * from a real context so work-profile users (user 10, 11, …) are not silently broken. */
+    private static String modelPath(Context ctx) {
+        File files = ctx != null ? ctx.getFilesDir() : null;
+        if (files == null) files = new File("/data/user/0/com.s23.enhancements/files");
+        return new File(files, MODEL_NAME).getAbsolutePath();
+    }
 
-    private static boolean modelFileExists() {
-        File f = new File(MODEL_PATH);
+    private static boolean modelFileExists(Context ctx) {
+        File f = new File(modelPath(ctx));
         return f.isFile() && f.length() == MODEL_SIZE;
     }
 
     /** From a hooked host process we cannot stat another app's data dir, so ask our provider. */
     public static boolean modelAvailable(Context ctx) {
         if (ctx != null && "com.s23.enhancements".equals(ctx.getPackageName())) {
-            return modelFileExists();
+            return modelFileExists(ctx);
         }
         try {
             Bundle b = ctx.getContentResolver().call(URI, "status", null, null);
@@ -172,13 +199,21 @@ public final class LocalSummaryProvider extends ContentProvider {
         return true;
     }
 
-    /** Only system_server, this app and My Files may use the summarization bridge. */
-    private boolean callerAllowed() {
+    /** Only system_server, this app, My Files, Notes and Settings may use the bridge. */
+    private boolean callerAllowed(String method) {
         int uid = Binder.getCallingUid();
         if (uid == Process.myUid() || uid == 1000) return true;
         try {
-            return getContext().getPackageManager()
-                    .getPackageUid("com.sec.android.app.myfiles", 0) == uid;
+            PackageManager pm = getContext().getPackageManager();
+            if (pm.getPackageUid("com.sec.android.app.myfiles", 0) == uid
+                    || pm.getPackageUid("com.samsung.android.app.notes", 0) == uid
+                    || pm.getPackageUid("com.samsung.android.bixby.agent", 0) == uid
+                    || pm.getPackageUid("com.android.settings", 0) == uid) {
+                return true;
+            }
+            // The launcher's long-press row only ever asks for an APK copy.
+            return METHOD_SHARE_APK.equals(method)
+                    && pm.getPackageUid("com.sec.android.app.launcher", 0) == uid;
         } catch (Throwable ignored) {
             return false;
         }
@@ -187,9 +222,61 @@ public final class LocalSummaryProvider extends ContentProvider {
     @Override
     public Bundle call(String method, String arg, Bundle extras) {
         Bundle out = new Bundle();
-        if (!callerAllowed()) {
+        if (!callerAllowed(method)) {
+            Log.w(TAG, "Blocked " + method + " from uid " + Binder.getCallingUid());
             out.putBoolean(RES_OK, false);
             out.putString(RES_ERROR, "caller not allowed");
+            return out;
+        }
+        if (METHOD_SHARE_APK.equals(method)) {
+            String pkg = extras == null ? null : extras.getString(ARG_PACKAGE);
+            if (pkg == null || pkg.isEmpty()) {
+                out.putString(RES_ERROR, "missing package");
+                return out;
+            }
+            try {
+                ApplicationInfo info = getContext().getPackageManager().getApplicationInfo(pkg, 0);
+                File dir = new File(getContext().getCacheDir(), "shared_apks");
+                if (!dir.exists() && !dir.mkdirs()) throw new IllegalStateException("mkdir failed");
+                // Copies are never reused; without this the cache grows by every shared APK
+                // forever. Ten minutes is far longer than any chooser stays open.
+                File[] stale = dir.listFiles();
+                if (stale != null) {
+                    long cutoff = System.currentTimeMillis() - 10 * 60_000L;
+                    for (File f : stale) if (f.lastModified() < cutoff) f.delete();
+                }
+                ArrayList<String> sources = new ArrayList<>();
+                sources.add(info.sourceDir);
+                if (info.splitSourceDirs != null) {
+                    for (String split : info.splitSourceDirs) sources.add(split);
+                }
+                ArrayList<String> uris = new ArrayList<>();
+                for (int i = 0; i < sources.size(); i++) {
+                    File target = new File(dir, pkg + "_" + i + ".apk");
+                    Files.copy(new File(sources.get(i)).toPath(), target.toPath(),
+                            StandardCopyOption.REPLACE_EXISTING);
+                    uris.add(FileProvider.getUriForFile(getContext(),
+                            getContext().getPackageName() + ".fileprovider", target).toString());
+                }
+                out.putStringArrayList(RES_URIS, uris);
+                out.putBoolean(RES_OK, true);
+                Log.i(TAG, "Prepared " + uris.size() + " APK URI(s) for " + pkg);
+            } catch (Throwable t) {
+                out.putBoolean(RES_OK, false);
+                out.putString(RES_ERROR, String.valueOf(t.getMessage()));
+            }
+            return out;
+        }
+        if (METHOD_PUT_SCS.equals(method)) {
+            String json = extras == null ? null : extras.getString(ARG_SCS_JSON);
+            mScsJson = json;
+            mScsAt = System.currentTimeMillis();
+            out.putBoolean(RES_OK, json != null && !json.isEmpty());
+            return out;
+        }
+        if (METHOD_GET_SCS.equals(method)) {
+            out.putString(ARG_SCS_JSON, mScsJson);
+            out.putLong(RES_SCS_AT, mScsAt);
             return out;
         }
         if ("status".equals(method)) {
@@ -201,13 +288,23 @@ public final class LocalSummaryProvider extends ContentProvider {
             // The receiver subclass is loaded from this APK (R8-renamed); the default Bundle
             // classloader cannot resolve it across processes without this.
             if (extras != null) extras.setClassLoader(getContext().getClassLoader());
-            ResultReceiver receiver = extras == null ? null
-                    : extras.getParcelable(ARG_RESULT_RECEIVER, ResultReceiver.class);
+            ResultReceiver receiver = null;
+            if (extras != null) {
+                if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    receiver = extras.getParcelable(ARG_RESULT_RECEIVER, ResultReceiver.class);
+                } else {
+                    // Typed overload does not exist below API 33.
+                    @SuppressWarnings("deprecation")
+                    ResultReceiver legacy = extras.getParcelable(ARG_RESULT_RECEIVER);
+                    receiver = legacy;
+                }
+            }
             if (receiver == null || text == null || text.isEmpty()) {
                 out.putBoolean(RES_OK, false);
                 out.putString(RES_ERROR, "missing text or receiver");
                 return out;
             }
+            final ResultReceiver target = receiver;
             executor.execute(() -> {
                 Bundle res = new Bundle();
                 String summary = AiApiClient.summarize(getContext(), text);
@@ -216,7 +313,7 @@ public final class LocalSummaryProvider extends ContentProvider {
                         && !summary.startsWith("AI API key not configured");
                 res.putBoolean(RES_OK, ok);
                 res.putString(ok ? RES_SUMMARY : RES_ERROR, summary);
-                receiver.send(0, res);
+                target.send(0, res);
             });
             out.putBoolean(RES_OK, true);
             out.putBoolean(RES_ASYNC, true);
@@ -255,7 +352,7 @@ public final class LocalSummaryProvider extends ContentProvider {
             synchronized (this) {
                 if (summarizer == null) {
                     TextSummarizerOptions options = TextSummarizerOptions.builder()
-                            .setModelPath(MODEL_PATH)
+                            .setModelPath(modelPath(getContext()))
                             .setMode(TextSummarizerOptions.Mode.TLDR)
                             .build();
                     summarizer = TextSummarizer.createFromOptions(getContext(), options);

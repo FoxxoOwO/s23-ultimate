@@ -7,6 +7,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.Intent;
+import android.os.Bundle;
 import android.provider.Settings;
 import android.util.Log;
 
@@ -26,14 +27,16 @@ import io.github.libxposed.api.XposedInterface;
  * returns an AppInfo that already contains the api key, signing key, B2B app id and a *live*
  * Samsung Account access token obtained through Notes' own SA SDK stack.
  *
- * Notes hook: capture that AppInfo after makeAppInfo() and mirror its fields into Settings.Global.
- * Notes owns WRITE_SECURE_SETTINGS, so the write succeeds from the hooked process.
+ * Notes hook: capture that AppInfo after makeAppInfo() and hand it to our ContentProvider, whose
+ * caller allowlist limits access to Notes, My Files and system_server. Settings.Global is readable
+ * by every app, so no credentials are stored there any more.
  *
  * My Files hook: when the summary switch and a stored identity are present, fill AppInfo.Builder
  * with the captured values (including CLOUD), override the package-name header to Notes and
  * bypass all Language Core / SLC capability gates.
  *
- * The token is never logged and only lives in Settings.Global, never in a file or a bundle.
+ * The token is never logged and lives only in the provider process memory, never in a file or in
+ * a world-readable system setting.
  */
 public final class NotesMyFilesBridge {
 
@@ -48,6 +51,61 @@ public final class NotesMyFilesBridge {
 
     /** Companion-app preference: enable the experimental cloud summary bridge. */
     public static final String PREF_MYFILES_CLOUD_SUMMARY = "pref_myfiles_cloud_summary";
+
+    /** Store/load the SCS identity through our ContentProvider. Settings.Global is readable by
+     * every app on the device and must never hold a live Samsung Account token. */
+    public static void storeIdentity(Context ctx, JSONObject json) {
+        if (ctx == null || json == null) return;
+        try {
+            Bundle extras = new Bundle();
+            extras.putString(LocalSummaryProvider.ARG_SCS_JSON, json.toString());
+            Bundle res = ctx.getContentResolver().call(LocalSummaryProvider.URI,
+                    LocalSummaryProvider.METHOD_PUT_SCS, null, extras);
+            if (res == null || !res.getBoolean(LocalSummaryProvider.RES_OK, false)) {
+                Log.w(TAG, "Notes SCS identity not stored (provider unavailable)");
+            }
+            // Remove the old world-readable row if a previous release left one behind.
+            ctx.getContentResolver().delete(
+                    Settings.Global.getUriFor(KEY_NOTES_APP_INFO), null, null);
+            ctx.getContentResolver().delete(
+                    Settings.Global.getUriFor(KEY_NOTES_APP_INFO_AT), null, null);
+        } catch (Throwable t) {
+            Log.w(TAG, "Notes SCS identity store failed: " + t.getMessage());
+        }
+    }
+
+    public static JSONObject loadIdentity(Context ctx) {
+        if (ctx == null) return null;
+        try {
+            Bundle b = ctx.getContentResolver().call(LocalSummaryProvider.URI,
+                    LocalSummaryProvider.METHOD_GET_SCS, null, null);
+            String json = b == null ? null : b.getString(LocalSummaryProvider.ARG_SCS_JSON);
+            if (json != null && !json.isEmpty()) return new JSONObject(json);
+        } catch (Throwable ignored) {
+        }
+        // One-time migration from the legacy row; reading it also removes it from Global.
+        try {
+            String legacy = Settings.Global.getString(ctx.getContentResolver(), KEY_NOTES_APP_INFO);
+            if (legacy != null && !legacy.isEmpty()) {
+                JSONObject obj = new JSONObject(legacy);
+                storeIdentity(ctx, obj);
+                return obj;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    public static long identityTimestamp(Context ctx) {
+        if (ctx == null) return 0L;
+        try {
+            Bundle b = ctx.getContentResolver().call(LocalSummaryProvider.URI,
+                    LocalSummaryProvider.METHOD_GET_SCS, null, null);
+            if (b != null) return b.getLong(LocalSummaryProvider.RES_SCS_AT, 0L);
+        } catch (Throwable ignored) {
+        }
+        return 0L;
+    }
 
     private static final String NOTES_SCS_TOOLS =
             "com.samsung.android.support.senl.nt.base.common.ai.scs.SCSTools";
@@ -78,6 +136,9 @@ public final class NotesMyFilesBridge {
     // ------------------------------------------------------------------ Notes side
 
     /** Hook SCSTools.makeAppInfo(RequestType, boolean) and keep the fully built CLOUD AppInfo. */
+    // The legacy no-flag registerReceiver() branch is only reachable below API 33; the modern
+    // branch uses RECEIVER_NOT_EXPORTED. This receiver is registered inside the Notes process.
+    @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag")
     public static void installNotes(HookEntry entry, ClassLoader cl) {
         try {
             Class<?> tools = cl.loadClass(NOTES_SCS_TOOLS);
@@ -104,10 +165,7 @@ public final class NotesMyFilesBridge {
 
                     Context ctx = currentApp();
                     if (ctx != null) {
-                        Settings.Global.putString(ctx.getContentResolver(),
-                                KEY_NOTES_APP_INFO, json.toString());
-                        Settings.Global.putLong(ctx.getContentResolver(),
-                                KEY_NOTES_APP_INFO_AT, System.currentTimeMillis());
+                        storeIdentity(ctx, json);
                         Log.i(TAG, "Captured Notes SCS cloud identity "
                                 + "(appId=" + json.optString("appId") + ", accountType="
                                 + json.optString("accountType") + ")");
@@ -136,7 +194,12 @@ public final class NotesMyFilesBridge {
                             refreshTokenInNotes(cl);
                         }
                     };
-                    ctx.registerReceiver(receiver, new IntentFilter(ACTION_REFRESH));
+                    IntentFilter filter = new IntentFilter(ACTION_REFRESH);
+                    if (android.os.Build.VERSION.SDK_INT >= 33) {
+                        ctx.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
+                    } else {
+                        ctx.registerReceiver(receiver, filter);
+                    }
                     Log.i(TAG, "Notes refresh receiver registered");
                 } catch (Throwable t) {
                     Log.w(TAG, "Notes receiver registration failed: " + t.getMessage());
@@ -173,18 +236,13 @@ public final class NotesMyFilesBridge {
                                 .getMethod("getApiServerUrl").invoke(companion);
                         Context app = currentApp();
                         if (token != null && !token.isEmpty() && app != null) {
-                            String raw = Settings.Global.getString(
-                                    app.getContentResolver(), KEY_NOTES_APP_INFO);
-                            if (raw != null) {
-                                JSONObject json = new JSONObject(raw);
+                            JSONObject json = loadIdentity(app);
+                            if (json != null) {
                                 json.put("accessToken", token);
                                 if (server != null && !server.isEmpty()) {
                                     json.put("serverUrl", server);
                                 }
-                                Settings.Global.putString(app.getContentResolver(),
-                                        KEY_NOTES_APP_INFO, json.toString());
-                                Settings.Global.putLong(app.getContentResolver(),
-                                        KEY_NOTES_APP_INFO_AT, System.currentTimeMillis());
+                                storeIdentity(app, json);
                                 Log.i(TAG, "Notes token refreshed directly from SA SDK");
                             }
                         } else {
@@ -464,9 +522,9 @@ public final class NotesMyFilesBridge {
     public static void maybeRefreshToken(Context ctx) {
         if (ctx == null || sRefreshRequested || !notesAlreadyRunning(ctx)) return;
         try {
-            String json = Settings.Global.getString(ctx.getContentResolver(), KEY_NOTES_APP_INFO);
-            long at = Settings.Global.getLong(ctx.getContentResolver(), KEY_NOTES_APP_INFO_AT, 0);
-            boolean stale = json == null || json.isEmpty()
+            JSONObject identity = loadIdentity(ctx);
+            long at = identityTimestamp(ctx);
+            boolean stale = identity == null
                     || System.currentTimeMillis() - at > 30L * 60 * 1000;
             if (!stale) return;
             sRefreshRequested = true;
@@ -525,10 +583,8 @@ public final class NotesMyFilesBridge {
         Context ctx = currentApp();
         if (ctx == null) return null;
         try {
-            String json = Settings.Global.getString(ctx.getContentResolver(), KEY_NOTES_APP_INFO);
-            if (json == null || json.isEmpty()) return null;
-            JSONObject obj = new JSONObject(json);
-            if (obj.optString("accessToken", "").isEmpty()) return null;
+            JSONObject obj = loadIdentity(ctx);
+            if (obj == null || obj.optString("accessToken", "").isEmpty()) return null;
             return obj;
         } catch (Throwable ignored) {
             return null;

@@ -195,11 +195,9 @@ public final class NotificationSummaryBridge {
 
     private static JSONObject readIdentity(Context ctx) {
         try {
-            String json = Settings.Global.getString(ctx.getContentResolver(),
-                    NotesMyFilesBridge.KEY_NOTES_APP_INFO);
-            if (json == null || json.isEmpty()) return null;
-            JSONObject obj = new JSONObject(json);
-            return obj.optString("accessToken", "").isEmpty() ? null : obj;
+            JSONObject obj = NotesMyFilesBridge.loadIdentity(ctx);
+            if (obj == null || obj.optString("accessToken", "").isEmpty()) return null;
+            return obj;
         } catch (Throwable ignored) {
             return null;
         }

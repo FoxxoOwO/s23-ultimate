@@ -120,6 +120,16 @@
     <string name="desc_wifi_passwords">Displays saved Wi-Fi passwords in plain text without lock screen verification.</string>
     <string name="title_flag_secure">Bypass Screenshot Restriction</string>
     <string name="desc_flag_secure">Allows screenshots and screen recordings in apps protected by FLAG_SECURE.</string>
+    <string name="title_all_country_iso">Allow all country codes</string>
+    <string name="desc_all_country_iso">Forces the CSC feature SupportAllCountryIso in hooked apps.</string>
+    <string name="title_adb_vpn">Wireless ADB without Wi-Fi (VPN)</string>
+    <string name="desc_adb_vpn">Bypasses Android\'s Wi-Fi checks. Requires a system_server restart to take effect.</string>
+    <string name="row_adb_tcp">Enable ADB on TCP 5555 now</string>
+    <string name="desc_adb_tcp">Immediate alternative via root/Shizuku; ADB then works over VPN with no Wi-Fi. Reconnect to your VPN IP:5555.</string>
+    <string name="toast_adb_tcp_ok">adbd restarted on TCP 5555 — reconnect over VPN</string>
+    <string name="toast_adb_tcp_fail">Could not configure adbd (root/Shizuku unavailable)</string>
+    <string name="title_share_apk">Share</string>
+    <string name="desc_share_apk">Send this app\'s APK file.</string>
     <string name="title_telemetry">Disable Telemetry</string>
     <string name="desc_telemetry">Stops crash log uploads and system diagnostic reporting.</string>
     <string name="title_app_info_details">App info package &amp; install date</string>
@@ -389,6 +399,7 @@
     <string name="toast_settings_imported">Settings imported</string>
     <string name="toast_settings_io_failed">Could not read or write the file</string>
     <string name="toast_settings_invalid">Invalid settings file — nothing was imported</string>
+    <string name="toast_settings_too_large">Settings file is too large — nothing was imported</string>
 
     <!-- Permission diagnostics -->
     <string name="perm_title">Permissions</string>

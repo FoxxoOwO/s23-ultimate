@@ -4,10 +4,8 @@
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
+    <!-- Material "adb" glyph, filled so it matches One UI QS tiles. -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M5,7l3.5,3.5L5,14M12,4v12M7,18v2M17,18v2M7,18h10" />
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M15,7h6v3h-6zM16,13h4v1.5h-4z" />
+        android:pathData="M5,16c0,3.87 3.13,7 7,7s7,-3.13 7,-7v-4L5,12v4zM16.12,4.37l2.1,-2.1l-0.82,-0.83l-2.3,2.3C13.7,2.67 12.4,2.29 11,2.29s-2.7,0.38 -4.1,1.15L4.6,1.44L3.78,2.27l2.1,2.1C3.59,6.42 2,9.06 2,12h20c0,-2.94 -1.59,-5.58 -4.88,-7.63zM7,9.5C6.17,9.5 5.5,8.83 5.5,8S6.17,6.5 7,6.5S8.5,7.17 8.5,8S7.83,9.5 7,9.5zM17,9.5c-0.83,0 -1.5,-0.67 -1.5,-1.5s0.67,-1.5 1.5,-1.5s1.5,0.67 1.5,1.5S17.83,9.5 17,9.5z" />
 </vector>
