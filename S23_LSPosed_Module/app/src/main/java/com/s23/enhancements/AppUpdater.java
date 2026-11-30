@@ -31,6 +31,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Locale;
+import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.net.ssl.HttpsURLConnection;
@@ -279,14 +280,34 @@ public final class AppUpdater {
                 conn.disconnect();
                 conn = null;
 
-                // Optional second layer: use the digest GitHub publishes with the release asset.
-                if (info.apkSha256 != null
-                        && !digestsEqual(info.apkSha256, sha256Hex(apkFile))) {
+                // Fail closed: an asset without a published digest cannot be integrity-checked.
+                if (info.apkSha256 == null) {
+                    throw new SecurityException("Release asset has no SHA-256 digest");
+                }
+                if (!digestsEqual(info.apkSha256, sha256Hex(apkFile))) {
                     throw new SecurityException("APK SHA-256 does not match release asset");
                 }
-                // Always require the same signing certificate as the installed app. This works
-                // with the debug keystore as well as with a custom release keystore; the platform
-                // still enforces full signer-set continuity when the update is applied.
+                // The signer check is a second layer; also verify the APK is actually this app and
+                // carries a higher version before handing it to PackageInstaller.
+                PackageInfo candidate = appCtx.getPackageManager().getPackageArchiveInfo(
+                        apkFile.getAbsolutePath(), PackageManager.GET_SIGNING_CERTIFICATES);
+                if (candidate == null) {
+                    throw new SecurityException("Candidate APK is not readable");
+                }
+                if (!appCtx.getPackageName().equals(candidate.packageName)) {
+                    throw new SecurityException("Candidate APK has a different package name");
+                }
+                try {
+                    PackageInfo installed = appCtx.getPackageManager().getPackageInfo(
+                            appCtx.getPackageName(), 0);
+                    if (candidate.getLongVersionCode() <= installed.getLongVersionCode()) {
+                        throw new SecurityException("Candidate APK is not a newer version");
+                    }
+                } catch (SecurityException se) {
+                    throw se;
+                } catch (Throwable ignored) {
+                }
+                // Require the same signing certificate(s) as the installed app.
                 String expectedSig = installedSignatureSha256(appCtx);
                 String actualSig = apkSignatureSha256(appCtx, apkFile.getAbsolutePath());
                 if (!digestsEqual(expectedSig, actualSig)) {
@@ -394,11 +415,16 @@ public final class AppUpdater {
             if (info == null || info.signingInfo == null) return null;
             Signature[] sigs = info.signingInfo.getApkContentsSigners();
             if (sigs == null || sigs.length == 0) return null;
+            // Compare the whole signer set, sorted, so lineage/rotated keys are handled the same
+            // way the platform handles them at install time.
+            TreeSet<String> hashes = new TreeSet<>();
             MessageDigest md = MessageDigest.getInstance("SHA-256");
-            // The platform enforces the whole signer set; comparing the primary signer here is
-            // enough to reject an APK signed by a different key before opening an install session.
-            md.update(sigs[0].toByteArray());
-            return hex(md.digest());
+            for (Signature sig : sigs) {
+                md.reset();
+                md.update(sig.toByteArray());
+                hashes.add(hex(md.digest()));
+            }
+            return String.join(",", hashes);
         } catch (Throwable t) {
             return null;
         }

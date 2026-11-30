@@ -12,6 +12,7 @@ import org.json.JSONObject;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.util.UUID;
 
 /**
@@ -19,9 +20,9 @@ import java.util.UUID;
  *
  * Bixby agent side (hooked process com.samsung.android.bixby.agent):
  *  - observes Settings.Global["s23enh_bixby_request"],
- *  - submits the text through the internal SDK (TextRequest -> sdk.a.A),
- *  - captures the answer from ConversationMessagesPageResultData.messages and writes it to
- *    Settings.Global["s23enh_bixby_result"].
+ *  - calls Samsung's on-device SCS Summarizer from inside the agent (an arbitrary utterance sent
+ *    through the Bixby SDK only produced UnsupportedVivResponse - see NOTES section 36),
+ *  - writes the Result.getContent() answer to Settings.Global["s23enh_bixby_result"].
  *
  * Consumer side (any hooked process): requestAndWait() writes a request and polls the result.
  */
@@ -48,6 +49,11 @@ public final class BixbySummaryBridge {
     /** Blocking request/response through Settings.Global. Call off the main thread. */
     public static String requestAndWait(Context ctx, String text) {
         if (ctx == null || text == null || text.isEmpty()) return null;
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            // This polls for up to 20 s; never risk an ANR on the main thread.
+            Log.w(TAG, "Bixby request refused on main thread");
+            return null;
+        }
         String id = UUID.randomUUID().toString();
         try {
             JSONObject req = new JSONObject();
@@ -67,7 +73,8 @@ public final class BixbySummaryBridge {
                     JSONObject res = new JSONObject(raw);
                     if (id.equals(res.optString("id"))) {
                         String answer = res.optString("text", "");
-                        return answer.isEmpty() ? null : answer;
+                        if (answer.isEmpty() || answer.startsWith("SCS error:")) return null;
+                        return answer;
                     }
                 }
             } catch (Throwable ignored) {
@@ -108,7 +115,7 @@ public final class BixbySummaryBridge {
                     java.util.List<Object> args = chain.getArgs();
                     if (!args.isEmpty() && args.get(0) instanceof String) {
                         sLastMessages = (String) args.get(0);
-                        publish(ctx(entry), sLastMessages);
+                        publish(ctx(entry), sActiveId, sLastMessages);
                     }
                 } catch (Throwable ignored) {
                 }
@@ -157,6 +164,7 @@ public final class BixbySummaryBridge {
     }
 
     private static void onRequest(HookEntry entry, Context ctx) {
+        String requestId = null;
         try {
             String raw = Settings.Global.getString(ctx.getContentResolver(), KEY_REQUEST);
             if (raw == null || raw.isEmpty()) return;
@@ -165,50 +173,99 @@ public final class BixbySummaryBridge {
             String text = req.optString("text");
             if (id.isEmpty() || text.isEmpty() || id.equals(sActiveId)) return;
             sActiveId = id;
+            requestId = id;
+            final String requestIdForReply = id;
             sLastMessages = null;
-            ClassLoader cl = ctx.getClassLoader();
-            Class<?> textReq = cl.loadClass("com.samsung.android.bixby.agent.core.sdk.TextRequest");
-            Class<?> inputType = cl.loadClass(
-                    "com.samsung.android.bixby.agent.core.sdk.input.CoreInputMethodType$ActionButton");
-            Object input = inputType.getField("INSTANCE").get(null);
-            Constructor<?> ctor = textReq.getConstructor(String.class, Long.class,
-                    cl.loadClass("com.samsung.android.bixby.agent.core.sdk.input.CoreInputMethodType"),
-                    String.class, int.class);
-            Object request = ctor.newInstance(text, null, input, null, 0);
-            if (sSdk == null) {
-                Log.w(TAG, "Bixby SDK instance not captured yet");
-                return;
-            }
-            Method submit = sSdk.getClass().getMethod("A",
-                    cl.loadClass("com.samsung.android.bixby.agent.core.sdk.IConversationRequest"));
-            submit.invoke(sSdk, request);
-            Log.i(TAG, "Bixby summary submitted: " + id);
-            new Thread(() -> {
-                long deadline = System.currentTimeMillis() + 20000;
-                while (System.currentTimeMillis() < deadline) {
-                    if (sLastMessages != null && !sLastMessages.isEmpty()) {
-                        publish(ctx, sLastMessages);
-                        return;
-                    }
-                    try {
-                        Thread.sleep(300);
-                    } catch (InterruptedException ignored) {
-                        return;
-                    }
-                }
-                publish(ctx, null);
-            }, "s23-bixby-wait").start();
+            // Do NOT submit this as an utterance: TextRequest is an InternalSubmissionRequest,
+            // so Bixby's NLU tries to find a capsule for arbitrary text and answers with
+            // UnsupportedVivResponse. Use Samsung's on-device SCS Summarizer that is bundled in
+            // this very process instead (see NOTES section 36).
+            summarizeOnDevice(ctx, requestIdForReply, text);
         } catch (Throwable t) {
             Log.w(TAG, "Bixby request handling failed: " + t);
-            publish(ctx, null);
+            publish(ctx, requestId, null);
         }
     }
 
-    private static void publish(Context ctx, String messages) {
-        if (ctx == null || sActiveId == null) return;
+    /** Bixby agent ships the SCS on-device summarizer. Calling it here avoids its NLU entirely. */
+    private static void summarizeOnDevice(Context ctx, String id, String text) {
+        try {
+            ClassLoader cl = ctx.getClassLoader();
+            Class<?> summarizerCls = cl.loadClass("com.samsung.android.sdk.scs.ai.language.Summarizer");
+            Object summarizer = summarizerCls.getConstructor(Context.class).newInstance(ctx);
+
+            Class<?> appInfoCls = cl.loadClass("com.samsung.android.sdk.scs.ai.language.AppInfo");
+            Class<?> builderCls = cl.loadClass("com.samsung.android.sdk.scs.ai.language.AppInfo$Builder");
+            Class<?> reqCls = cl.loadClass("com.samsung.android.sdk.scs.ai.language.AppInfo$RequestType");
+            Object builder = builderCls.getConstructor().newInstance();
+            builderCls.getMethod("setRequestType", reqCls).invoke(builder,
+                    Enum.valueOf((Class<Enum>) reqCls, "ONDEVICE"));
+            // Samsung's on-device executor still logs "B2B account is not set" without these;
+            // fill them from the Notes identity held by our provider when available.
+            JSONObject identity = NotesMyFilesBridge.loadIdentity(ctx);
+            if (identity != null) {
+                setIfPresent(builderCls, builder, "setAppId", identity, "appId");
+                setIfPresent(builderCls, builder, "setAccessToken", identity, "accessToken");
+                setIfPresent(builderCls, builder, "setApiKey", identity, "apiKey");
+                setIfPresent(builderCls, builder, "setSigningKey", identity, "signingKey");
+                setIfPresent(builderCls, builder, "setServerUrl", identity, "serverUrl");
+                setIfPresent(builderCls, builder, "setAccountType", identity, "accountType");
+                Log.i(TAG, "Bixby SCS using Notes B2B identity");
+            }
+            Object appInfo = builderCls.getMethod("build").invoke(builder);
+
+            Class<?> typeCls = cl.loadClass("com.samsung.android.sdk.scs.ai.language.SummaryOnDeviceType");
+            Object type = Enum.valueOf((Class<Enum>) typeCls, "NOTE");
+            Method summarize = summarizerCls.getMethod("summarizeOnDevice",
+                    appInfoCls, String.class, typeCls);
+            Object task = summarize.invoke(summarizer, appInfo, text, type);
+
+            Class<?> taskCls = cl.loadClass("com.samsung.android.sdk.scs.base.tasks.Task");
+            Class<?> listenerCls = cl.loadClass("com.samsung.android.sdk.scs.base.tasks.OnCompleteListener");
+            Class<?> resultCls = cl.loadClass("com.samsung.android.sdk.scs.ai.language.Result");
+            Object listener = Proxy.newProxyInstance(cl, new Class[]{listenerCls}, (proxy, method, args) -> {
+                if ("onComplete".equals(method.getName()) && args != null && args.length > 0) {
+                    Object t = args[0];
+                    boolean ok = Boolean.TRUE.equals(taskCls.getMethod("isSuccessful").invoke(t));
+                    String content;
+                    if (ok) {
+                        Object result = taskCls.getMethod("getResult").invoke(t);
+                        content = result == null ? "" : String.valueOf(
+                                resultCls.getMethod("getContent").invoke(result));
+                    } else {
+                        Object exc = taskCls.getMethod("getException").invoke(t);
+                        Log.w(TAG, "Bixby SCS on-device failed: " + exc);
+                        content = "SCS error: " + exc;
+                    }
+                    publish(ctx, id, content.isEmpty() ? null : content);
+                }
+                return null;
+            });
+            taskCls.getMethod("addOnCompleteListener", listenerCls).invoke(task, listener);
+            Log.i(TAG, "Bixby SCS on-device submitted: " + id);
+        } catch (Throwable t) {
+            Log.w(TAG, "Bixby SCS on-device failed: " + t);
+            publish(ctx, id, null);
+        }
+    }
+
+    private static void setIfPresent(Class<?> builderCls, Object builder, String method,
+                                     JSONObject json, String key) {
+        String value = json.optString(key, "");
+        if (value.isEmpty()) return;
+        try {
+            builderCls.getMethod(method, String.class).invoke(builder, value);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Always carry the request id from the producer: a newer request can overwrite sActiveId
+     * while this one is still waiting, which used to deliver the answer to the wrong caller. */
+    private static void publish(Context ctx, String id, String messages) {
+        if (ctx == null || id == null) return;
         try {
             JSONObject res = new JSONObject();
-            res.put("id", sActiveId);
+            res.put("id", id);
             res.put("text", messages == null ? "" : extractAnswer(messages));
             Settings.Global.putString(ctx.getContentResolver(), KEY_RESULT, res.toString());
             Log.i(TAG, "Bixby result published (" + (messages == null ? "error" : "ok") + ")");

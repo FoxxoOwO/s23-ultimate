@@ -42,6 +42,18 @@ public final class SettingsMirror {
         }
     }
 
+    /** Remove stale mirror rows (Settings.Global has no explicit delete helper). */
+    public static void delete(Context ctx, String... keys) {
+        try {
+            for (String key : keys) {
+                // Some callers pass fully-qualified keys (s23enh_*), others the bare pref key.
+                String full = key.startsWith(PREFIX) ? key : PREFIX + key;
+                ctx.getContentResolver().delete(Settings.Global.getUriFor(full), null, null);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     public static boolean canWrite(Context ctx) {
         return PermissionGuard.hasWriteSecureSettings(ctx);
     }

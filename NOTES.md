@@ -890,6 +890,106 @@ Implementováno a otestováno:
 - AI API preferenční řádky přesunuty z `MainActivity` do nové `ui/AiApiSettings.java`; MainActivity klesla na 2 147 řádků. `HookEntry` (2 223 řádků) zůstává – rozdělení hook hubu je samostatný rizikový refactor, ne auditní oprava (zdůvodněné odložení).
 - Nové jednotkové testy v `ModuleLogicTest`: `testSummaryBackendValues` (4 backendy) a `testAiApiKeysSurviveImportValidation` (AI klíče projdou whitelistem, neznámý klíč selže). Celkem 9 testů, build prošel, APK nainstalováno, UI složka AI API ověřena.
 
+## 37. Wireless ADB přes VPN + sdílení APK z detailu aplikace (2026-11-30, 11:30–12:15)
+### Wireless ADB bez Wi-Fi
+- Z AOSP/Samsung frameworku: `WirelessDebuggingEnabler.onSwitchToggled()` a `WirelessDebuggingPreferenceController.onPreferenceChange()` odmítají zapnutí bez `isWifiConnected()`; `AdbDebuggingManager$AdbDebuggingHandler$mBroadcastReceiver.onReceive()` vypíná `adb_wifi_enabled` při `WIFI_STATE_CHANGED`/`NETWORK_STATE_CHANGED`; `getCurrentWifiApInfo()` vrací null bez Wi-Fi a `verifyWifiNetwork()` odmítá neznámý BSSID.
+- Nová třída `AdbVpnHook` (instalovaná z `HookEntry.onSystemServerStarting`) hookuje přesně tyto tři body, pokud je `s23enh_pref_adb_vpn=1`: potlačí Wi-Fi broadcasty, vrátí syntetickou `AdbConnectionInfo("VPN","VPN")` a `verifyWifiNetwork → true`. Preference je v sekci Systém (default OFF). **Účinné až po restartu system_serveru** – reboot nebyl proveden.
+- Druhá (okamžitá) možnost: řádek *Enable ADB on TCP 5555 now* → `setprop service.adb.tcp.port 5555; setprop ctl.restart adbd` přes root `su`, fallback na typovanou metodu AIDL `IGrantService.configureAdbTcp(boolean)` ve Shizuku user service. Po spuštění se je třeba znovu připojit na VPN IP:5555. Na zařízení jsem tuto akci nevyvolal, aby se nepřerušilo aktuální ADB spojení.
+- Původní nastavení `adb_enabled` / `adb_wifi_enabled` z dlaždic zůstává.
+
+### Sdílení APK z detailu aplikace (opraveno podle zadání)
+- Původně jsem udělal picker v aplikaci – **smazáno** (`ApkShareActivity`, dynamický shortcut, řádek v nastavení). Správně má být tlačítko v **nastavení → podrobnosti aplikace**.
+- Rozbor `SecSettings.apk` (118 MB, 4 DEX): detail aplikace je `com.android.settings.applications.appinfo.AppInfoDashboardFragment` (pole `mPackageName`, metoda `onCreatePreferences(Bundle,String)`), preference třídy `androidx.preference.Preference` / `PreferenceScreen`.
+- Nová třída `AppInfoShareHook`: hook `onCreatePreferences` přidá na konec obrazovky `Preference` s klíčem `s23enh_share_apk` a titulkem z našich resources (`createPackageContext`). Kliknutí zavolá `LocalSummaryProvider.call("share_apk")` → provider zkopíruje `sourceDir` (+ `splitSourceDirs`) vybrané aplikace do vlastního cache a vrátí `content://com.s23.enhancements.fileprovider/shared_apks/...` URI přes `androidx.core.content.FileProvider`; hook pak spustí ACTION_SEND / SEND_MULTIPLE s `FLAG_GRANT_READ_URI_PERMISSION`.
+- Provider kvůli tomu povoluje volajícího `com.android.settings`; manifest obsahuje FileProvider + `res/xml/file_paths.xml`.
+- Dvě chyby při implementaci: (1) Samsung R8 přejmenoval `Preference$OnPreferenceClickListener` na `Preference$a` – listener se teď hledá dynamicky podle signatury `boolean onPreferenceClick(Preference)`; (2) `cl.loadClass("androidx.preference.Preference")` načetl **naši** SESL třídu místo Settings verze – opraveno použitím `screen.getClass().getClassLoader()`.
+- **Umístění upraveno podle připomínky**: Open/Uninstall/Archive/Force stop nejsou seznam preferencí, ale spodní `BottomNavigationView` (`com.google.android.material.bottomnavigation.BottomNavigationView`). Původní řádek na konci seznamu jsem nechal jen jako skrytý fallback. Hlavní řešení vkládá položku `Share APK` přímo do menu lišty jako index 1 → pořadí **Open | Share APK | Uninstall | Force stop**. Bylo třeba: číst pole `menu` (ne `getMenu()`), vložit do `mItems` na index 1, nastavit `setShowAsAction(ALWAYS)` (jinak se položka duplikovala v „More"), zvýšit `mMaxItemCount`/`collapsedMaxItemCount` na menuView a zavolat `update()`.
+- Ověřeno na zařízení: po `am force-stop com.android.settings` a otevření detailu aplikace se v liště zobrazí `Open | Share APK | Uninstall | Force stop`, žádné „More". Kliknutí na Share APK → `Prepared 1 APK URI(s) for com.s23.enhancements` → chooser s `com.s23.enhancements_0.apk` (Quick Share, WhatsApp, Total Commander, Gmail…).
+- Připojení přes `100.95.173.119:5555` funguje – okamžitá varianta ADB přes TCP port 5555 je tím ověřená.
+- **Launcher (po screenshotu uživatele)**: Samsung Home (TouchWizHome_2017 18.0.07.53, HoneySpace) má kontextovou nabídku přes `com.honeyspace.ui.common.quickoption.GlobalOptionView` se spodní řadou `global_option_item` (Select/Remove/Uninstall/Widgets). `LauncherShareHook` hookuje metodu `updateGlobalOptionLayoutSize()` (spouští se až po inicializaci všech akcí), získá pole `globalOptionContainer`, zjistí název aplikace z `quickoption_title_text`, vyhledá balíček podle labelu a přidá položku přes `QuickOptionPopup.inflateAndAdd(R.layout.global_option_item, container)` – tím má identický styling jako ostatní. Přepsání `initializeGlobalOption` vedlo k tomu, že se ostatní tlačítka ztratila, proto byl hook přesunut na `updateGlobalOptionLayoutSize()`.
+- Ověřeno na zařízení (Vivaldi): v popupu je `Vivaldi / New tab / New private tab / Scan QR code / Select / Remove / Uninstall / Widgets / Share APK`. Funkční kliknutí nebylo ověřeno, protože se mezitím zařízení odpojilo z ADB (port 5555 i ostatní známé porty přestaly odpovídat). Implementace používá provider `share_apk`, který je v detailu aplikace ověřený.
+- Build + 11 testů + lint prošly.
+
+## 36. Podrobný rozbor Bixby (2026-11-30, 11:00–11:30)
+Staženo z device: `com.samsung.android.bixby.agent` (92 645 142 B, 4 DEX, versionName 4.1.25.2 / 4.1.15.4, user 0 enabled). REA Android decompiler není v tomto prostředí dostupný (`REA_JADX_MCP_JAR` chybí), takže jsem použil `dexdump -d -n` z Android SDK 37 a vlastní DEX parser.
+
+### Proč současný POC selhává
+- `BixbySummaryBridge.onRequest()` posílá text přes `com.samsung.android.bixby.agent.core.sdk.TextRequest(text, null, CoreInputMethodType$ActionButton.INSTANCE, null, 0)` a volá `sdk.a.A(IConversationRequest)` (instance získaná hookem `rs.l#c`).
+- Z DEX: `core/sdk/TextRequest` **extends** `IConversationRequest$InternalSubmissionRequest`. Tedy Bixby dostane text jako *interní utterance* (jako by ho uživatel napsal do Bixby). Následuje NLU/capsule routing; pro „Summarize the following text…" neexistuje capsule → SDK vrátí `connection/response/UnsupportedVivResponse`.
+- `UnsupportedVivResponse` je datová třída (`rawEvent: VivResponse` protobuf, `requestId: long`, `environment`), ne výjimka z našeho kódu – je to *event* z Bixby connection. Proto se nikdy nevyvolal hook konstruktoru `ConversationThreadResultData$ConversationMessagesPageResultData` a výsledek byl prázdný.
+- Vedle toho existuje `IConversationRequest$TextRequest` extends `ExternalSubmissionRequest` (pole `capsuleContext`, `conversationId`, `launchMethod`, `priorRequestId`, `text`, `locationUpdatePolicy`) – externí submission z jiné app. Ani ta ale neřeší „chci shrnutí libovolného textu", jen jiný vstupní kanál do stejného NLU.
+
+### Co je v Bixby APK použitelné
+- `com.samsung.android.sdk.scs.ai.extension.lts.LongTextSummarizer` – veřejná třída, `ILongTextSummarizer` rozhraní: `process(String): boolean`, `addOnCompleteListener(OnCompleteListener)`, `stop()`. Interně vytváří `AppInfo.Builder().setRequestType(ONDEVICE).build()`, volá `Summarizer.getTokenCount()`, dělí text na chunky (Line/Paragraph strategie, 30% margin), limit 4096 tokenů, 120 s `CompletableFuture`, výsledek `LtsResult(content, isSuccess, …)`.
+- `com.samsung.android.sdk.scs.ai.language.Summarizer` (verze v Bixby) má veřejné metody:
+  - `summarize(AppInfo, String, SummarizeLevel, SummarizeSubTask[, Map]) : Task`
+  - **`summarizeOnDevice(AppInfo, String, SummaryOnDeviceType[, Map]) : Task`**
+  - `getTokenCount(...)`, `release()`
+  - konstruktor `Summarizer(Context)`, feature `FEATURE_AI_GEN_SUMMARY`, interně `OnDeviceServiceExecutor`.
+- `SummaryOnDeviceType` enum: `ACTION_POINT`, `NOTE`, `ST_ENERGY`, `ST_SOUND`, `TITLE`, `VOICE_RECORDER_KEYWORDS`. Pro shrnutí textu je kandidát `NOTE`.
+- `Task.addOnCompleteListener(OnCompleteListener)`; listener má `onComplete(Task)`; `Task.isSuccessful()`, `getResult()` → `com.samsung.android.sdk.scs.ai.language.Result.getContent()`.
+- `core/sdk/a` je rozhraní s metodami `A(IConversationRequest)`, `B(List)`, `C(Uri,…)`, `E/F(Supplier)`, `G(IExecutionRequest,…)` – `rs.l#c` vrací jeho implementaci.
+
+### POC – přímé SCS volání z Bixby procesu (ověřeno na zařízení)
+- `BixbySummaryBridge.onRequest()` přepraven: místo `TextRequest`/`sdk.a.A` Reflection volá `Summarizer(Context)` → `AppInfo.Builder().setRequestType(ONDEVICE).build()` → `summarizeOnDevice(appInfo, text, SummaryOnDeviceType.NOTE)` a výsledek bere z `Task.addOnCompleteListener` proxy → `Result.getContent()`. Do provider allowlistu přidán i Bixby agent (pro případné B2B identity).
+- Spuštěno: `monkey -p com.samsung.android.bixby.agent 1` → hooky se nainstalovaly (`Bixby SCS on-device submitted: poc1`).
+- Výsledek:
+  ```
+  ScsApi@Feature: FEATURE_AI_GEN_SUMMARY : 0
+  ScsApi@Feature: FEATURE_AI_ONDEVICE_SUMMARY_EXTRA_PROMPT : 0
+  ScsApi@AppInfo: B2B account is not set
+  SIS@OnDeviceRequestExecutor: service type: summarize
+  AiCoreLLMSdk@TaskRunnable: NullPointerException: IOnDeviceService...
+  SIS@DataResponseObserver2: errorCode: 500, errorMessage: SERVICE EXCEPTION
+  Bixby SCS on-device failed: ResultErrorException: SERVICE EXCEPTION
+  ```
+- Zkusil jsem i doplnit B2B identitu z Notes provideru (`setAppId/setAccessToken/setApiKey/setSigningKey/setServerUrl/setAccountType`), ale identity nebyla v provideru dostupná (Notes ji po purge znovu nezachytila). I tak je ale chyba `SERVICE EXCEPTION` z on-device služby (AiCore), ne z chybějících přihlašovacích údajů – `FEATURE_* : 0` navíc značí, že feature není na tomto firmwaru pro tento proces dostupná.
+- Zajištěno, že se chyba nikdy neuloží jako shrnutí: `requestAndWait()` zahazuje odpověď začínající `SCS error:` (stejná politika jako u `summarizeAi()`).
+- Po experimentu vráceno: backend `ai_api`, request/result global klíče smazány, build + 11 testů + lint prošly, My Files znovu vrací `served by AI API backend` + české shrnutí.
+
+### Závěr
+Bixby jako NLU asistent pro shrnutí nefunguje – bez podporované capsule dostane `UnsupportedVivResponse`. Alternativní on-device SCS cesta uvnitř Bixby procesu je v DEX přítomná, ale na tomto S23/One UI 9 firmwaru selhává na straně Samsung služby (`SERVICE EXCEPTION`, AiCore NPE). Bixby proto zůstává v UI jako nedostupný. POC kód ponechán v `BixbySummaryBridge` jako zdokumentovaný pokus, je ale aktivní pouze při ručním nastavení backendu `bixby` (UI to nedovolí) a chyby neprodává jako shrnutí.
+
+## 35. Long-press na Quick Settings dlaždicích (2026-11-30, 10:00–10:15)
+- Přidána `TilePreferencesActivity` s intent-filterem `android.service.quicksettings.action.QS_TILE_PREFERENCES` a `android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"` (podle docs: aktivita pro nastavení dlaždice, systém jí předá `Intent.EXTRA_COMPONENT_NAME` s komponentou dlaždice). Na zařízení se `cmd package resolve-activity -a ...` ukázalo, že Samsung má pro tuto akci vlastní `QSTileLongPressGatewayActivity`, která forwarding zvládá – naše aktivita funguje.
+- Mapování: `OutdoorModeTileService` → `MainActivity` s `EXTRA_FOLDER=display` (otevře se složka Display i s přepínačem Outdoor Mode); `AdbTileService` a `WirelessAdbTileService` → `Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS`. U wireless se nejdřív zkusí `android.settings.WIRELESS_DEBUGGING_SETTINGS`, ale na S23/One UI 9 se neresolvuje, takže se použije fallback na Developer options.
+- `MainActivity` nově čte `EXTRA_FOLDER` z intentu (v `onCreate` i `onNewIntent`) a `SettingsFragment.applyFolder()` přepne na příslušnou `PreferenceScreen`. Při opětovném spuštění funguje díky `CLEAR_TOP | SINGLE_TOP`.
+- Ověřeno na zařízení přes `cmd statusbar add-tile` + `input swipe x y x y 1500` (dlouhé podržení):
+  - Outdoor → `S23 Enhancer / Display / Outdoor Mode`,
+  - ADB → `com.android.settings / Developer options`,
+  - Wireless ADB → `com.android.settings / Developer options`.
+- Build + 11 testů + lintRelease prošly (build trval 11 min kvůli vytížení hostitele, ne kvůli chybě).
+
+## 34. Opravy Critical + Required z auditu (2026-11-30, 09:10–10:00)
+Pokračování sekce 31. Všechny níže uvedené změny jsou v pracovním stromě **po v3.4.1**, build + 11 JVM testů + lintRelease prošly.
+
+### Bezpečnost
+- **API klíč už není v `Settings.Global`.** `ALL_STRING_KEYS` v `MainActivity` je teď pouze mirror whitelist pro hooky; AI klíče/prompt/URL/model a `pref_ai_test_result` jsou v `LOCAL_STRING_KEYS` (pouze import z vlastní zálohy) respektive `LOCAL_ONLY_KEYS` (vůbec se neexportují). Při startu aplikace `SettingsMirror.delete()` maže staré řádky `s23enh_pref_ai_*`, `s23enh_pref_ai_test_result`, `s23enh_bixby_request/result` a `s23enh_notes_scs_appinfo(_at)`. Na zařízení jsem před opravou přímo viděl `s23enh_pref_ai_api_key` v plaintextu – po opravě je ověření pending, protože se ztratilo wireless ADB (viz níže).
+- **Samsung token přes provider.** `NotesMyFilesBridge.storeIdentity/loadIdentity/identityTimestamp` ukládají JSON do procesové paměti `LocalSummaryProvider`; `callerAllowed()` nově povoluje i `com.samsung.android.app.notes`. Čtení starého Global řádku ho rovnou smaže (one-time migrace). Všechny 4 čtecí/zapisovací stránky (Notes capture, refresh, My Files `readIdentity`, `NotificationSummaryBridge.readIdentity`) přepnuty. Riziko: pokud není aplikace spuštěná, provider call ji nastartuje – volání ale probíhají jen při akci uživatele, ne při bootu.
+- **Export/import**: `exportSettings` přeskočí `LOCAL_ONLY_KEYS`, `KEY_PERM_WARNED`, `KEY_AUTO_UPDATE`, `KEY_LAST_UPDATE_CHECK`; import whitelist už nepřijímá `pref_permissions_warned`. `SettingsImportValidator` překládá `JSONException` na `IllegalArgumentException` → uživatel vidí „Neplatný soubor", ne „Soubor se nepodařilo načíst". Přidán `toast_settings_too_large`.
+- **Updater**: SHA-256 z GitHubu je teď povinný, kontroluje se package name, versionCode a celý signer set (`TreeSet` hashů) před `PackageInstaller`.
+- **GrantService**: AIDL `exec(String)` nahrazen typovanou `grantPermissions()` s pevnými command arrays a pevným package name; výstup příkazu se loguje jen při chybě a je ořezaný.
+
+### Funkční opravy
+- `HookEntry.reloadCamPrefs()` načítá všech 6 flagů a gated je na `currentApp() != null` (dřív `systemContext() == null` nikdy neprojde). Volá se z `forcedBooleanTag`, `forcedFloatTag` a všech tří JPEG hooků.
+- `HookDiagnostics` přešel na per-PID klíče; agregace v aplikaci čte `Settings.Global.CONTENT_URI` (dotaz `LIKE` SettingsProvider nepodporuje – ověřeno na zařízení), worst-status-wins, součet error countů, spojení posledních chyb. Legacy klíče se jednou smažou. Přidány 2 testy.
+- `LocalSummaryProvider`: model path z `ctx.getFilesDir()` (work profile), loguje jen délku shrnutí, typed `getParcelable` pro API 33+ s fallbackem.
+- `BixbySummaryBridge`: `publish(ctx, id, messages)` nese id požadavku; `requestAndWait` odmítá main thread.
+- Nový preference `pref_csc_all_country_iso` (výchozí zapnuto) v sekci Systém, hook `hookCscFeatures` je za ním.
+- Lint chyby (8) vyřešeny: VIBRATE permission v manifestu, `tools:ignore="ProtectedPermissions"` pro WRITE_SECURE_SETTINGS, `@SuppressLint` pro Samsung hidden-API volání s komentářem, `RECEIVER_NOT_EXPORTED` na API 33+, version guard pro typed `getParcelable`. `.github/workflows/ci.yml` nově běží `:app:assembleRelease :app:lintRelease` a má `packages: read`.
+
+### Ověřování / stav
+- Build + 11 testů + lintRelease: `BUILD SUCCESSFUL`.
+- Testy odhalily a opravily skutečnou chybu v agregaci diagnostiky: `matches()` zapomněl odstranit podtržítko z `_<pid>` suffixu, takže by se žádné per-PID záznamy nepočítaly. Opraveno. Druhý test narážel na stub `org.json` v JVM – překlad `JSONException` vytěžen do čisté metody `invalidJson()`.
+- Také opraveno zdvojení prefixu při mazání: `KEY_NOTES_APP_INFO` a `BixbySummaryBridge.KEY_*` už obsahují `s23enh_`, `SettingsMirror.delete()` nyní prefixuje jen pokud chybí.
+- Wireless ADB se po dřívějším `ctl.restart zygote` přesunul z 39767 na **44161** (sken 30000–45000 našel ještě 37473/43623, ale to nebyly adbd). Po připojení:
+  - APK nainstalováno, aplikace spuštěna bez pádu.
+  - `content query --uri content://settings/global`: **žádné** `pref_ai_api_key`, `pref_ai_prompt`, `pref_ai_url/model/dialect`, `pref_ai_test_result`, `notes_scs_appinfo`, `bixby_request/result` – staré řádky byly smazány.
+  - Regress-test My Files: `AI API call -> Bundle[...]` → `My Files summary served by AI API backend` → `updateBriefToSearchTable()` s českým shrnutím. AI backend tedy po všech zásazích funguje.
+  - Diagnostika nemá nové řádky, protože běžící `system_server` stále používá staré hooky (bez rebootu se nenačte nový kód); po příštím rebootu se per-PID klíče začnou zapisovat.
+  - Token v provideru zatím není runtime ověřený, protože backend je `ai_api` a Samsung/SCS cesta se nepoužívá. Po přepnutí na `samsung` bude třeba otevřít Notes, aby se identita znovu zachytila do provideru.
+- `CHANGELOG.md` má novou sekci Unreleased; duplicitní `### Added` u 3.4 přejmenována na `### Added (continued)`. Změny jsou nezařazené do release, pracovní strom je upravený.
+
 ## 33. Notification summary – oprava přepínání backendu (2026-11-30, 09:00–09:10)
 - Původní chyba: `NotificationSummaryBridge.installSummaries()` instaloval lokální/AI `summarize` hook jen podle backendu aktivního v době konstrukce `NotiSummarizer` (tj. při startu `system_server`). Po přepnutí na `ai_api` se AI hook nenainstaloval vůbec a cesta zůstala na Samsung/SCS.
 - Oprava: oba hooky se instalují vždy; výběr backendu se kontroluje uvnitř každého volání (`LocalSummaryProvider.isEnabled()` / `SummaryBackend.is(...)`). Přidány logy `Noti summary served by local backend` a `... by AI API backend`.

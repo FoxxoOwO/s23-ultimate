@@ -1,5 +1,6 @@
 package com.s23.enhancements;
 
+import android.annotation.SuppressLint;
 import android.app.ActivityManager;
 import android.content.ComponentName;
 import android.content.Context;
@@ -167,6 +168,9 @@ public final class StatusBarActions {
         performHaptic(null, ctx, enabled, strength, false);
     }
 
+    // VibratorManager is API 31+; on API 30 the reflective/system-service lookup throws and the
+    // fallback below handles it. This code also runs inside hooked Samsung processes.
+    @SuppressLint("NewApi")
     public static void performHaptic(View view, Context ctx, boolean enabled, int strength, boolean isLongPress) {
         if (!enabled) return;
         if (view != null) {
@@ -442,6 +446,8 @@ public final class StatusBarActions {
         }
     }
 
+    // "statusbar" is a Samsung/system_server service name, not one of Android's constants.
+    @SuppressLint("WrongConstant")
     private static void invokeStatusBarMethod(Context ctx, String methodName) {
         try {
             Object sb = ctx.getSystemService("statusbar");

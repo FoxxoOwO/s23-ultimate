@@ -34,8 +34,11 @@ import androidx.preference.PreferenceScreen;
 import androidx.preference.SwitchPreferenceCompat;
 
 import com.google.android.material.appbar.CollapsingToolbarLayout;
+import com.s23.enhancements.AdbVpnHook;
 import com.s23.enhancements.AppUpdater;
+import com.s23.enhancements.BixbySummaryBridge;
 import com.s23.enhancements.GrantService;
+import com.s23.enhancements.NotesMyFilesBridge;
 import com.s23.enhancements.AiApiClient;
 import com.s23.enhancements.HookDiagnostics;
 import com.s23.enhancements.LocalModelDownloader;
@@ -106,6 +109,8 @@ public class MainActivity extends AppCompatActivity {
     public static final String KEY_SYSTEM_CALL_RECORDING = "pref_telephony_call_recording";
     public static final String KEY_SYSTEM_WIFI_PASSWORDS = "pref_system_show_wifi_passwords";
     public static final String KEY_SYSTEM_FLAG_SECURE = "pref_system_disable_flag_secure";
+    public static final String KEY_SYSTEM_ALL_COUNTRY_ISO = "pref_csc_all_country_iso";
+    public static final String KEY_ADB_VPN = AdbVpnHook.PREF;
     public static final String KEY_SYSTEM_TELEMETRY = "pref_system_disable_telemetry";
     public static final String KEY_SYSTEM_APP_INFO_DETAILS = "pref_system_app_info_details";
     public static final String KEY_SYSTEM_FP_IMPROVE_ACCURACY = "pref_system_fp_improve_accuracy";
@@ -201,6 +206,10 @@ public class MainActivity extends AppCompatActivity {
 
     private static final String GLOBAL_PREFIX = "s23enh_";
 
+    /** Long-press on a Quick Settings tile opens the matching settings folder here. */
+    public static final String EXTRA_FOLDER = "com.s23.enhancements.extra.FOLDER";
+    public static final String FOLDER_DISPLAY = "display";
+
     private static final String[] ALL_KEYS = {
             KEY_CAMERA_LOG_VIDEO, KEY_CAMERA_4K60_LENSES, KEY_CAMERA_4K120_SLOWMO, KEY_CAMERA_FRONT_4K60,
             KEY_CAMERA_JPEG_100,
@@ -212,7 +221,8 @@ public class MainActivity extends AppCompatActivity {
             KEY_LOCKSCREEN_CHARGING_INFO,
             KEY_RECENTS_FORCE_STOP, KEY_RECENTS_RESTART, KEY_RECENTS_CLEAR_CACHE, KEY_RECENTS_SCREENSHOT,
             KEY_SYSTEM_CALL_RECORDING, KEY_SYSTEM_WIFI_PASSWORDS,
-            KEY_SYSTEM_FLAG_SECURE, KEY_SYSTEM_TELEMETRY, KEY_SYSTEM_APP_INFO_DETAILS,
+            KEY_SYSTEM_FLAG_SECURE, KEY_SYSTEM_ALL_COUNTRY_ISO, KEY_ADB_VPN,
+            KEY_SYSTEM_TELEMETRY, KEY_SYSTEM_APP_INFO_DETAILS,
             KEY_SYSTEM_FP_IMPROVE_ACCURACY,
             KEY_BATTERY_INFO,
             KEY_SB_ONE_CONN_ICON, KEY_SB_BACK_BUTTON, KEY_SB_BURN_IN,
@@ -229,16 +239,36 @@ public class MainActivity extends AppCompatActivity {
             KEY_SB_PILL_WIDTH
     };
 
+    /** Settings.Global mirror whitelist. Settings.Global is readable by EVERY app, so secrets and
+     * device-local UI state must never be added here. Only keys a hook actually reads belong in it. */
     private static final String[] ALL_STRING_KEYS = {
             SummaryBackend.PREF,
-            AiApiClient.KEY_DIALECT, AiApiClient.KEY_URL, AiApiClient.KEY_MODEL,
-            AiApiClient.KEY_API_KEY, AiApiClient.KEY_PROMPT, AiApiSettings.KEY_TEST_RESULT,
             KEY_SB_HIDDEN_ICONS,
             KEY_SB_TAP_BATTERY, KEY_SB_LONG_BATTERY,
             KEY_SB_TAP_CLOCK, KEY_SB_LONG_CLOCK,
             KEY_SB_TAP_CAMERA_HOLE, KEY_SB_LONG_CAMERA_HOLE,
             KEY_SB_TAP_WIFI, KEY_SB_LONG_WIFI,
             KEY_SB_TAP_MOBILE, KEY_SB_LONG_MOBILE
+    };
+
+    /** Companion-app-only config. Importable from the user's own backup, but never mirrored. */
+    private static final String[] LOCAL_STRING_KEYS = {
+            AiApiClient.KEY_DIALECT, AiApiClient.KEY_URL, AiApiClient.KEY_MODEL,
+            AiApiClient.KEY_PROMPT
+    };
+
+    /** Never written to an export file and never restored from one. */
+    private static final String[] LOCAL_ONLY_KEYS = {
+            AiApiClient.KEY_API_KEY, AiApiSettings.KEY_TEST_RESULT
+    };
+
+    /** Old mirror rows that must be purged; previous releases leaked the API key, the Notes
+     * SCS token and full Bixby conversations this way. */
+    private static final String[] STALE_GLOBAL_KEYS = {
+            AiApiClient.KEY_DIALECT, AiApiClient.KEY_URL, AiApiClient.KEY_MODEL,
+            AiApiClient.KEY_API_KEY, AiApiClient.KEY_PROMPT, AiApiSettings.KEY_TEST_RESULT,
+            NotesMyFilesBridge.KEY_NOTES_APP_INFO, NotesMyFilesBridge.KEY_NOTES_APP_INFO_AT,
+            BixbySummaryBridge.KEY_REQUEST, BixbySummaryBridge.KEY_RESULT
     };
 
     private SharedPreferences mPrefs;
@@ -273,11 +303,18 @@ public class MainActivity extends AppCompatActivity {
         }
 
         mPrefs = getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+        // Earlier releases mirrored AI config (including the plaintext API key) into the
+        // world-readable Settings.Global. Remove those rows; nothing in the hooks reads them.
+        SettingsMirror.delete(this, STALE_GLOBAL_KEYS);
 
         if (savedInstanceState == null) {
+            SettingsFragment fragment = new SettingsFragment();
+            Bundle args = new Bundle();
+            args.putString(EXTRA_FOLDER, getIntent().getStringExtra(EXTRA_FOLDER));
+            fragment.setArguments(args);
             getSupportFragmentManager()
                     .beginTransaction()
-                    .replace(R.id.settings_container, new SettingsFragment())
+                    .replace(R.id.settings_container, fragment)
                     .commit();
         }
 
@@ -299,6 +336,15 @@ public class MainActivity extends AppCompatActivity {
             Shizuku.requestPermission(REQ_SHIZUKU);
         }
         AppUpdater.checkOnStartup(this, mPrefs);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        SettingsFragment fragment = (SettingsFragment) getSupportFragmentManager()
+                .findFragmentById(R.id.settings_container);
+        if (fragment != null) fragment.applyFolder(intent.getStringExtra(EXTRA_FOLDER));
     }
 
     @Override
@@ -476,13 +522,11 @@ public class MainActivity extends AppCompatActivity {
         public void onServiceConnected(ComponentName name, IBinder service) {
             mGrantService = IGrantService.Stub.asInterface(service);
             new Thread(() -> {
-                boolean allOk = true;
-                for (String command : grantCommands()) {
-                    try {
-                        allOk &= mGrantService.exec(command) == 0;
-                    } catch (Throwable ignored) {
-                        allOk = false;
-                    }
+                boolean allOk;
+                try {
+                    allOk = mGrantService.grantPermissions() == 0;
+                } catch (Throwable ignored) {
+                    allOk = false;
                 }
                 finishGrant(allOk);
                 try {
@@ -497,6 +541,60 @@ public class MainActivity extends AppCompatActivity {
             mGrantService = null;
         }
     };
+
+    private boolean mAdbTcpEnable = true;
+
+    private final ServiceConnection mAdbTcpConnection = new ServiceConnection() {
+        @Override
+        public void onServiceConnected(ComponentName name, IBinder service) {
+            IGrantService remote = IGrantService.Stub.asInterface(service);
+            new Thread(() -> {
+                boolean ok = false;
+                try {
+                    ok = remote.configureAdbTcp(mAdbTcpEnable) == 0;
+                } catch (Throwable ignored) {
+                }
+                final boolean result = ok;
+                runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                        result ? R.string.toast_adb_tcp_ok : R.string.toast_adb_tcp_fail,
+                        Toast.LENGTH_LONG).show());
+                try {
+                    Shizuku.unbindUserService(grantServiceArgs(), mAdbTcpConnection, false);
+                } catch (Throwable ignored) {
+                }
+            }, "s23enh-adb-tcp").start();
+        }
+
+        @Override
+        public void onServiceDisconnected(ComponentName name) {
+        }
+    };
+
+    /** Immediate alternative to the system_server hook: put adbd on TCP 5555 so ADB works over
+     * VPN with no Wi-Fi. Tries root first, then the Shizuku user service. */
+    private void startAdbTcp() {
+        new Thread(() -> {
+            boolean ok = false;
+            try {
+                Process p = Runtime.getRuntime().exec(new String[]{"su", "-c",
+                        "setprop service.adb.tcp.port 5555; setprop ctl.restart adbd"});
+                ok = p.waitFor() == 0;
+            } catch (Throwable ignored) {
+            }
+            if (ok) {
+                runOnUiThread(() -> Toast.makeText(this, R.string.toast_adb_tcp_ok,
+                        Toast.LENGTH_LONG).show());
+            } else {
+                mAdbTcpEnable = true;
+                try {
+                    Shizuku.bindUserService(grantServiceArgs(), mAdbTcpConnection);
+                } catch (Throwable t) {
+                    runOnUiThread(() -> Toast.makeText(this, R.string.toast_adb_tcp_fail,
+                            Toast.LENGTH_LONG).show());
+                }
+            }
+        }, "s23enh-adb-tcp-root").start();
+    }
 
     /** Human-readable Shizuku/Sui authorization state for the permissions panel. */
     static String shizukuStatus(Context ctx) {
@@ -692,6 +790,8 @@ public class MainActivity extends AppCompatActivity {
         private Preference mSummaryBackendRow;
         private Preference mLocalModelRow;
         private PreferenceScreen mRootScreen;
+        private PreferenceScreen mDeviceScreen, mAiApiScreen, mCameraScreen;
+        private PreferenceScreen mDisplayScreen, mNotificationsScreen, mSystemScreen;
         private Preference mSbVibrateStrengthRow;
 
         private final BroadcastReceiver mBatteryReceiver = new BroadcastReceiver() {
@@ -725,40 +825,57 @@ public class MainActivity extends AppCompatActivity {
                         }
                     });
 
-            PreferenceScreen device = folder(screen, ctx,
+            mDeviceScreen = folder(screen, ctx,
                     R.string.folder_device, R.string.folder_device_sum);
-            addDeviceSection(device, ctx);
+            addDeviceSection(mDeviceScreen, ctx);
 
-            PreferenceScreen aiApi = folder(screen, ctx,
+            mAiApiScreen = folder(screen, ctx,
                     R.string.folder_ai_api, R.string.folder_ai_api_sum);
-            AiApiSettings.add(aiApi, ctx, prefs());
+            AiApiSettings.add(mAiApiScreen, ctx, prefs());
 
-            PreferenceScreen camera = folder(screen, ctx,
+            mCameraScreen = folder(screen, ctx,
                     R.string.folder_camera, R.string.folder_camera_sum);
-            addCameraSection(camera, ctx);
+            addCameraSection(mCameraScreen, ctx);
 
-            PreferenceScreen display = folder(screen, ctx,
+            mDisplayScreen = folder(screen, ctx,
                     R.string.folder_display, R.string.folder_display_sum);
-            addDisplaySection(display, ctx);
-            addLockScreenSection(display, ctx);
+            addDisplaySection(mDisplayScreen, ctx);
+            addLockScreenSection(mDisplayScreen, ctx);
 
-            PreferenceScreen notifications = folder(screen, ctx,
+            mNotificationsScreen = folder(screen, ctx,
                     R.string.folder_notifications, R.string.folder_notifications_sum);
-            addStatusBarSection(notifications, ctx);
-            addStatusBarTapsSection(notifications, ctx);
-            addNotificationsSection(notifications, ctx);
-            addRecentsSection(notifications, ctx);
+            addStatusBarSection(mNotificationsScreen, ctx);
+            addStatusBarTapsSection(mNotificationsScreen, ctx);
+            addNotificationsSection(mNotificationsScreen, ctx);
+            addRecentsSection(mNotificationsScreen, ctx);
 
-            PreferenceScreen system = folder(screen, ctx,
+            mSystemScreen = folder(screen, ctx,
                     R.string.folder_system, R.string.folder_system_sum);
-            addBatterySection(system, ctx);
-            addSystemSection(system, ctx);
-            addBackupSection(system, ctx);
+            addBatterySection(mSystemScreen, ctx);
+            addSystemSection(mSystemScreen, ctx);
+            addBackupSection(mSystemScreen, ctx);
 
             mExportLauncher = registerForActivityResult(
                     new ActivityResultContracts.CreateDocument("application/json"), this::exportSettings);
             mImportLauncher = registerForActivityResult(
                     new ActivityResultContracts.OpenDocument(), this::importSettings);
+
+            Bundle args = getArguments();
+            if (args != null) applyFolder(args.getString(EXTRA_FOLDER));
+        }
+
+        /** Open a settings folder by key (used by the Quick Settings tile long-press). */
+        void applyFolder(String key) {
+            if (key == null) return;
+            PreferenceScreen target;
+            if (MainActivity.FOLDER_DISPLAY.equals(key)) target = mDisplayScreen;
+            else if ("device".equals(key)) target = mDeviceScreen;
+            else if ("ai_api".equals(key)) target = mAiApiScreen;
+            else if ("camera".equals(key)) target = mCameraScreen;
+            else if ("notifications".equals(key)) target = mNotificationsScreen;
+            else if ("system".equals(key)) target = mSystemScreen;
+            else target = null;
+            if (target != null) navigateTo(target);
         }
 
         private ActivityResultLauncher<String> mExportLauncher;
@@ -785,7 +902,12 @@ public class MainActivity extends AppCompatActivity {
             try (OutputStream os = requireContext().getContentResolver().openOutputStream(uri)) {
                 if (os == null) throw new IllegalStateException("no stream");
                 JSONObject out = new JSONObject();
+                Set<String> localOnly = new HashSet<>(Arrays.asList(LOCAL_ONLY_KEYS));
+                localOnly.add(KEY_PERM_WARNED);
+                localOnly.add(KEY_AUTO_UPDATE);
+                localOnly.add(SettingsImportValidator.KEY_LAST_UPDATE_CHECK);
                 for (Map.Entry<String, ?> e : prefs().getAll().entrySet()) {
+                    if (localOnly.contains(e.getKey())) continue;
                     out.put(e.getKey(), e.getValue());
                 }
                 os.write(out.toString(2).getBytes(StandardCharsets.UTF_8));
@@ -811,12 +933,13 @@ public class MainActivity extends AppCompatActivity {
 
                 Set<String> booleans = new HashSet<>(Arrays.asList(ALL_KEYS));
                 booleans.add(KEY_AUTO_UPDATE);
-                booleans.add(KEY_PERM_WARNED);
+                Set<String> strings = new HashSet<>(Arrays.asList(ALL_STRING_KEYS));
+                strings.addAll(Arrays.asList(LOCAL_STRING_KEYS));
                 Map<String, Object> validated = SettingsImportValidator.validate(
                         new String(buf.toByteArray(), StandardCharsets.UTF_8),
                         booleans,
                         new HashSet<>(Arrays.asList(ALL_INT_KEYS)),
-                        new HashSet<>(Arrays.asList(ALL_STRING_KEYS)));
+                        strings);
 
                 SharedPreferences.Editor ed = prefs().edit();
                 for (Map.Entry<String, Object> entry : validated.entrySet()) {
@@ -834,7 +957,8 @@ public class MainActivity extends AppCompatActivity {
                 if (getActivity() != null) getActivity().recreate();
             } catch (IllegalArgumentException invalid) {
                 android.util.Log.w("S23EnhancerApp", "Invalid settings import: " + invalid.getMessage());
-                toast(getString(R.string.toast_settings_invalid));
+                toast(getString("settings file too large".equals(invalid.getMessage())
+                        ? R.string.toast_settings_too_large : R.string.toast_settings_invalid));
             } catch (Throwable t) {
                 toast(getString(R.string.toast_settings_io_failed));
             }
@@ -1343,9 +1467,18 @@ public class MainActivity extends AppCompatActivity {
             switchPref(cat, ctx, KEY_SYSTEM_CALL_RECORDING, R.string.title_call_recording, R.string.desc_call_recording, true);
             switchPref(cat, ctx, KEY_SYSTEM_WIFI_PASSWORDS, R.string.title_wifi_passwords, R.string.desc_wifi_passwords, true);
             switchPref(cat, ctx, KEY_SYSTEM_FLAG_SECURE, R.string.title_flag_secure, R.string.desc_flag_secure, true);
+            switchPref(cat, ctx, KEY_SYSTEM_ALL_COUNTRY_ISO, R.string.title_all_country_iso, R.string.desc_all_country_iso, true);
             switchPref(cat, ctx, KEY_SYSTEM_TELEMETRY, R.string.title_telemetry, R.string.desc_telemetry, true);
             switchPref(cat, ctx, KEY_SYSTEM_APP_INFO_DETAILS, R.string.title_app_info_details, R.string.desc_app_info_details, true);
             switchPref(cat, ctx, KEY_SYSTEM_FP_IMPROVE_ACCURACY, R.string.title_fp_improve_accuracy, R.string.desc_fp_improve_accuracy, true);
+            switchPref(cat, ctx, KEY_ADB_VPN, R.string.title_adb_vpn, R.string.desc_adb_vpn, false);
+
+            Preference adbTcp = actionPref(cat, ctx, R.string.row_adb_tcp);
+            adbTcp.setSummary(R.string.desc_adb_tcp);
+            adbTcp.setOnPreferenceClickListener(p -> {
+                host().startAdbTcp();
+                return true;
+            });
 
             switchPref(cat, ctx, KEY_AUTO_UPDATE, R.string.title_auto_update, R.string.desc_auto_update, true);
 
@@ -2155,6 +2288,8 @@ public class MainActivity extends AppCompatActivity {
             }
         }
 
+        // "mDNIe" is Samsung's private system service, not a platform service constant.
+        @android.annotation.SuppressLint("WrongConstant")
         private void applyMdnieMode(int mode) {
             try {
                 Object mdnie = host().getSystemService("mDNIe");

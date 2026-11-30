@@ -1,5 +1,9 @@
 name: CI Checks
 
+permissions:
+  contents: read
+  packages: read
+
 on:
   push:
     branches: [master]
@@ -99,3 +103,12 @@ jobs:
           GPR_USER: ${{ github.actor }}
           GPR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: ./gradlew :app:testDebugUnitTest --no-daemon
+
+      # The release task is the only way CI exercises R8 keep rules, AIDL codegen, resource
+      # shrinking, manifest merge and signing. lintRelease also guards the manifest/API checks.
+      - name: Build release APK and run lint
+        working-directory: S23_LSPosed_Module
+        env:
+          GPR_USER: ${{ github.actor }}
+          GPR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./gradlew :app:assembleRelease :app:lintRelease --no-daemon
