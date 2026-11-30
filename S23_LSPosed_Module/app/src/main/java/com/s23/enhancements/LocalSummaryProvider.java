@@ -198,6 +198,9 @@ public final class LocalSummaryProvider extends ContentProvider {
         }
         if (METHOD_SUMMARIZE_AI.equals(method)) {
             String text = extras == null ? null : extras.getString(ARG_TEXT);
+            // The receiver subclass is loaded from this APK (R8-renamed); the default Bundle
+            // classloader cannot resolve it across processes without this.
+            if (extras != null) extras.setClassLoader(getContext().getClassLoader());
             ResultReceiver receiver = extras == null ? null
                     : extras.getParcelable(ARG_RESULT_RECEIVER, ResultReceiver.class);
             if (receiver == null || text == null || text.isEmpty()) {

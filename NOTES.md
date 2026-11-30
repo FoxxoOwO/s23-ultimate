@@ -890,6 +890,59 @@ Implementováno a otestováno:
 - AI API preferenční řádky přesunuty z `MainActivity` do nové `ui/AiApiSettings.java`; MainActivity klesla na 2 147 řádků. `HookEntry` (2 223 řádků) zůstává – rozdělení hook hubu je samostatný rizikový refactor, ne auditní oprava (zdůvodněné odložení).
 - Nové jednotkové testy v `ModuleLogicTest`: `testSummaryBackendValues` (4 backendy) a `testAiApiKeysSurviveImportValidation` (AI klíče projdou whitelistem, neznámý klíč selže). Celkem 9 testů, build prošel, APK nainstalováno, UI složka AI API ověřena.
 
+## 33. Notification summary – oprava přepínání backendu (2026-11-30, 09:00–09:10)
+- Původní chyba: `NotificationSummaryBridge.installSummaries()` instaloval lokální/AI `summarize` hook jen podle backendu aktivního v době konstrukce `NotiSummarizer` (tj. při startu `system_server`). Po přepnutí na `ai_api` se AI hook nenainstaloval vůbec a cesta zůstala na Samsung/SCS.
+- Oprava: oba hooky se instalují vždy; výběr backendu se kontroluje uvnitř každého volání (`LocalSummaryProvider.isEnabled()` / `SummaryBackend.is(...)`). Přidány logy `Noti summary served by local backend` a `... by AI API backend`.
+- Build + 9 testů prošly, APK nainstalováno. Měkký restart zygote (`ctl.restart zygote`) proběhl, ale `onSystemServerStarting` se u modulu nespustil (`s23enh_hooks_system_server=null`, žádné logy), takže běžící `system_server` má staré hooky. Runtime ověření notifikační cesty tedy **nebylo možné** bez plného rebootu, který uživatel zakázal (tethered root). Staticky je oprava správná; po příštím rebootu se projeví.
+- Složka AI API i My Files cesta jsou ověřené (sekce 32).
+
+## 32. Ověření AI API backendu na zařízení a oprava (2026-11-30, 08:49–08:53)
+- Přestože `s23enh_pref_summary_backend=ai_api`, My Files backend **nepoužíval**. Log z 08:49:
+  ```
+  AI API call failed: android.os.BadParcelableException: ClassNotFoundException when unmarshalling: jo
+  My Files extraction delegated to Summarizer (SUMMARIZATION)
+  ```
+  Příčina: `ResultReceiver` (anonymní, R8 přejmenovaná třída `jo`) se serializuje z hookovaného My Files procesu do procesu naší aplikace; výchozí ClassLoader Bundleu třídu nevyřešil.
+- Oprava: v `LocalSummaryProvider.call()` před `getParcelable(ARG_RESULT_RECEIVER)` nastavit `extras.setClassLoader(getContext().getClassLoader())`.
+- Ověření po opravě (08:52): `AI API call -> Bundle[mParcelledData.dataSize=48]` → `My Files summary served by AI API backend` → `updateBriefToSearchTable()` s českým shrnutím „Samsung vydal aktualizaci, která zlepšuje fotoaparát i výdrž baterie…" (dříve by výsledek nesl Samsung/Notes styl s divnými znaky).
+- Build + reinstall proběhly; změna je **po v3.4** v pracovním stromě (nevydaná).
+
+## 31. Kompletní audit aplikace (2026-11-30, po v3.4)
+Tři paralelní audity (hooky, UI, síť/build) + nezávislá kontrola repozitáře. Rozsah: 10 888 řádků Java, všech 19 tříd, manifest, gradle, strings, testy, CI, release v3.4. Níže konsolidováno podle závažnosti. **Nic z toho nebylo opraveno v rámci auditu.**
+
+### Critical
+1. **API klíč a AI konfigurace v `Settings.Global` (vlastní regress z naší auditní opravy).** `MainActivity.java:232-236` zařadil `AiApiClient.KEY_URL/MODEL/API_KEY/PROMPT` a `AiApiSettings.KEY_TEST_RESULT` do `ALL_STRING_KEYS` proto, aby prošly importem; `syncAllPrefsToGlobal()` (`:623-628`) je ale zároveň zapisuje do `s23enh_pref_ai_api_key` atd. `Settings.Global` může číst **libovolná aplikace bez oprávnění** – klíč je tedy veřejný. Žádný hook tyto global hodnoty nečte (`AiApiClient.config()` čte `SharedPreferences`), takže je to čistý únik bez přínosu. Stejně tak `NotesMyFilesBridge.java:95-114` ukládá do `s23enh_notes_scs_appinfo` živý Samsung Account token + apiKey/signingKey; riziko je v UI popsáno, ale pořád reálné. → **Oprava:** oddělit „import/export whitelist" od „mirror whitelist", AI klíče a token z mirroru vyndat a staré global řádky smazat; pro cross-process použití signature-permission provider, ne `Settings.Global`.
+2. **Debug keystore jako fallback release podpisu.** `build.gradle.kts:34-41` bez env proměnných podepisuje veřejným AOSP debug klíčem a `AppUpdater.java:287-294` považuje stejný podpis za důvěryhodný. Toto je **uživatelsky vědomě přijaté rozhodnutí** (stejný klíč od 3.0, kvůli in-place update), nikoli nový nález – ale je třeba si uvědomit, že integrita updateru tím je oslabena.
+
+### Required
+3. **Camera preference cache se obnovuje jen částečně a se špatnou podmínkou.** `HookEntry.java:539-544` načte 6 flagů; `reloadCamPrefs()` (`:624-632`) obnovuje jen 3 a gated je na `systemContext() == null`, který ale vrací ne-null framework context už před `Application#onCreate`. `mCamLogVideo`, `mCamJpeg100`, `mCamShutterMute` zůstávají po celý život procesu na výchozích `true`. Uživatel je vypne a pořád se aplikují. → jeden `reloadCamPrefs()` pro všechny flagy, gated na `currentApp() != null`.
+4. **Diagnostika sdílí klíče napříč procesy a inkrementuje neatomicky.** `HookDiagnostics.java:31-50`: get-increment-put bez zámku; `dressroom` i `aodservice` píší stejný `aod`; každý proces přepisuje `KEY_UPDATED_AT`. UI může ukázat falešné OK / ztracené chyby. → klíče per PID + agregace v doprovodné aplikaci, nebo atomický inkrement v provideru.
+5. **Bixby bridge – 20 s blocking poll, globální single-slot korelace.** `BixbySummaryBridge.java:49-84,159-204` volaný synchronně z `NotesMyFilesBridge.java:323-337`; `sActiveId`/`sLastMessages` jsou dvě globální proměnné – druhý požadavek přepíše prvnímu výsledek. ANR riziko, pokud `extract` běží na main. → per-request state, asynchronní Task/callback.
+6. **AIDL `GrantService.exec(String)` přijímá libovolný shell příkaz.** `GrantService.java:13-38`: `sh -c <command>` bez validace, celý příkaz i výstup se loguje. Shizuku je vnější brána, ale rozhraní je root-ekvivalentní. → nahradit typovanými operacemi s pevnými command arrays a validací balíčku.
+7. **Update APK nekontroluje package name.** `AppUpdater.java:290-302`: jen podpis, na API 30 ani `setAppPackageName()`. → `getPackageArchiveInfo()` + kontrola package a versionCode před instalací; SHA-256 nesmí být volitelné, porovnat celý signer set.
+8. **Export/import zálohy přenáší tajemství a interní flagy.** `MainActivity.java:783-795,812-819`: export `getAll()` v plaintext; import může nastavit `pref_permissions_warned=true` (potlačí úvodní vysvětlení oprávnění) a injectnout cizí AI endpoint+klíč. → explicitně oddělit lokální/tajné klíče z exportu, import whitelist stavět z jedné deklarativní registrace.
+9. **Malformed JSON import hlásí špatnou chybu.** `SettingsImportValidator.java:21-25` vyhazuje `JSONException`, `MainActivity.java:835-840` ji chytá jako `Throwable` → hláška „Could not read or write the file". → překlad na `IllegalArgumentException`, oddělit chybu velikosti.
+10. **CI nestaví release a nelintuje.** `.github/workflows/ci.yml:96-101` jen `:app:testDebugUnitTest`; R8 keep pravidla, AIDL, manifest merge ani signing se v CI neověřují. → přidat `:app:assembleRelease :app:lintRelease` s CI keystore.
+11. **Model path hardcoded na user 0.** `LocalSummaryProvider.java:146-152`: `/data/user/0/...`; ve work profilu nefunguje. → brát cestu z `getContext().getFilesDir()`.
+12. **Logování soukromého obsahu.** `LocalSummaryProvider.java:69`: `Bundle.toString()` do logcatu; `GrantService` loguje celé shell příkazy. → logovat jen stav/délku.
+13. **Gated chybí u globálního CSC hooku.** `HookEntry.java:1226-1240` vrací TRUE pro `CscFeature_Common_SupportAllCountryIso` v **každém** hookovaném procesu. → dát za preference a instalovat jen tam, kde je třeba.
+
+### Optional
+14. `SystemUiHooks.java:329-392` dělá 2–3 `isPref()` (binder čtení) na hot path; `:1454-1477` globální observer přepočítává ~20 preferencí při jakémkoli zápisu do Settings.Global. → dát do existujícího pref cache, filtrovat `s23enh_*` URI.
+15. `RecentsMenuHooks.java:351-369` dělá screenshot až po `dismissMenuPopup()`, karty mohou být recyklovány; `:643-652` fallback na 60 s starý package. → zachytit bitmapu/pozici před zavřením menu, vázat cíl na řádek.
+16. ADB tiles (`AdbTileService`, `WirelessAdbTileService`) neobservují externí změny `adb_enabled`/`adb_wifi_enabled`; → ContentObserver jako v `OutdoorModeTileService`.
+17. `AiApiClient.java:64-65,150-175` přijímá `http://` (klíč v cleartextu) a neomezenou odpověď; → HTTPS-only (kromě explicitního localhost), size cap.
+18. `LocalModelDownloader.java:35-38` následuje redirecty bez allowlistu (integrita je pořád SHA-pinned).
+19. `AppUpdater.java:261-278` bez limitu velikosti a zapisuje přímo finální soubor; `:122,327` loguje surové exception zprávy s URL.
+20. Feature flag `TRY_AI_HIGH_RES_DUMMY_MODEL = false` (`HookEntry.java:84`) dělá `hookAiHighRes()` a `mAiHighResDummyLoaded` nedosažitelné; `KEY_SB_HIDDEN_ICONS` se mirroruje, ale hook ho nečte; `SettingsMirror.canWrite()` nemá volající; řetězce `perm_message`, `fab_restart_systemui`, `title_local_summary*`, `title_bixby_summary*` jsou nepoužité. Před smazáním je třeba potvrzení.
+21. Dokumentační drift: README (v3.4) nepopisuje 4 backends, dlaždice ani složky; LSPosed scope v README neobsahuje `com.samsung.android.app.notes`, `com.sec.android.app.myfiles`, `com.samsung.android.bixby.agent`. CHANGELOG 3.4 má dvě po sobě jdoucí `### Added` sekce a NOTES 22–30 jsou v obráceném pořadí.
+
+### Vyvrácený nález (false positive)
+- Audit sítě tvrdil, že `.litertlm` nelze použít s `com.google.mediapipe:tasks-text` (`TextSummarizer` údajně čeká `.task`). **Empiricky vyvráceno na zařízení 2026-11-29 21:12**: `MediaPipe TextSummarizer initialized` → `Local summary produced (48 chars)` → `My Files summary served by local model` → `updateBriefToSearchTable()`. Model card a dokumentace workflows se liší, ale konkrétní build `tasks-text:1.2.3` + tento artifact funguje.
+
+### Stav
+Audit proveden po vydání v3.4, pracovní strom je čistý, žádné změny z auditu neaplikovány.
+
 ## 30. Trvalý výsledek AI testu (2026-11-30, 08:20–08:30)
 - Pod tlačítko *Test AI API* přidán nevybratelný řádek *Last test result*, který se ukládá do `pref_ai_test_result` (zařazen do `ALL_STRING_KEYS`, takže prochází import/export). Po kliku se nastaví „Testing…", po dokončení „OK: …" nebo „Error: …".
 - Původní `summarizeAi()` záměrně vrací `null` při selhání (viz audit), takže výpis zobrazoval jen „no response". Přidáno `summarizeAiDetailed()` → `AiResult(ok, text)`; hooky dál volají `summarizeAi()`, výpis volá detailed. Text je ořezán na 240 znaků a zbaven prefixu „AI API error: ".

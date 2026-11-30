@@ -16,7 +16,8 @@ import java.util.Map;
  * NotiSummaryManager calls Summarizer.summarize() with the system's AppInfo. We replace that
  * AppInfo with the Notes SCS cloud identity captured by NotesMyFilesBridge, force CLOUD and make
  * the package-name header say Notes. Token refresh is delegated to the same invisible Notes
- * activity used by My Files.
+ * broadcast used by My Files. For non-Samsung backends (local model / AI API) the summarize call
+ * is short-circuited with a completed Task, so no SCS request is sent.
  */
 public final class NotificationSummaryBridge {
 
@@ -106,22 +107,25 @@ public final class NotificationSummaryBridge {
                         });
                         Log.i(TAG, "Hooked AuthHeader for notification summaries");
                     }
-                    if (!sLocalHooked && LocalSummaryProvider.isEnabled(ctx())
-                            && LocalSummaryProvider.modelAvailable(ctx())) {
+                    // Install both backends unconditionally. The user can switch the radio choice at
+                    // runtime, so the active backend must be decided on every call, not at boot time.
+                    if (!sLocalHooked) {
                         sLocalHooked = true;
                         entry.hookAllMethods(sdkCl.loadClass(SUMMARIZER), "summarize", sc -> {
-                            if (!LocalSummaryProvider.isEnabled(ctx())) return sc.proceed();
+                            if (!LocalSummaryProvider.isEnabled(ctx())
+                                    || !LocalSummaryProvider.modelAvailable(ctx())) return sc.proceed();
                             java.util.List<Object> a = sc.getArgs();
                             if (a.size() < 2 || !(a.get(1) instanceof String)) return sc.proceed();
                             String summary = LocalSummaryProvider.summarize(ctx(), (String) a.get(1));
                             if (summary == null) return sc.proceed();
                             Object task = BixbySummaryBridge.completedTask(sdkCl,
                                     NotesMyFilesBridge.wrapAsBrief(summary));
+                            if (task != null) Log.i(TAG, "Noti summary served by local backend");
                             return task == null ? sc.proceed() : task;
                         });
                         Log.i(TAG, "Hooked Summarizer for local model backend");
                     }
-                    if (!sAiHooked && SummaryBackend.is(ctx(), SummaryBackend.AI_API)) {
+                    if (!sAiHooked) {
                         sAiHooked = true;
                         entry.hookAllMethods(sdkCl.loadClass(SUMMARIZER), "summarize", sc -> {
                             if (!SummaryBackend.is(ctx(), SummaryBackend.AI_API)) return sc.proceed();
@@ -131,6 +135,7 @@ public final class NotificationSummaryBridge {
                             if (summary == null) return sc.proceed();
                             Object task = BixbySummaryBridge.completedTask(sdkCl,
                                     NotesMyFilesBridge.wrapAsBrief(summary));
+                            if (task != null) Log.i(TAG, "Noti summary served by AI API backend");
                             return task == null ? sc.proceed() : task;
                         });
                         Log.i(TAG, "Hooked Summarizer for AI API backend");

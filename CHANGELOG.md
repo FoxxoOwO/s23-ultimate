@@ -4,6 +4,12 @@ All notable changes to **S23 Enhancer** are documented in this file.
 
 ## [Unreleased]
 
+## [3.4.1] - 2026-11-30
+
+### Fixed
+- **AI API backend actually used in My Files**: fixed a cross-process `BadParcelableException` (R8-renamed `ResultReceiver` could not be unmarshalled) by setting the Bundle classloader in `LocalSummaryProvider.call()`. Previously the hook silently fell back to Samsung; now `My Files summary served by AI API backend` appears and the saved summary comes from the configured AI endpoint.
+- **Notification summary backend switching**: local and AI summarize hooks are installed unconditionally; the active backend is chosen on every call, so switching the radio choice no longer requires a `system_server` restart. Added explicit backend logs.
+
 ## [3.4] - 2026-11-30
 
 ### Added
@@ -22,6 +28,8 @@ All notable changes to **S23 Enhancer** are documented in this file.
 
 ### Added
 - **EXPERIMENTAL: My Files cloud summaries via an LSPosed bridge to Samsung Notes** (opt-in preference, default off, with a warning). A hook in Notes captures `SCSTools.makeAppInfo(CLOUD, ...)` — including the live Samsung Account token from Notes' SA SDK — and mirrors it into `Settings.Global`. My Files hooks then bypass the Language Core / SLC gates, replace `AppInfo` with that cloud identity, and delegate `Extractor.extract()` to `Summarizer` because Notes' credentials are authorised for `SUMMARIZATION` but not `EXTRACTION` (`1025 unsupported service-params`). Verified on device: `updateBriefToSearchTable()` wrote the summary and keywords from a real `scs.Scs/ScsLanguageStream` call. Requires Notes and My Files in the module scope.
+- **Notification summary backend switching**: local/AI hooks are installed unconditionally and the active backend is decided on every summarize call, so switching the radio choice no longer requires a `system_server` restart. Added explicit logs when a notification summary is served by the local or AI backend.
+- **AI API backend actually works in My Files**: fixed a cross-process `BadParcelableException` (R8-renamed `ResultReceiver` subclass could not be unmarshalled) by setting the Bundle classloader in `LocalSummaryProvider.call()`. Before the fix the hook silently fell back to Samsung; now the log shows `My Files summary served by AI API backend` and `updateBriefToSearchTable()` with an AI-generated Czech summary.
 - **AI API test result row**: the self-test now stores and displays the full result/error below the button (survives screen reopen), with `summarizeAiDetailed()` exposing the error text that `summarizeAi()` intentionally drops so hooks never save errors as summaries.
 - **AI API self-test**: the AI API folder now has a *Test AI API* row that sends a short sample prompt through the real backend and shows the summary or error in a toast (no crash, no summary stored on failure).
 - **Quick Settings tiles**: added *ADB* and *Wireless ADB* tiles (no in-app switches). They read/write `Settings.Global.adb_enabled` / `adb_wifi_enabled` via the module's granted `WRITE_SECURE_SETTINGS`; both are registered with `BIND_QUICK_SETTINGS_TILE` and show a toast on failure.
