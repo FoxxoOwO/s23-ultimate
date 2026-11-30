@@ -177,4 +177,12 @@ public class ModuleLogicTest {
         all.put(HookDiagnostics.PREFIX + "last_error_101", "aod: boom");
         assertTrue(HookDiagnostics.lastErrors(all).contains("aod: boom"));
     }
+
+    @Test
+    public void testDiagnosticsPidParsing() {
+        assertEquals(1234, HookDiagnostics.pidFrom(HookDiagnostics.PREFIX + "camera_1234"));
+        assertEquals(-1, HookDiagnostics.pidFrom(HookDiagnostics.PREFIX + "camera"));
+        assertEquals(-1, HookDiagnostics.pidFrom(HookDiagnostics.PREFIX + "camera_abc"));
+        assertEquals(-1, HookDiagnostics.pidFrom(HookDiagnostics.PREFIX + "camera_"));
+    }
 }
