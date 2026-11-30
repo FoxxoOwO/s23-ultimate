@@ -45,9 +45,37 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+        <service
+            android:name="com.s23.enhancements.ui.AdbTileService"
+            android:label="@string/tile_adb_label"
+            android:icon="@drawable/ic_adb"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <service
+            android:name="com.s23.enhancements.ui.WirelessAdbTileService"
+            android:label="@string/tile_wifi_adb_label"
+            android:icon="@drawable/ic_wifi_adb"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name="com.s23.enhancements.UpdateInstallReceiver"
             android:exported="false" />
+
+        <!-- Experimental on-device summarization (MediaPipe TextSummarizer 200M). -->
+        <provider
+            android:name="com.s23.enhancements.LocalSummaryProvider"
+            android:authorities="com.s23.enhancements.localsummary"
+            android:exported="true"
+            android:grantUriPermissions="false" />
 
         <!-- Optional Shizuku/Sui bridge for granting permissions without a PC -->
         <provider

@@ -117,4 +117,36 @@ public class ModuleLogicTest {
         assertFalse(RecentsMenuHooks.isValidPackageName("com.sec.android.app.launcher"));
         assertFalse(RecentsMenuHooks.isValidPackageName("com.s23.enhancements"));
     }
+
+    @Test
+    public void testSummaryBackendValues() {
+        assertEquals(4, SummaryBackend.VALUES.length);
+        assertTrue(Arrays.asList(SummaryBackend.VALUES).contains(SummaryBackend.SAMSUNG));
+        assertTrue(Arrays.asList(SummaryBackend.VALUES).contains(SummaryBackend.BIXBY));
+        assertTrue(Arrays.asList(SummaryBackend.VALUES).contains(SummaryBackend.LOCAL));
+        assertTrue(Arrays.asList(SummaryBackend.VALUES).contains(SummaryBackend.AI_API));
+    }
+
+    @Test
+    public void testAiApiKeysSurviveImportValidation() {
+        Set<String> strings = new HashSet<>(Arrays.asList(
+                AiApiClient.KEY_DIALECT, AiApiClient.KEY_URL, AiApiClient.KEY_MODEL,
+                AiApiClient.KEY_API_KEY, AiApiClient.KEY_PROMPT));
+        Map<String, Object> raw = new LinkedHashMap<>();
+        raw.put(AiApiClient.KEY_DIALECT, "gemini");
+        raw.put(AiApiClient.KEY_URL, "https://example.invalid/v1");
+        raw.put(AiApiClient.KEY_MODEL, "gemini-3-flash");
+        raw.put(AiApiClient.KEY_API_KEY, "secret-value");
+        raw.put(AiApiClient.KEY_PROMPT, "Summarize");
+
+        Map<String, Object> result = SettingsImportValidator.validate(
+                raw, new HashSet<String>(), new HashSet<String>(), strings);
+        assertEquals(5, result.size());
+        assertEquals("secret-value", result.get(AiApiClient.KEY_API_KEY));
+
+        raw.put("pref_not_a_real_key", "x");
+        assertThrows(IllegalArgumentException.class,
+                () -> SettingsImportValidator.validate(
+                        raw, new HashSet<String>(), new HashSet<String>(), strings));
+    }
 }

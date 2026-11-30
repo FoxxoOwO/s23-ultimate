@@ -18,9 +18,11 @@ import android.os.Bundle;
 import android.os.IBinder;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.util.TypedValue;
 import android.view.View;
 import android.widget.Toast;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
@@ -34,7 +36,11 @@ import androidx.preference.SwitchPreferenceCompat;
 import com.google.android.material.appbar.CollapsingToolbarLayout;
 import com.s23.enhancements.AppUpdater;
 import com.s23.enhancements.GrantService;
+import com.s23.enhancements.AiApiClient;
 import com.s23.enhancements.HookDiagnostics;
+import com.s23.enhancements.LocalModelDownloader;
+import com.s23.enhancements.LocalSummaryProvider;
+import com.s23.enhancements.SummaryBackend;
 import com.s23.enhancements.IGrantService;
 import com.s23.enhancements.PermissionGuard;
 import com.s23.enhancements.R;
@@ -50,6 +56,7 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -83,6 +90,9 @@ public class MainActivity extends AppCompatActivity {
     public static final String KEY_CAMERA_SHUTTER_MUTE = "pref_camera_shutter_mute";
     public static final String KEY_CAMERA_SKIP_POSTPROC = "pref_camera_skip_postproc";
     public static final String KEY_CAMERA_AGGRESSIVE_SKIP = "pref_camera_aggressive_skip";
+    public static final String KEY_MYFILES_CLOUD_SUMMARY = "pref_myfiles_cloud_summary";
+    public static final String KEY_NOTI_HIGHLIGHTS_SUMMARY = "pref_noti_highlights_summary";
+    public static final String KEY_NOTI_PRIORITY = "pref_noti_priority";
 
     // Display
     public static final String KEY_DISPLAY_OUTDOOR = "pref_display_outdoor_mode";
@@ -195,6 +205,8 @@ public class MainActivity extends AppCompatActivity {
             KEY_CAMERA_LOG_VIDEO, KEY_CAMERA_4K60_LENSES, KEY_CAMERA_4K120_SLOWMO, KEY_CAMERA_FRONT_4K60,
             KEY_CAMERA_JPEG_100,
             KEY_CAMERA_SHUTTER_MUTE, KEY_CAMERA_SKIP_POSTPROC, KEY_CAMERA_AGGRESSIVE_SKIP,
+            KEY_MYFILES_CLOUD_SUMMARY,
+            KEY_NOTI_HIGHLIGHTS_SUMMARY, KEY_NOTI_PRIORITY,
             KEY_DISPLAY_OUTDOOR, KEY_DISPLAY_SCREEN_MODE, KEY_DISPLAY_SCREEN_TIMEOUT,
             KEY_DISPLAY_ACTION_TIMEOUT, KEY_DISPLAY_EAD, KEY_DISPLAY_FONTS,
             KEY_LOCKSCREEN_CHARGING_INFO,
@@ -218,6 +230,9 @@ public class MainActivity extends AppCompatActivity {
     };
 
     private static final String[] ALL_STRING_KEYS = {
+            SummaryBackend.PREF,
+            AiApiClient.KEY_DIALECT, AiApiClient.KEY_URL, AiApiClient.KEY_MODEL,
+            AiApiClient.KEY_API_KEY, AiApiClient.KEY_PROMPT, AiApiSettings.KEY_TEST_RESULT,
             KEY_SB_HIDDEN_ICONS,
             KEY_SB_TAP_BATTERY, KEY_SB_LONG_BATTERY,
             KEY_SB_TAP_CLOCK, KEY_SB_LONG_CLOCK,
@@ -616,6 +631,9 @@ public class MainActivity extends AppCompatActivity {
     private static boolean defaultFor(String key) {
         if (KEY_CAMERA_SKIP_POSTPROC.equals(key)
                 || KEY_CAMERA_AGGRESSIVE_SKIP.equals(key)
+                || KEY_MYFILES_CLOUD_SUMMARY.equals(key)
+                || KEY_NOTI_HIGHLIGHTS_SUMMARY.equals(key)
+                || KEY_NOTI_PRIORITY.equals(key)
                 || KEY_SB_ONE_CONN_ICON.equals(key)
                 || KEY_SB_BACK_BUTTON.equals(key)
                 || KEY_SB_NET_SPEED.equals(key)
@@ -637,6 +655,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private static String defaultStringFor(String key) {
+        if (SummaryBackend.PREF.equals(key)) return SummaryBackend.SAMSUNG;
         if (KEY_SB_HIDDEN_ICONS.equals(key)) return "";
         return StatusBarActions.ACTION_NONE;
     }
@@ -670,6 +689,9 @@ public class MainActivity extends AppCompatActivity {
         private Preference mSbHiddenIconsRow;
         private Preference mSbNetSpeedModeRow;
         private SwitchPreferenceCompat mSbNetSpeedAutoHideSwitch;
+        private Preference mSummaryBackendRow;
+        private Preference mLocalModelRow;
+        private PreferenceScreen mRootScreen;
         private Preference mSbVibrateStrengthRow;
 
         private final BroadcastReceiver mBatteryReceiver = new BroadcastReceiver() {
@@ -686,19 +708,52 @@ public class MainActivity extends AppCompatActivity {
             Context ctx = requireContext();
             getPreferenceManager().setSharedPreferencesName(PREF_NAME);
             PreferenceScreen screen = getPreferenceManager().createPreferenceScreen(ctx);
+            mRootScreen = screen;
             setPreferenceScreen(screen);
 
-            addDeviceSection(screen, ctx);
-            addBatterySection(screen, ctx);
-            addCameraSection(screen, ctx);
-            addDisplaySection(screen, ctx);
-            addLockScreenSection(screen, ctx);
-            addRecentsSection(screen, ctx);
-            addStatusBarSection(screen, ctx);
-            addStatusBarTapsSection(screen, ctx);
-            addNotificationsSection(screen, ctx);
-            addSystemSection(screen, ctx);
-            addBackupSection(screen, ctx);
+            requireActivity().getOnBackPressedDispatcher().addCallback(this,
+                    new OnBackPressedCallback(true) {
+                        @Override
+                        public void handleOnBackPressed() {
+                            PreferenceScreen current = getPreferenceScreen();
+                            if (current != null && current != mRootScreen) {
+                                navigateTo(mRootScreen);
+                            } else {
+                                setEnabled(false);
+                                requireActivity().onBackPressed();
+                            }
+                        }
+                    });
+
+            PreferenceScreen device = folder(screen, ctx,
+                    R.string.folder_device, R.string.folder_device_sum);
+            addDeviceSection(device, ctx);
+
+            PreferenceScreen aiApi = folder(screen, ctx,
+                    R.string.folder_ai_api, R.string.folder_ai_api_sum);
+            AiApiSettings.add(aiApi, ctx, prefs());
+
+            PreferenceScreen camera = folder(screen, ctx,
+                    R.string.folder_camera, R.string.folder_camera_sum);
+            addCameraSection(camera, ctx);
+
+            PreferenceScreen display = folder(screen, ctx,
+                    R.string.folder_display, R.string.folder_display_sum);
+            addDisplaySection(display, ctx);
+            addLockScreenSection(display, ctx);
+
+            PreferenceScreen notifications = folder(screen, ctx,
+                    R.string.folder_notifications, R.string.folder_notifications_sum);
+            addStatusBarSection(notifications, ctx);
+            addStatusBarTapsSection(notifications, ctx);
+            addNotificationsSection(notifications, ctx);
+            addRecentsSection(notifications, ctx);
+
+            PreferenceScreen system = folder(screen, ctx,
+                    R.string.folder_system, R.string.folder_system_sum);
+            addBatterySection(system, ctx);
+            addSystemSection(system, ctx);
+            addBackupSection(system, ctx);
 
             mExportLauncher = registerForActivityResult(
                     new ActivityResultContracts.CreateDocument("application/json"), this::exportSettings);
@@ -839,6 +894,62 @@ public class MainActivity extends AppCompatActivity {
             }
         }
 
+        /** Short cross-fade with a directional slide when switching between preference screens. */
+        private void navigateTo(final PreferenceScreen target) {
+            View view = getView();
+            if (view == null || !isAdded()) {
+                setPreferenceScreen(target);
+                return;
+            }
+            boolean toRoot = (target == mRootScreen);
+            float distance = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 24f,
+                    getResources().getDisplayMetrics());
+            view.animate().cancel();
+            view.setAlpha(1f);
+            view.setTranslationX(0f);
+            view.animate()
+                    .alpha(0f)
+                    .translationX(toRoot ? distance : -distance)
+                    .setDuration(110)
+                    .withEndAction(() -> {
+                        if (!isAdded()) return;
+                        setPreferenceScreen(target);
+                        view.setAlpha(0f);
+                        view.setTranslationX(toRoot ? -distance : distance);
+                        view.animate()
+                                .alpha(1f)
+                                .translationX(0f)
+                                .setDuration(150)
+                                .start();
+                    })
+                    .start();
+        }
+
+        private PreferenceScreen folder(PreferenceScreen parent, Context ctx,
+                                        int titleRes, int summaryRes) {
+            PreferenceScreen folder = getPreferenceManager().createPreferenceScreen(ctx);
+            folder.setTitle(titleRes);
+            folder.setSummary(summaryRes);
+            folder.setIconSpaceReserved(false);
+            folder.setOnPreferenceClickListener(p -> {
+                navigateTo(folder);
+                return true;
+            });
+
+            Preference back = new Preference(ctx);
+            back.setTitle(R.string.folder_back);
+            back.setPersistent(false);
+            back.setIconSpaceReserved(false);
+            back.setOnPreferenceClickListener(p -> {
+                navigateTo(mRootScreen);
+                return true;
+            });
+            folder.addPreference(back);
+
+            parent.addPreference(folder);
+            return folder;
+        }
+
         private PreferenceCategory category(PreferenceScreen screen, Context ctx, int titleRes) {
             PreferenceCategory cat = new PreferenceCategory(ctx);
             cat.setTitle(titleRes);
@@ -887,6 +998,27 @@ public class MainActivity extends AppCompatActivity {
             return sw;
         }
 
+        private int backendLabelRes(String backend) {
+            if (SummaryBackend.BIXBY.equals(backend)) return R.string.backend_bixby;
+            if (SummaryBackend.LOCAL.equals(backend)) return R.string.backend_local;
+            if (SummaryBackend.AI_API.equals(backend)) return R.string.backend_ai;
+            return R.string.backend_samsung;
+        }
+
+        private void refreshBackendRow() {
+            if (mSummaryBackendRow == null) return;
+            String backend = prefs().getString(SummaryBackend.PREF, SummaryBackend.SAMSUNG);
+            mSummaryBackendRow.setSummary(getString(R.string.summary_backend_current,
+                    getString(backendLabelRes(backend))));
+        }
+
+        private void setBackend(String backend) {
+            prefs().edit().putString(SummaryBackend.PREF, backend).apply();
+            host().mirrorStringToGlobal(SummaryBackend.PREF, backend);
+            refreshBackendRow();
+            syncDependencies();
+        }
+
         // ---------------------------------------------------------- sections
 
         private void addDeviceSection(PreferenceScreen screen, Context ctx) {
@@ -927,6 +1059,88 @@ public class MainActivity extends AppCompatActivity {
                         getString(R.string.diag_hooks_ok),
                         null);
                 p.setSummary(HookDiagnostics.summary(ctx));
+                return true;
+            });
+
+            switchPref(cat, ctx, KEY_MYFILES_CLOUD_SUMMARY,
+                    R.string.title_myfiles_cloud_summary,
+                    R.string.desc_myfiles_cloud_summary, false);
+            switchPref(cat, ctx, KEY_NOTI_HIGHLIGHTS_SUMMARY,
+                    R.string.title_noti_highlights_summary,
+                    R.string.desc_noti_highlights_summary, false);
+            switchPref(cat, ctx, KEY_NOTI_PRIORITY,
+                    R.string.title_noti_priority,
+                    R.string.desc_noti_priority, false);
+            mSummaryBackendRow = actionPref(cat, ctx, R.string.title_summary_backend);
+            mSummaryBackendRow.setSummary(R.string.desc_summary_backend);
+            refreshBackendRow();
+            mSummaryBackendRow.setOnPreferenceClickListener(p -> {
+                final String currentBackend =
+                        prefs().getString(SummaryBackend.PREF, SummaryBackend.SAMSUNG);
+                CharSequence[] labels = new CharSequence[]{
+                        getString(R.string.backend_samsung),
+                        getString(R.string.backend_bixby),
+                        getString(R.string.backend_local),
+                        getString(R.string.backend_ai)
+                };
+                int selected = 0;
+                for (int i = 0; i < SummaryBackend.VALUES.length; i++) {
+                    if (SummaryBackend.VALUES[i].equals(currentBackend)) selected = i;
+                }
+                OneUiDialog.showSingleChoice(host(),
+                        getString(R.string.title_summary_backend), labels, selected, idx -> {
+                            String picked = SummaryBackend.VALUES[idx];
+                            if (SummaryBackend.BIXBY.equals(picked)) {
+                                toast(getString(R.string.toast_bixby_unavailable));
+                                setBackend(currentBackend);
+                                return;
+                            }
+                            if (SummaryBackend.LOCAL.equals(picked)
+                                    && !LocalSummaryProvider.modelAvailable(host())) {
+                                OneUiDialog.showConfirm(
+                                        host(),
+                                        getString(R.string.confirm_local_model_title),
+                                        getString(R.string.confirm_local_model_msg),
+                                        getString(R.string.action_download_model),
+                                        () -> {
+                                            setBackend(picked);
+                                            toast(getString(R.string.toast_local_model_started));
+                                            LocalModelDownloader.download(host(), (ok, msg) -> {
+                                                if (ok) {
+                                                    toast(getString(R.string.toast_local_model_ok));
+                                                } else {
+                                                    toast(getString(R.string.toast_local_model_fail,
+                                                            msg));
+                                                }
+                                            });
+                                        },
+                                        getString(android.R.string.cancel),
+                                        () -> setBackend(currentBackend));
+                            } else {
+                                setBackend(picked);
+                            }
+                        });
+                return true;
+            });
+
+            mLocalModelRow = actionPref(cat, ctx, R.string.row_delete_local_model);
+            mLocalModelRow.setSummary(R.string.desc_delete_local_model);
+            mLocalModelRow.setOnPreferenceClickListener(p -> {
+                OneUiDialog.showConfirm(
+                        host(),
+                        getString(R.string.row_delete_local_model),
+                        getString(R.string.confirm_delete_local_model_msg),
+                        getString(R.string.action_delete),
+                        () -> {
+                            File modelFile = new File(host().getFilesDir(),
+                                    LocalSummaryProvider.MODEL_NAME);
+                            if (modelFile.exists() && modelFile.delete()) {
+                                if (SummaryBackend.LOCAL.equals(SummaryBackend.current(host()))) {
+                                    setBackend(SummaryBackend.SAMSUNG);
+                                }
+                                toast(getString(R.string.toast_local_model_deleted));
+                            }
+                        });
                 return true;
             });
         }

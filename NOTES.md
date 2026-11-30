@@ -777,3 +777,221 @@ Vizuálně je skip ON výrazně tmavší a méně „vyhlazený“ (méně Samsu
 
 Poznámka: aapt2 odmítl apostrof v `Samsung's` v řetězci -> `Invalid unicode escape sequence`; opraveno jako `Samsung\'s`. Zařízení ponecháno na aggressive `0`, skip `1`, 12 MP; žádný reboot, žádný nový release.
 
+## 18. My Files – shrnutí souborů přes LSPosed bridge do Samsung Notes (2026-11-29, 16:35–17:05)
+
+**Otázka:** jde „Show file summaries" v My Files zprovoznit čistě přes LSPosed, bez patchování APK? **Odpověď: ano, klientská i AI část ano – ale jen přejímáním SCS identity z Notes.** Žádný dex patch už není potřeba.
+
+### Co se ověřilo v DEXu (My Files 15.6.03.3)
+- `mh/h.smali:1138–1158`: My Files volá `AiServices.getExtractor()` a staví `AppInfo` **jen** s `setRequestType(ONDEVICE)`. V celém dexu není žádný 64-hex api-key – cloud identita v My Files neexistuje.
+- `AiServices.getExtractor()` je jen `new Extractor(ctx)` → snadno hookovatelné.
+- `AppInfo$Builder` má výchozí `requestType=CLOUD`, My Files ho přepisuje na ONDEVICE.
+- Brány: `SettingHome.shortSummaryOffCondition()` (Language Core), `ck/c#a()` (on-device capability `KeywordExtraction`), `hv.c#G()` (pref), `z5.u.m` (live-translation flag), `tl/a0.a()` spouští extrakci až při otevření souboru a jen když `wg.a.d(type)` vrátí true.
+- `AuthHeader.generateHeaderMap()` dělá `package-name` z `context.getPackageName()`; ostatní hlavičky z `AppInfo`.
+
+### Notes jako zdroj identity
+- `SCSTools.makeAppInfo(RequestType, boolean)` v `classes10.dex` (`notes-dec/.../SCSTools.smali:758–899`) vrací plně postavený `AppInfo` s apiKey, signingKey, appId, accessToken, serverUrl a accountType z vlastního SA SDK stacku (`RequestToSamsungAccountManager.getAccessToken()`).
+- Hook `makeAppInfo` zachytí výsledek pro `CLOUD`, serializuje pole do `Settings.Global["s23enh_notes_scs_appinfo"]`. Notes má `WRITE_SECURE_SETTINGS` granted, takže zápis prosedl.
+- Na zařízení zachyceno: `appId=n9s985jz7n`, `accountType=B2C`, `serverUrl=eu-auth2.samsungosp.com`, živý token. Notes cloudové shrnutí zároveň prošlo `scs.Scs/ScsLanguageStream`.
+
+### PRÁVĚ SLOUPENEC: CLOUD EXTRACTION neprojde
+- Po přepsání `AppInfo` na Notes CLOUD identitu a `package-name=com.samsung.android.app.notes` SCS konečně přijal autentizaci (žádné 2603/2602/2200), ale odpověděl:
+  ```
+  errorCode: 1025, errorMessage: Invalid request data: Client requested unsupported service-params
+  service type: EXTRACTION, category: MYFILES_KEYWORD_EXTRACTION
+  ```
+- Notes credentials jsou tedy oprávněné pro **SUMMARIZATION**, nikoli pro **EXTRACTION**. Původní patch `getSummarizer()` byl pro My Files irelevantní – My Files nevolá Summarizer – ale po tomto zjištění je právě Summarizer tou správnou branou.
+
+### Fungující řešení
+`HookEntry` nyní hookuje oba balíčky:
+- **Notes:** `SCSTools.makeAppInfo` → capture identity do `Settings.Global`.
+- **My Files:** `AppInfo.Builder.build` → doplní Notes identitu + `CLOUD`; `AuthHeader.generateHeaderMap` → `package-name=Notes`; `SettingHome.shortSummaryOffCondition`, `ck.c#a`, `hv.c#G` a `z5.u.m` → bypass Language Core; `wg.a#d` → true, aby i `.txt` spustil extrakci; `Extractor.extract` → delegace na `Summarizer.summarize(..., MORE_BRIEFLY, ARTICLE, ...)`; `ck.a#a` → zabalí plain text do `{"overview":..., "keywords":[...]}` (alespoň 3 slova, jinak `INVALID_RESULT`).
+
+Log z posledního úspěšného běhu (17:02):
+```
+S23Enhancer: My Files extraction delegated to Summarizer (SUMMARIZATION)
+SIS@ScsSingleModalRequestExecutor: service type: SUMMARIZATION, caller package: com.samsung.android.app.notes
+BriefExtractor: Task completed successfully
+S23Enhancer: Wrapped Summarizer content into My Files brief JSON (3 keywords)
+SecMediaFilesUpdateUtils: updateBriefToSearchTable()] mediaId : 73124, summary : ..., keyword : ...
+```
+→ kompletní cesta od otevření souboru po zápis do search tabulky funguje.
+
+### Provozní limity a rizika
+- Notes i My Files musí být v **scope modulu**; scope byl přidán přímo do `/data/adb/lspd/config/modules_config.db`, následoval `kill lspd` + `daemon --force` + `setprop ctl.restart zygote` (soft reboot, ne plný reboot).
+- `onPackageReady` běží před `Application.onCreate`, takže se instalace hooků přesouvá do `Application.onCreate` – jinak se preference přečetla jako vypnutá.
+- Token expiruje; obnoví se jen když v Notes znovu spustíte cloudové shrnutí.
+- **Token je v `Settings.Global` čitelný pro každou aplikaci** – experimentální, ne pro produkci.
+- Hook je za preferencí `pref_myfiles_cloud_summary` (výchozí OFF, varování v EN/CS).
+- `Summarizer` vrací jiný text než původní `MYFILES_KEYWORD_EXTRACTION`; výsledek je funkční shrnutí, ne Samsung „overview + keywords" ve stejné kvalitě.
+
+### Pokus o refresh tokenu přímo v My Files (2026-11-29, 17:44–17:53) – NEFUNGUJE, vráceno zpět
+Otázka: šlo by se obejít bez Notes a nechat My Files obnovit token samo? My Files má SA SDK (`im/e#d`, `zi/b`, `zi/a#onReceiveAccessToken`, Bundle klíč `access_token`), takže token technicky získá – ale **nelze ho použít**:
+- Podstrčení cizího `package-name` v `ISAService.registerCallback` → `SamsungAccount: registerCallback - packageName is invalid`.
+- Ponechání vlastního balíčku + Notes appId → `callback is null`, `requestAccessToken -> false` (dynamicský `Proxy` neníBinder; `zi/a` je skutečný `ISACallback$Stub`, takže po přepisu na `zi/e.a` a hooku `ISAService$Stub$Proxy#registerCallback` token přece jen přišel).
+- Token byl ale pro My Files (`Package = app.myfiles`), nikoli pro Notes. Po použití s Notes apiKey/signingKey/appId a `package-name=Notes` SCS odpověděl `401 / 2200 Failed to validate Samsung Account`.
+- My Files navíc nemá `WRITE_SECURE_SETTINGS`, takže token nelze zapsat do `Settings.Global` (`Permission denial`) – musel by zůstat v paměti procesu, což po restartu aplikace ztratí výhodu.
+Závěr: refresh „ve Files" by vyžadoval falšovat identitu volajícího přímo v Samsung Account službě (hook system_server), což je výrazně hlubší a křehčí než hook do Notes. Experimentální SA hooky byly z kódu odstraněny; ověřená cesta přes Notes (`Captured Notes SCS cloud identity` → `delegated to Summarizer` → `updateBriefToSearchTable`) byla po návratu znovu potvrzena v 17:53.
+
+**Pokračování 18:11–18:18:** zkusil jsem token My Files spárovat s vlastním appId (`kpvpbospnn`/`gc4z299bi4`) a ponechat `package-name=Notes` (api-key je registrovaný pro Notes). SCS odpověděl `403 / 2201 Invalid authentication parameter` – tedy ani kombinace „vlastní token + vlastní appId + cizí package" neprojde. Token z My Files je tedy nepoužitelný bez server-side bypassu. Experiment byl znovu odstraněn a stabilní cesta přes Notes znovu ověřena v 18:18 (`updateBriefToSearchTable()` pro `summary_test2.txt` s reálným shrnutím).
+
+**Hook Samsung Account (18:30–18:33) – NEFUNGUJE:** našel jsem přesné místo kontroly v `SamsungAccount.apk` (`com/samsung/android/samsungaccount/authentication/aidl/AIDLInterfaceBinder.smali:1240`, volá `CallingPackageUtil.a(Context,String)` a při false loguje `packageName is invalid`). Přidal jsem `com.osp.app.signin` do scope a hook `CallingPackageUtil#a` → true pro Notes balíček. Kontrola skutečně zmizela a `registerCallback` prošel, **ale SA služba dál vydávala token s `Package = app.myfiles`** – identitu odvozuje z volajícího UIDu, ne z řetězce parametru. Takže ani tento hook nevyrobí Notes-bound token z My Files. Experiment (hook i refresh v My Files) byl odstraněn; ve scope zůstal jen neškodný záznam pro `com.osp.app.signin`. Stabilní cesta přes Notes zůstává jediná funkční.
+
+**Pokračování 18:41:** zkusil jsem v SamsungAccount hooknout i `CallingPackageUtil.c(Context)` (který rovněž volá `Binder.getCallingUid()` a vrací balíčky pro UID) a vracet `{"com.samsung.android.app.notes"}`. Hook se **vůbec nevyvolal** a token zůstal `Package = app.myfiles` – takže i když `a()` projde, token se váže k UIDu na jiném místě (pravděpodobně v registration/AccessTokenRunnable vrstvě, nikoli přes `c()`). Globální hook `Binder.getCallingUid()` by byl příliš invazivní. Experiment znovu odstraněn; stabilní verze obnovena.
+
+**Důležitá oprava 18:48:** v SA AIDL cestě **není žádná kontrola podpisu volajícího**. Jediná brána je `CallingPackageUtil.a()` (UID ↔ předaný balíček) a `ClientIdManager.b()` jen čte metadata `b2b.CLIENT_ID` z předaného balíčku. Hook `ISAService$Stub$Proxy#registerCallback` se skutečně spustil (`SA registerCallback hit, args=4`) a token byl zachycen, ale SA pořád logoval `Package = app.myfiles` – takže se balíček pro token neodvozuje z argumentu registerCallback, ale z UIDu volajícího na jiném místě. „Vypnout kontrolu podpisu" tedy není ten správný pákový bod; ani helper s cizím package by bez falšování UIDu nedostal Notes token. Stabilní verze obnovena.
+
+## 19. Varianta A – automatický refresh tokenu přes Notes (2026-11-29, 18:55–19:04)
+Implementováno a otestováno:
+- `NotesMyFilesBridge.installNotes()` hookuje `MemoListActivity#onCreate` **i `#onResume`** (studený start vs. běžící aktivita) a na intent s extra `s23enh_refresh_token` zavolá `SCSTools.makeAppInfo(CLOUD, false)`, uloží výsledek (včetně `Settings.Global["s23enh_notes_scs_appinfo_at"]`) a okamžitě `finish()` aktivitu. `sNotesRefreshHandled` brání dvojímu refreshi.
+- `maybeRefreshToken()` v My Files kontroluje stáří tokenu (30 min) a při starém/missing tokenu spustí Notes skrytým intentem (`FLAG_ACTIVITY_NEW_TASK | NO_ANIMATION`); volá se jednou při instalaci hooků a znovu z `Extractor.extract()` (poprvé může být background start zablokován).
+- **Výsledek:** při běžícím/inicializovaném Notes se token obnovil (`main-thread refresh -> OK`, nový timestamp `1795975387910`), focus zůstal v My Files (aktivita se zavřela). Následné shrnutí `summary_test4.txt` proběhlo: `delegated to Summarizer` → `Task completed successfully` → `updateBriefToSearchTable()` s reálným textem.
+- **Limita:** studeně spuštěný Notes (po `am force-stop`) `makeAppInfo` vrací `null`, protože `TokenManager.requestAuthInfo()` selhává; přímé `RequestToSamsungAccountManager.getAccessToken()` je také prázdné. Refresh tedy funguje jen když byl Notes už dříve použit. Při expiraci po dlouhé nečinnosti může být první pokus neúspěšný a uživatel musí jednou spustit cloudové shrnutí v Notes.
+- Preference zůstala `s23enh_pref_myfiles_cloud_summary=1`, aby bylo chování na zařízení aktivní; v UI je výchozí OFF s varováním.
+
+## 20. Notification Highlights – shrnutí a prioritizace (2026-11-29, 19:25–19:35)
+- Přidány dva nové toggles v `MainActivity`: `pref_noti_highlights_summary` a `pref_noti_priority` (výchozí OFF, varování EN/CS), zařazené do `ALL_KEYS` a `defaultFor()`.
+- Nová třída `NotificationSummaryBridge.java` se instaluje výhradně z `onSystemServerStarting` (větev `onPackageReady("android")` měla špatný classloader a byla odstraněna). Preference se kontrolují **až při volání hooku** (lazy), protože při startu system_server ještě nejsou načtené.
+- SCS SDK třídy (`AppInfo$Builder`, `AuthHeader`) nejsou v booot classloaderu system_server. Řešení: hook konstruktoru `com.android.server.notification.sec.summarize.NotiSummarizer`; z jeho pole `mScsAiAppInfo` se vezme skutečný ClassLoader, přes něj se postaví nový `AppInfo` s Notes identitou a `RequestType.CLOUD`, uloží se zpět do pole a jednou se hookne `AuthHeader.generateHeaderMap` na `package-name=Notes`. `NotiSummarizer.detect()` zároveň volá `maybeRefreshToken()` ze Varianty A.
+- Prioritizace: hook `PriorityNotiScenarioManager.shouldSkip() → false` a `checkAddScenario() → true`, gated příslušnou preferencí.
+- Ověřeno na zařízení po soft rebootu:
+  ```
+  Installing notification bridge (lazy preference checks)
+  Hooked NotiSummarizer constructors for notification summaries
+  Forced PriorityNotiScenarioManager to process notifications
+  ```
+- Pokus o vyvolání shrnutí přes `cmd notification post -S bigtext ...` nespustil Samsungovu sumarizační cestu (žádné `NotiSummaryManager` logy), takže **end-to-end průchod přes SCS zatím neověřen**. Hooky jsou ale nainstalované a gated.
+- Obě nové preference ponechány na `0` (výchozí vypnuté) kvůli neověřenému runtime chování; uživatel je může zapnout v aplikaci.
+
+## 21. Bixby backend (2026-11-29, 19:45–20:06) – POC, NEFUNKČNÍ
+- Nová třída `BixbySummaryBridge.java`: hook do `com.samsung.android.bixby.agent` (přidán do scope), `rs/l#c` → zachycení instance interního SDK (`sdk.a`), hook konstruktoru `ConversationMessagesPageResultData` → zachycení `messages`, `BixbyApplication#onCreate` → `ContentObserver` na `Settings.Global["s23enh_bixby_request"]`. Odeslání přes `TextRequest` + `sdk.a.A()`, výsledek zpět do `Settings.Global["s23enh_bixby_result"]`.
+- Konzumentská strana: `requestAndWait()` zapíše požadavek a čeká na výsledek; My Files v `Extractor.extract()` může při zapnuté preferenci vrátit hotový `Task` z `TaskCompletionSource` s `Result(Bundle{"content": ...})` – tedy **bez SCS/Notes**.
+- Přidán toggle `pref_bixby_summary` (výchozí OFF, varování EN/CS).
+- Ověření na zařízení: hooky se nainstalovaly (`Hooked Bixby SDK provider rs.l#c`, `Hooked Bixby ConversationMessagesPageResultData`, `Hooked Bixby Application#onCreate`, `Bixby request observer registered`), požadavek se odeslal a Bixby odpověděl – ale:
+  ```
+  BixbyConversationLogger: # UnsupportedVivResponse
+  ```
+  i na prosté „hello". Hook `ConversationMessagesPageResultData` se nevyvolal, takže se žádný text nepodařilo zachytit; `s23enh_bixby_result` obsahoval prázdný text.
+- Závěr: plumbing (požadavek → Bixby → kanál výsledku) funguje, ale **Bixby neposkytuje použitelnou odpověď pro libovolný text**. Je nutné najít podporovaný utterance/capsule nebo jiný zdroj odpovědi (např. `BixbyResultStream`/`VivResponse` třídy). Ponecháno jako POC s vypnutým toggle; Bixby agent vrácen do původně disabled stavu.
+
+### Opravy nálezů 1–6 (2026-11-29, 22:00–22:08)
+- `LocalSummaryProvider.call()` nově volá `callerAllowed()` – povolen je jen `system_server` (UID 1000), vlastní UID a UID balíčku `com.sec.android.app.myfiles`; ostatní dostanou `ok=false, error=caller not allowed`. Ověřeno z adb shell (UID 2000): `Bundle[{ok=false, error=caller not allowed}]`. My Files shrnutí po whitelistu stále funguje (`Local summary produced`, `served by local`, `updateBriefToSearchTable` pro `audit_fix.txt`).
+- `summarizeAi()` sleduje `RES_OK`; při selhání vrací `null` a hook padne zpět na Samsung, místo aby uložil error string.
+- `MainActivity` registroval `OnBackPressedCallback`; hardwarový Back z otevřené složky vrací na root (ověřeno screenshotem).
+- `ALL_STRING_KEYS` rozšířen o `AiApiClient.KEY_*` – import zálohy už AI klíče/prompt neodmítne.
+- Bixby položka přejmenována na „Bixby (unavailable)" a při výběru zobrazí toast + vrátí předchozí backend.
+- `build.gradle.kts`: `ndk { abiFilters += listOf("arm64-v8a") }` – APK z 145,6 MB na **34,9 MB** (přibyly jen arm64 knihovny MediaPipe).
+- Build + 7 testů prošly, APK nainstalováno, backend ponechán `local`.
+
+### Optional nálezy 7–12 vyřešeny (2026-11-29, 22:10–22:15)
+- Odstraněn diagnostický log `Backend check` z `NotesMyFilesBridge`.
+- Javadoc přesunut z `appContext()` na `systemContext()` v `HookEntry`.
+- Smazán mrtvý kód: `LocalSummaryProvider.METHOD_AI_STATUS` + jeho větev v `call()`, `BixbySummaryBridge.PREF_USE_BIXBY`.
+- `AiApiClient.geminiBody()` – `systemInstruction` už nepoužívá `role: "user"` (pole `role` vynecháno).
+- AI API preferenční řádky přesunuty z `MainActivity` do nové `ui/AiApiSettings.java`; MainActivity klesla na 2 147 řádků. `HookEntry` (2 223 řádků) zůstává – rozdělení hook hubu je samostatný rizikový refactor, ne auditní oprava (zdůvodněné odložení).
+- Nové jednotkové testy v `ModuleLogicTest`: `testSummaryBackendValues` (4 backendy) a `testAiApiKeysSurviveImportValidation` (AI klíče projdou whitelistem, neznámý klíč selže). Celkem 9 testů, build prošel, APK nainstalováno, UI složka AI API ověřena.
+
+## 30. Trvalý výsledek AI testu (2026-11-30, 08:20–08:30)
+- Pod tlačítko *Test AI API* přidán nevybratelný řádek *Last test result*, který se ukládá do `pref_ai_test_result` (zařazen do `ALL_STRING_KEYS`, takže prochází import/export). Po kliku se nastaví „Testing…", po dokončení „OK: …" nebo „Error: …".
+- Původní `summarizeAi()` záměrně vrací `null` při selhání (viz audit), takže výpis zobrazoval jen „no response". Přidáno `summarizeAiDetailed()` → `AiResult(ok, text)`; hooky dál volají `summarizeAi()`, výpis volá detailed. Text je ořezán na 240 znaků a zbaven prefixu „AI API error: ".
+- Ověřeno na zařízení: `pref_ai_test_result` obsahoval `Error: AI API error: HTTP 503: { … high demand … }` (před ořezem), po opravě build + 9 testů OK a APK reinstallováno. Chyba pochází z Gemini API, ne z modulu.
+
+## 29. AI API self-test (2026-11-30, 08:15–08:20)
+- Do `AiApiSettings` přidán řádek *Test AI API* – na pozadí zavolá `LocalSummaryProvider.summarizeAi(ctx, "Summarize in one sentence: …")` a výsledek (nebo chybu) zobrazí toastem; tlačítko je během volání disabled.
+- Ověřeno na zařízení s nastaveným klíčem: `AI API call -> Bundle[{ok=true, async=true}]`,然后 Gemini vrátil `HTTP 503: This model is currently experiencing high demand`. Aplikace chybu korektně odmítla (`AI API summary rejected`), žádný pád, nic zapsáno do search tabulky. Chyba je na straně externího API, ne v modulu.
+- Build + 9 testů prošly, APK nainstalováno.
+
+## 28. Quick Settings dlaždice ADB / Wireless ADB (2026-11-30)
+- Nové `AdbTiles.java` (čtení/zápis `Settings.Global`) a dvě `TileService`: `ui.AdbTileService` (`adb_enabled`), `ui.WirelessAdbTileService` (`adb_wifi_enabled`). Ikony `ic_adb.xml`, `ic_wifi_adb.xml`; popisky EN/CS.
+- Dlaždice zobrazují stav (ACTIVE/INACTIVE) a při kliku přepnou příslušný global klíč; při selhání zápisu zobrazí toast. Žádné přepínače v aplikaci (dle požadavku).
+- Ověřeno: build + 9 testů OK, APK nainstalováno, `dumpsys package` ukazuje obě služby s `BIND_QUICK_SETTINGS_TILE`, `WRITE_SECURE_SETTINGS: granted=true`.
+- **Neověřeno úmyslně:** skutečné přepnutí ADB na zařízení – vypnutí `adb_enabled` by ukončilo naše wireless ADB spojení na 100.95.173.119:39767. Logika je nicméně ta samá jako u ostatních global klíčů, které modul zapisuje.
+
+## 27. Animace přechodu mezi stránkami nastavení (2026-11-30)
+- `SettingsFragment.navigateTo()` nahrazuje přímé `setPreferenceScreen()` při otevření složky, Back řádku i hardwarovém Back. Dělá 110 ms fade-out + směr posunu 24 dp, pak `setPreferenceScreen(target)`, pak 150 ms fade-in z opačné strany.
+- Směr: otevření složky posouvá doleva, návrat doprava. Používá `ViewPropertyAnimator` na kořenovém view fragmentu; při `!isAdded()` fallback na okamžité přepnutí.
+- Build + 9 testů prošly, APK nainstalováno na 100.95.173.119:39767, otevření i hardwarový Back ověřeny screenshoty, žádný pád našeho modulu.
+
+## 26. SESL9 migrace (2026-11-30)
+- Projekt už SESL9 používal (9 modulů), ale audit odhalil dvě mezery:
+  1. `sesl.androidx.fragment:fragment:1.9.0+1.0.6-sesl9+rev2` – verze **neexistuje na GitHub Packages** (POM HTTP 404), build fungoval jen z lokální Gradle cache. Změněno na reálně publikovanou `rev1` (maven-metadata `latest`).
+  2. `configurations.configureEach` vylučoval `androidx.viewpager`, `viewpager2`, `swiperefreshlayout`, `slidingpanelayout`, ale nebyly nahrazeny SESL9 ekvivalenty. Doplněny:
+     - `sesl.androidx.viewpager:viewpager:1.1.0-beta01+1.0.1-sesl9+rev0`
+     - `sesl.androidx.viewpager2:viewpager2:1.1.0+1.0.5-sesl9+rev1`
+     - `sesl.androidx.swiperefreshlayout:swiperefreshlayout:1.2.0-alpha01+1.0.2-sesl9+rev1`
+     - `sesl.androidx.slidingpanelayout:slidingpanelayout:1.2.0+1.0.2-sesl9+rev0`
+- Ověřeno: `gh api` na maven-metadata pro 12 modulů (všechny ostatní verze sedí s README badge). Čistý build `--refresh-dependencies` s `GPR_USER`/`GPR_TOKEN` z `gh auth` prošel (bez refresh by se chyba neodhalila). `:app:dependencies` ukazuje nové moduly v resolution graphu (vč. překvapivé transitive vazby `slidingpanelayout → fragment rev2 → rev1`, což potvrzuje nutnost opravy).
+- Instalace na `100.95.173.119:39767` úspěšná, UI (hlavní seznam + složka AI API) ověřeno screenshotem. Pád v logcat patřil jiné aplikaci (`cz.pidodjezdy`), ne našemu modulu.
+- Poznámka pro build: GitHub Packages vyžaduje `GPR_USER`/`GPR_TOKEN` (nebo `GITHUB_ACTOR`/`GITHUB_TOKEN`) v prostředí; `gh auth token` je lze do shellu dočasně exportovat.
+
+## 25. Audit změn od v3.3 (2026-11-29, 21:50+)
+Rozsah: `git diff v3.3` (9 tracked souborů, +499/−11) + 7 nových Java tříd. Build + 7 testů prošly, UI ověřeno na zařízení. Níže nálezy seřazené podle závažnosti.
+
+### Critical
+1. **Exported provider bez autorizace volajícího** — `AndroidManifest.xml` `com.s23.enhancements.localsummary` má `android:exported="true"` a `LocalSummaryProvider.call()` (ř. 153) neprovádí žádnou kontrolu UID. Libovolná aplikace může zavolat `summarize_ai` a **spálit uživatelův API klíč** / nechat odeslat svůj text na cizí endpoint; může i číst `ai_status`. PR, ze kterého jsem vycházel, výslovně omezuje bridge na `system_server` (UID 1000) a vlastní aplikaci. → nutné přidat whitelist UID (1000, vlastní UID, My Files) nebo permission.
+
+### Required
+2. **Chyba AI API se ukládá jako shrnutí** — `LocalSummaryProvider.summarizeAi()` (ř. 98, 110) vrací `out[0]` i když `RES_OK=false`; My Files pak error string (`AI API error: …`) zabalí do `{"overview":…}` a zapíše do search tabulky. → při selhání vrátit `null` a nechat fallback na Samsung.
+3. **Tlačítko Back v složkách funguje, hardwarové Back ne** — `MainActivity` přepíná `setPreferenceScreen()` ručně (ř. 710, 939, 948), ale neoverrideuje `onBackPressed()`. Z otevřené složky uživatel hardwarovým tlačítkem opustí aplikaci. → doplnit návrat na `mRootScreen`.
+4. **Nové klíče chybí v import/export whitelistu** — `SettingsImportValidator` dostává `ALL_STRING_KEYS`; `pref_summary_backend` tam je, ale `pref_ai_url/model/api_key/prompt/dialect` (AiApiClient.KEY_*) ne. Export je obsahuje, import je odmítne jako `Unknown key`. → přidat do `ALL_STRING_KEYS`.
+5. **Bixby je v UI nabízen, ale nefunguje** — `BixbySummaryBridge` vrací `UnsupportedVivResponse`; volba je v radio dialogu (4. položka). → buď ji skrýt, nebo označit jako nedostupnou; jinak uživatel ztrácí funkci.
+6. **APK vzrostl z ~3,5 MB na ~145 MB** — `tasks-text:1.2.3` přibalil 8 nativních knihoven pro 4 ABI (141 MB). Zařízení je arm64. → přidat `abiFilters += listOf("arm64-v8a")` (→ cca 35 MB) a zvážit samostatnou optional APK.
+
+### Optional / Consider
+7. `NotesMyFilesBridge.java:297` ponechán diagnostický log `Backend check: …` v produkčním kódu.
+8. `HookEntry.appContext()` má nad sebou Javadoc určený pro `systemContext()` — drobná dokumentační nepresnost.
+9. `LocalSummaryProvider.METHOD_AI_STATUS` (ř. 50, 159) není z žádného volání použit; `BixbySummaryBridge.PREF_USE_BIXBY` (ř. 35) je mrtvá konstanta. Před odstraněním je třeba potvrzení (dead-code hygiene).
+10. Gemini `systemInstruction` používá `role: "user"`; API očekává `role: "system"` nebo vynechané pole. Fungovat může, ale je to sémanticky nesprávné.
+11. `MainActivity` má 2 178 řádků a `HookEntry` 2 223; nové funkce byly přilepeny do已有 velkých souborů. Další rozšiřování by mělo jít do samostatných tříd.
+12. Bez nových testů pro 4 backends, ContentProvider a import nových klíčů; mutations by testy neodhalily.
+
+### Ověřené funkce (bez nálezu)
+- Notes/SCS bridge + automatický refresh přes broadcast (reálný token + `updateBriefToSearchTable`).
+- Lokální model: anglické shrnutí, čeština pouze echo (zdokumentováno).
+- My Files + notifikační toggles, prioritizace, radio backend, složky nastavení, download/delete model UI.
+- AI API: UI a konfigurace; reálné API volání neověřeno bez klíče.
+- Notifikace: hooky se nainstalovaly, koncový SCS průchod přes umělé notifikace nevyvolán.
+
+## 24. Čtvrtý backend – AI API (2026-11-29, 21:30–21:40)
+- Inspirováno https://github.com/Furkan-Tsc/Samsung-NotiHighlights-AI a open PR #1 `fix: Gemini 400 and module hardening` (FoxxoOwO). Převzato: postupné zjednodušování `generationConfig` u Gemini (3/4 `thinkingLevel`, 2.5 `thinkingBudget`, pak bez teploty), rozlišení 400 kvůli neplatnému klíči, anglické chybové zprávy, asynchronní doručení výsledku přes `ResultReceiver` místo blokování Binder vlákna.
+- Nová třída `AiApiClient.java`: `config()` čte `pref_ai_dialect/url/model/api_key/prompt` ze `s23_preferences`; podporuje Gemini (`x-goog-api-key`, `{model}` v URL) a OpenAI-kompatibilní (`Authorization: Bearer`, `choices[0].message.content`); sanitizace markdown fences; HttpURLConnection 15/30 s.
+- `LocalSummaryProvider` nově umí `METHOD_SUMMARIZE_AI` a `METHOD_AI_STATUS`; `summarizeAi()` v konzumentovi čeká na `ResultReceiver` (až 45 s). Hooky v My Files i notifikacích mají větev `SummaryBackend.AI_API`, která vrací hotový `Task` s lokálním shrnutím.
+- `SummaryBackend.VALUES` rozšířeno o `ai_api`; radio dialog má 4 položky. Nová složka *AI API* v nastavení s `ListPreference` (Gemini / OpenAI-compatible), URL, model, API key (maskovaný) a system prompt. Ověřeno v UI na zařízení.
+- Reálné API volání **neověřeno** – na zařízení není nastaven API klíč. Backend zůstává volitelný; výchozí stav se nezměnil.
+- **Jazyky lokálního modelu (2026-11-29, 21:45+):** model card ani MediaPipe docs neuvádějí seznam jazyků. Praktický test přes provider:
+  - anglicky → `Samsung released a new software update..., which improves camera processing and extends battery life...` (reálné zkrácení),
+  - česky → `Samsung vydal novou aktualizaci. Zlepsuje fotky a baterii...` (model text pouze zopakoval, neshrnul).
+  → model je fakticky **anglický**; pro češtinu použít AI API backend se systémovým promptem v češtině nebo Samsung/SCS backend.
+
+## 23. Rozdělení nastavení do složek (2026-11-29, 21:19–21:25)
+- Hlavní obrazovka má 5 složek: Device & permissions, Camera, Display & lock screen, Notifications & status bar, System & maintenance. Rozdělení v `onCreatePreferences`: device → `addDeviceSection`, camera → `addCameraSection`, display → `addDisplaySection` + `addLockScreenSection`, notifications → `addStatusBarSection` + `addStatusBarTapsSection` + `addNotificationsSection` + `addRecentsSection`, system → `addBatterySection` + `addSystemSection` + `addBackupSection`.
+- SESL `PreferenceScreen` se při kliku sám nepřepíná, takže `folder()` nastavuje `OnPreferenceClickListener` → `setPreferenceScreen(folder)` a přidává řádek „← Back" → `setPreferenceScreen(mRootScreen)`.
+- Ověřeno na zařízení: složka se otevře, zobrazí položky (SM-S918B, Permissions, Hook diagnostics, My Files summary…) a Back vrátí na hlavní seznam.
+
+## 22. Lokální model – MediaPipe TextSummarizer 200M (2026-11-29, 20:20–20:40)
+- Model ověřen na https://huggingface.co/litert-community/MediaPipe-TextSummarizer-200M: `summarization_quant_200m_2modes.litertlm`, 117,587,968 B, SHA-256 `8b2d4ef09236adb9ead3127325526ba1aa5a59feb7c5de2d3f5958f27479de59`, režimy `TLDR` / `KEYPOINTS`, RAM cca 200–350 MB.
+- Není to čistý LiteRT-LM chat, ale **MediaPipe Tasks `TextSummarizer`** → závislost `com.google.mediapipe:tasks-text:1.2.3` (0.10.29 je stará a třídu neobsahuje). API: `TextSummarizerOptions.builder().setModelPath(...).setMode(TLDR).build()`, `TextSummarizer.createFromOptions(ctx, options)`, `summarize(text).getSummary()`.
+- `LocalSummaryProvider.java`: exportovaný ContentProvider v procesu naší aplikace (`content://com.s23.enhancements.localsummary`), metody `status` a `summarize`. Model čte z `filesDir`, inicializuje lazy na single-thread executoru, výsledek vrací přes Bundle. Hooky v cizích procesech hanya volají `ContentResolver.call()` – model a jeho RAM tedy běží mimo My Files/system_server.
+- Nový toggle `pref_local_summary` (výchozí OFF, varování EN/CS). My Files i notifikace při zapnutém toggle a dostupném modelu vracejí hotový `Task` s lokálním shrnutím (obaleným do `{"overview":…,"keywords":[…]}` pro My Files parser).
+- Build + 7 testů prošly, APK nainstalováno, provider odpoví `Bundle[{available=false}]`, dokud model není na zařízení. Podle skillu model nestahuji v agent session – uživatel ho musí nahrát:
+  ```
+  adb push summarization_quant_200m_2modes.litertlm /data/local/tmp/
+  adb shell run-as com.s23.enhancements cp /data/local/tmp/summarization_quant_200m_2modes.litertlm files/
+  ```
+  Pak `adb shell content call --uri content://com.s23.enhancements.localsummary --method status` → `available=true`.
+- Runtimeinference (reálné shrnutí souboru/notifikace) **OVĚŘENO 2026-11-29 21:12** po nahrání modelu uživatelem:
+  ```
+  Backend check: backend=local, modelAvailable=true
+  MediaPipe TextSummarizer initialized
+  Local summary produced (115 chars)
+  Local summary call -> Bundle[mParcelledData.dataSize=264]
+  My Files summary served by local model
+  updateBriefToSearchTable() mediaId : 73629, summary : The update adds local verification...
+  ```
+- Opravy provedené během ověřování:
+  1. `modelAvailable()` nesmí volat `File.isFile()` v hostitelském procesu (cizí data adresář je neviditelný) – nyní se ptá přes `ContentResolver.call(uri,"status")`.
+  2. R8 odstranil konstruktor `TextSummarizerResult(String)`, který volá nativní JNI → pád `NoSuchMethodError`; přidán `-keep class com.google.mediapipe.tasks.text.textsummarizer.** { *; }` a keep pro native metody.
+  3. Automatický refresh tokenu už nespouští Notes UI – místo aktivity se z `MemoListActivity` přesunulo na `BroadcastReceiver` v `MemoApplication` a My Files posílá broadcast `com.s23.enhancements.REFRESH_SCS`; navíc jen když Notes proces už běží.
+- Notifikace přes lokální model zatím neověřeny (Samsung sumarizační alarm se při umělých notifikacích nevyvolal).
+- **Přepracováno na radio backend (2026-11-29, 20:50)::** samostatné toggles pro Bixby a lokální model odstraněny; nový string key `pref_summary_backend` (default `samsung`, hodnoty `samsung`/`bixby`/`local`) zapsaný do `ALL_STRING_KEYS` + `defaultStringFor`. Řádek *Summary backend* otevírá `OneUiDialog.showSingleChoice` se třemi volbami. Při výběru `local` bez modelu se zobrazí potvrzovací dialog; Zrušit vrátí předchozí backend, Stáhnout spustí download. Smazání modelu přepne backend na `samsung`. Toggles `pref_myfiles_cloud_summary`, `pref_noti_highlights_summary` a `pref_noti_priority` zůstávají. Hooky čtou backend přes `SummaryBackend.current()` z `Settings.Global["s23enh_pref_summary_backend"]`. Build + testy prošly, APK nainstalováno.
+- **UX doplněno:** přepínač lokálního modelu má vlastní listener. Při zapnutí bez přítomného modelu zobrazí `OneUiDialog.showConfirm` s „Stáhnout" / „Zrušit"; Zrušit ponechá přepínač vypnutý, Stáhnout spustí `LocalModelDownloader` (HttpURLConnection na HF URL, kontrola velikosti 117 587 968 B a SHA-256, do `filesDir/model.tmp` → rename). Dialog má i negativní callback, takže se toggle skutečně vrátí zpět. Nový řádek *Smazat model pro shrnutí* soubor smaže a toggle vypne. Build + testy prošly, APK nainstalováno, provider hlásí `available=false`. Stažení modelu agent nespustil (podle skillu jej má udělat uživatel v aplikaci).
+

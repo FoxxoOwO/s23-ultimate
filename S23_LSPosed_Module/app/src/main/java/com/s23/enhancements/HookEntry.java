@@ -208,6 +208,10 @@ public class HookEntry extends XposedModule {
         }
     }
 
+    Context appContext() {
+        return systemContext();
+    }
+
     /**
      * System context usable from any injected process, including before the app context
      * exists (onPackageReady runs before Application#onCreate).
@@ -324,6 +328,7 @@ public class HookEntry extends XposedModule {
         try {
             ClassLoader cl = param.getClassLoader();
             hookSystemServer(cl);
+            NotificationSummaryBridge.install(this, cl);
             hookFloatingFeatures(cl);
             hookCscFeatures(cl);
             hookSystemProperties(cl);
@@ -378,6 +383,12 @@ public class HookEntry extends XposedModule {
             } else if ("com.sec.android.app.launcher".equals(pkg)) {
                 RecentsMenuHooks.install(this, cl, pkg);
                 reportHookStatus("recents", true);
+            } else if ("com.samsung.android.bixby.agent".equals(pkg)) {
+                BixbySummaryBridge.install(this, cl);
+            } else if ("com.samsung.android.app.notes".equals(pkg)) {
+                NotesMyFilesBridge.installNotes(this, cl);
+            } else if ("com.sec.android.app.myfiles".equals(pkg)) {
+                NotesMyFilesBridge.installMyFiles(this, cl);
             }
         } catch (Throwable t) {
             Log.e(TAG, "Error in onPackageReady for " + pkg, t);

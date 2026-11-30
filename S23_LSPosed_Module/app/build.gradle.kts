@@ -10,8 +10,11 @@ android {
         applicationId = "com.s23.enhancements"
         minSdk = 30
         targetSdk = 35
-        versionCode = 33
-        versionName = "3.3"
+        versionCode = 34
+        versionName = "3.4"
+
+        // MediaPipe Tasks ships native libs for four ABIs; the module targets arm64 devices.
+        ndk { abiFilters += listOf("arm64-v8a") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -78,6 +81,7 @@ configurations.configureEach {
 }
 
 dependencies {
+    implementation("com.google.mediapipe:tasks-text:1.2.3")
     compileOnly(files("../../libxposed-api-102.jar"))
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("junit:junit:4.13.2")
@@ -85,12 +89,16 @@ dependencies {
 
     implementation("sesl.androidx.core:core:1.19.0+1.0.29-sesl9+rev6")
     implementation("sesl.androidx.appcompat:appcompat:1.8.0+1.0.38-sesl9+rev8")
-    implementation("sesl.androidx.fragment:fragment:1.9.0+1.0.6-sesl9+rev2")
+    implementation("sesl.androidx.fragment:fragment:1.9.0+1.0.6-sesl9+rev1")
     implementation("sesl.androidx.coordinatorlayout:coordinatorlayout:1.3.0+1.0.6-sesl9+rev0")
     implementation("sesl.androidx.recyclerview:recyclerview:1.4.0+1.0.25-sesl9+rev7")
     implementation("sesl.androidx.preference:preference:1.2.1+1.0.5-sesl9+rev1")
     implementation("sesl.androidx.customview:customview:1.2.0-rc01+1.0.1-sesl9+rev0")
     implementation("sesl.androidx.drawerlayout:drawerlayout:1.2.0+1.0.5-sesl9+rev1")
+    implementation("sesl.androidx.viewpager:viewpager:1.1.0-beta01+1.0.1-sesl9+rev0")
+    implementation("sesl.androidx.viewpager2:viewpager2:1.1.0+1.0.5-sesl9+rev1")
+    implementation("sesl.androidx.swiperefreshlayout:swiperefreshlayout:1.2.0-alpha01+1.0.2-sesl9+rev1")
+    implementation("sesl.androidx.slidingpanelayout:slidingpanelayout:1.2.0+1.0.2-sesl9+rev0")
     implementation("sesl.com.google.android.material:material:1.14.0+1.0.47-sesl9+rev14")
 
     // Optional: grant WRITE_SECURE_SETTINGS without a PC (root su or Shizuku/Sui).
