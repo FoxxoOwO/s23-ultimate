@@ -251,6 +251,15 @@ public final class HookDiagnostics {
         if (!last.isEmpty()) {
             sb.append('\n').append(ctx.getString(R.string.diag_hooks_last_error, last));
         }
+        sb.append('\n').append(scsIdentity(ctx));
         return sb.toString();
+    }
+
+    /** Age of the Samsung Account (SCS) identity the cloud summary bridge borrows from Notes. */
+    private static String scsIdentity(Context ctx) {
+        long at = NotesMyFilesBridge.identityTimestamp(ctx);
+        if (at <= 0L) return ctx.getString(R.string.diag_scs_missing);
+        long minutes = Math.max(0L, (System.currentTimeMillis() - at) / 60000L);
+        return ctx.getString(R.string.diag_scs_age, minutes);
     }
 }

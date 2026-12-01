@@ -910,6 +910,23 @@ Implementováno a otestováno:
 - Ověřeno na zařízení (Vivaldi): v popupu je `Vivaldi / New tab / New private tab / Scan QR code / Select / Remove / Uninstall / Widgets / Share APK`. Funkční kliknutí nebylo ověřeno, protože se mezitím zařízení odpojilo z ADB (port 5555 i ostatní známé porty přestaly odpovídat). Implementace používá provider `share_apk`, který je v detailu aplikace ověřený.
 - Build + 11 testů + lint prošly.
 
+## 38. Výška stavové lišty + oprava sdílení APK (2026-12-01)
+- Uživatel hlásil `APK prepare failed` v launcheru; mezitím si to sám opravil v `AppInfoShareHook.share()` přesunem přípravy APK na background vlákno (`s23enh-apk-share`) a `Handler` pro UI – vidět v pracovním stromě. Moji rozpracovanou `ShareApkActivity` jsem zrušil, aby se nezdvojovalo řešení.
+- Nová preference `pref_sb_height_dp` (int, default -1 = systémová) v sekci *Notifications & status bar*, dialog `OneUiDialog.showSlider` 16–64 dp, summary se synchronizuje v `syncStatusBarSummaries()`, ukládání mirroruje do `s23enh_pref_sb_height_dp` a označuje restart SystemUI.
+- `StatusBarHeightHook` (instalován v `onPackageReady` pro `com.android.systemui`) hookuje `Resources.getDimensionPixelSize(int)` a pokud id odpovídá `status_bar_height` z `android` nebo `com.android.systemui`, vrátí `dp * density`. Hook se aktivuje jen když je preference > 0.
+- **Experimentální**: WMS pořád počítá insets z původní framework dimensze, takže se může překrývat obsah – přesně jak popisuje NXP vlákno. Je nutné ověřit na zařízení a případně doplnit i override pro insets.
+- **Runtime ověřeno** po připojení na `100.95.173.119:5555`: po `su -c killall com.android.systemui` se v logu objevilo `Hooked Resources.getDimensionPixelSize for status bar height`; po `settings put global s23enh_pref_sb_height_dp 40` a restartu SystemUI se výška aplikovala (`status_bar_height override: 40dp -> 150px`, logovaná jen jednou). Hodnota byla vrácena na `-1` a SystemUI restartován – override se už neobjevil.
+- Logování bylo omezeno na změnu hodnoty (jinak se hook volal desítkykrát za vteřinu).
+- **Uživatel hlásí, že vizuálně změna není vidět.** Pravděpodobně Samsung nežene výšku view z `getDimensionPixelSize(status_bar_height)`, ale z vlastního layoutu. Doplnil jsem proto přímý zásah do `com.android.systemui.statusbar.window.StatusBarWindowView`: hook `View.onMeasure` + `View.setLayoutParams` (filtrováno na třídu) nastaví measured height i layoutParams.height na `dp * density`. Build prošel. Ověření na zařízení zatím nebylo možné (port 5555 i ostatní známé porty znovu neodpovídají).
+- Screenshoty s 48 dp a s výchozí hodnotou se pouhým okem jevily identické, ale rozbor SystemUI.apk ukázal cestu: `StatusBarWindowControllerImpl.refreshStatusBarHeight()` počítá `mBarHeight` přes `SystemBarUtils.getStatusBarHeight(Context)` a volá `apply()` – **za běhu**. Proto přibyl `StatusBarHeightHook.installLive()` v SystemUI:
+  - hook `com.android.internal.policy.SystemBarUtils.getStatusBarHeight*` vrací `dp * density`,
+  - hook konstruktoru `StatusBarWindowControllerImpl` si drží instanci,
+  - `ContentObserver` na `s23enh_pref_sb_height_dp` po změně zavolá `refreshStatusBarHeight()` reflectivně.
+- **Ověřeno na zařízení (bez rebootu)**: po jednom restartu SystemUI (nutném k nahrání nového kódu modulu) se po `settings put global s23enh_pref_sb_height_dp 48` v logu objevilo `status bar height forced to 180px` a `refreshStatusBarHeight invoked`. Pixlové srovnání screenshotů ukázalo rozdíl pouze v horních ~120 řádcích (y=80: průměrný rozdíl 21, y>=160: 0) – tedy se změnila **pouze stavová lišta**, zbytek UI zůstal stejný. Po návratu na `-1` se vše vrátilo.
+- Původní dimen hook v system_server (`onSystemServerStarting`) ponechán pro správné insets po rebootu; pro okamžité zobrazení ale stačí SystemUI cesta výše.
+- Minimum slideru výšky lišty zvýšeno z 16 na **24 dp** (jednotka, ve které je nastavení v UI; 24 dp ≈ 90 px při hustotě 3.75). Ukládaná hodnota se také ořezává na `max(24, value)`. build + install proběhly.
+- Build + 11 testů + lint prošly, locale EN/CS konzistentní.
+
 ## 36. Podrobný rozbor Bixby (2026-11-30, 11:00–11:30)
 Staženo z device: `com.samsung.android.bixby.agent` (92 645 142 B, 4 DEX, versionName 4.1.25.2 / 4.1.15.4, user 0 enabled). REA Android decompiler není v tomto prostředí dostupný (`REA_JADX_MCP_JAR` chybí), takže jsem použil `dexdump -d -n` z Android SDK 37 a vlastní DEX parser.
 
