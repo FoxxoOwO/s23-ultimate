@@ -86,11 +86,11 @@
     <string name="title_bixby_summary">Použít Bixby pro shrnutí (experimentální)</string>
     <string name="desc_bixby_summary">EXPERIMENTÁLNÍ: pošle text souboru/notifikace do Samsung Bixby přes LSPosed hook v Bixby agentu a použije jeho odpověď místo bridge Notes/SCS. Vyžaduje Bixby agent v scope modulu. Křehké: používá interní třídy Bixby SDK. Používáte na vlastní riziko.</string>
     <string name="title_noti_highlights_summary">Shrnutí notifikací Notification Highlights (experimentální)</string>
-    <string name="desc_noti_highlights_summary">EXPERIMENTÁLNÍ: nutí systémové shrnutí notifikací používat cloud identitu Samsung Notes zachycenou bridgeem, se stejným automatickým obnovením tokenu jako My Files. Token je v Settings.Global čitelný pro každou aplikaci – riziko soukromí. Vyžaduje Notes v scope modulu. Používáte na vlastní riziko.</string>
+    <string name="desc_noti_highlights_summary">EXPERIMENTÁLNÍ: nutí systémové shrnutí notifikací používat cloud identitu Samsung Notes zachycenou bridgeem, se stejným automatickým obnovením tokenu jako My Files. Token zůstává v paměti procesu providera tohoto modulu (nikdy v Settings.Global) a obnoví se z Notes, jakmile je starší než 30 minut. Vyžaduje Notes v scope modulu a přihlášený Samsung Account. Používáte na vlastní riziko.</string>
     <string name="title_noti_priority">Prioritizace notifikací (experimentální)</string>
     <string name="desc_noti_priority">EXPERIMENTÁLNÍ: vynutí zpracování notifikací Samsung Priority Notifications místo jejich přeskočení, aby se důležité notifikace umístily výš. Může zvýšit spotřebu baterie a sítě. Používáte na vlastní riziko.</string>
     <string name="title_myfiles_cloud_summary">Cloud shrnutí v My Files (experimentální)</string>
-    <string name="desc_myfiles_cloud_summary">EXPERIMENTÁLNÍ: zapne shrnutí souborů v My Files bez stažení Language Core tím, že přes LSPosed hook přebírá cloud identitu a token z Samsung Notes. Token je uložen v Settings.Global a expiruje – obnovíte ho spuštěním cloudového shrnutí v Notes. Notes i My Files musí být v scope modulu. Riziko soukromí: Settings.Global může číst každá aplikace. Používáte na vlastní riziko.</string>
+    <string name="desc_myfiles_cloud_summary">EXPERIMENTÁLNÍ: zapne shrnutí souborů v My Files bez stažení Language Core tím, že přes LSPosed hook přebírá cloud identitu a token z Samsung Notes. Token drží jen paměť procesu providera tohoto modulu – nikdy na disku ani v Settings.Global – a obnoví se z Notes automaticky, jakmile je starší než 30 minut (Notes už musí běžet). Notes i My Files musí být v scope modulu a musí být přihlášený Samsung Account. Používáte na vlastní riziko.</string>
     <string name="title_camera_aggressive_skip">Agresivní skip (syrový draft)</string>
     <string name="desc_camera_aggressive_skip">EXPERIMENTÁLNÍ: ukládá nezpracovaný draft přímo přes Samsungovu DRAFT_RECOVERY cestu místo běžného post-processingu. Fotky budou výrazně tmavší a méně zpracované. Otestováno jen na zadní kameře v režimu Foto; 50/200 MP tímto neopraví. Funguje jen se zapnutým Přeskočit post-procesing. Používáte na vlastní riziko.</string>
     <string name="desc_camera_shutter_mute">Umožní vypnout zvuk závěrky fotoaparátu i v regionech vynucených zámkem CSC. Přidá přepínač Zvuk závěrky do nastavení Fotoaparátu.</string>
@@ -260,6 +260,9 @@
     <string name="sb_row_pill_width">Šířka pilulky baterie</string>
     <string name="sb_pill_width_sub">Jakou část uvolněného místa pilulka ztratí (jen se skrytým číslem).</string>
     <string name="sb_pill_width_val">o %1$d %% užší</string>
+    <string name="sb_row_status_bar_height">Výška stavové lišty</string>
+    <string name="sb_status_bar_height_sub">Experimentální: přepisuje dimensi status_bar_height uvnitř SystemUI. Pokud se rozvržení nezmění, restartujte SystemUI.</string>
+    <string name="sb_status_bar_height_val">%1$d dp</string>
     <string name="sb_reset">Obnovit</string>
     <string name="sb_save">Uložit</string>
 
@@ -437,4 +440,6 @@
     <string name="diag_hooks_errors">%1$d chyb</string>
     <string name="diag_hooks_last_update">Poslední aktualizace: %1$s</string>
     <string name="diag_hooks_last_error">Poslední chyba: %1$s</string>
+    <string name="diag_scs_missing">Identita SCS (Samsung Account přes Notes): chybí – otevřete Notes a spusťte cloudové shrnutí, pak zkontrolujte znovu</string>
+    <string name="diag_scs_age">Identita SCS (Samsung Account přes Notes): zachycena před %1$d min</string>
 </resources>

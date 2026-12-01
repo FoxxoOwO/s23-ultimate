@@ -139,6 +139,7 @@ public class MainActivity extends AppCompatActivity {
     public static final String KEY_SB_BACK_BUTTON = "pref_sb_back_button";
     public static final String KEY_SB_HIDE_BATTERY_PCT = "pref_sb_hide_battery_pct";
     public static final String KEY_SB_PILL_WIDTH = "pref_sb_battery_pill_width";
+    public static final String KEY_SB_HEIGHT_DP = "pref_sb_height_dp";
     public static final String KEY_SB_BURN_IN = "pref_sb_burn_in_protect";
     public static final String KEY_SB_NET_SPEED = "pref_sb_net_speed";
     public static final String KEY_SB_NET_SPEED_MODE = "pref_sb_net_speed_mode";
@@ -236,7 +237,7 @@ public class MainActivity extends AppCompatActivity {
             KEY_LOCKSCREEN_WIDGET_ROWS,
             KEY_SB_EDGE_MODE, KEY_SB_EDGE_DP, KEY_SB_ITEM_SPACING,
             KEY_SB_MAX_NOTIF_ICONS, KEY_SB_NET_SPEED_MODE, KEY_SB_TAP_VIBRATE_STRENGTH,
-            KEY_SB_PILL_WIDTH
+            KEY_SB_PILL_WIDTH, KEY_SB_HEIGHT_DP
     };
 
     /** Settings.Global mirror whitelist. Settings.Global is readable by EVERY app, so secrets and
@@ -749,6 +750,7 @@ public class MainActivity extends AppCompatActivity {
         if (KEY_SB_ITEM_SPACING.equals(key)) return -1;
         if (KEY_SB_TAP_VIBRATE_STRENGTH.equals(key)) return 1;
         if (KEY_SB_PILL_WIDTH.equals(key)) return -1;
+        if (KEY_SB_HEIGHT_DP.equals(key)) return -1;
         return 0;
     }
 
@@ -784,6 +786,7 @@ public class MainActivity extends AppCompatActivity {
         private Preference mSbItemSpacingRow;
         private Preference mSbMaxNotifRow;
         private Preference mSbPillWidthRow;
+        private Preference mSbHeightRow;
         private Preference mSbHiddenIconsRow;
         private Preference mSbNetSpeedModeRow;
         private SwitchPreferenceCompat mSbNetSpeedAutoHideSwitch;
@@ -1415,6 +1418,11 @@ public class MainActivity extends AppCompatActivity {
                 pickPillWidth();
                 return true;
             });
+            mSbHeightRow = actionPref(cat, ctx, R.string.sb_row_status_bar_height);
+            mSbHeightRow.setOnPreferenceClickListener(p -> {
+                pickStatusBarHeight();
+                return true;
+            });
 
             switchPref(cat, ctx, KEY_SB_HIDE_BATTERY_PCT, R.string.title_sb_hide_battery_pct, R.string.desc_sb_hide_battery_pct, false);
             switchPref(cat, ctx, KEY_SB_BURN_IN, R.string.title_sb_burn_in, R.string.desc_sb_burn_in, true);
@@ -1704,6 +1712,27 @@ public class MainActivity extends AppCompatActivity {
                     });
         }
 
+        private void pickStatusBarHeight() {
+            int cur = prefs().getInt(KEY_SB_HEIGHT_DP, -1);
+            int start = cur < 0 ? 24 : Math.max(24, Math.min(64, cur));
+            OneUiDialog.showSlider(
+                    host(),
+                    getString(R.string.sb_row_status_bar_height),
+                    getString(R.string.sb_status_bar_height_sub),
+                    24, 64, start,
+                    v -> getString(R.string.sb_status_bar_height_val, v),
+                    getString(R.string.sb_reset), -1,
+                    getString(R.string.sb_save),
+                    value -> {
+                        int dp = Math.max(24, value);
+                        prefs().edit().putInt(KEY_SB_HEIGHT_DP, dp).apply();
+                        host().mirrorIntToGlobal(KEY_SB_HEIGHT_DP, dp);
+                        host().markRestartPending();
+                        syncStatusBarSummaries();
+                        toast(getString(R.string.toast_saved));
+                    });
+        }
+
         private void pickPillWidth() {
             int cur = prefs().getInt(KEY_SB_PILL_WIDTH, -1);
             int start = cur < 0 ? 0 : Math.max(0, Math.min(100, cur));
@@ -1853,6 +1882,12 @@ public class MainActivity extends AppCompatActivity {
                 mSbPillWidthRow.setSummary(pw <= 0
                         ? getString(R.string.sb_edge_samsung)
                         : getString(R.string.sb_pill_width_val, pw));
+            }
+            if (mSbHeightRow != null) {
+                int h = prefs().getInt(KEY_SB_HEIGHT_DP, -1);
+                mSbHeightRow.setSummary(h <= 0
+                        ? getString(R.string.sb_edge_samsung)
+                        : getString(R.string.sb_status_bar_height_val, h));
             }
             if (mSbHiddenIconsRow != null) {
                 String raw = Settings.Secure.getString(host().getContentResolver(), "icon_blacklist");

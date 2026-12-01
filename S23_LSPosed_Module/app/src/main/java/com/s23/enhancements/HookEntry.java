@@ -328,6 +328,8 @@ public class HookEntry extends XposedModule {
         try {
             ClassLoader cl = param.getClassLoader();
             hookSystemServer(cl);
+            // WindowManager (not SystemUI) computes the insets/status bar height.
+            StatusBarHeightHook.install(this, cl);
             AdbVpnHook.install(this, cl);
             NotificationSummaryBridge.install(this, cl);
             hookFloatingFeatures(cl);
@@ -371,6 +373,8 @@ public class HookEntry extends XposedModule {
             } else if ("com.android.systemui".equals(pkg)) {
                 if (mProcessName == null || "com.android.systemui".equals(mProcessName)) {
                     hookSystemUI(cl);
+                    StatusBarHeightHook.install(this, cl);
+                    StatusBarHeightHook.installLive(this, cl);
                     reportHookStatus("systemui", true);
                 } else {
                     Log.i(TAG, "Skipping SystemUI hooks in secondary process: " + mProcessName);

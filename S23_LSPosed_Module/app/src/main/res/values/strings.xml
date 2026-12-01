@@ -88,11 +88,11 @@
     <string name="title_bixby_summary">Use Bixby for summaries (experimental)</string>
     <string name="desc_bixby_summary">EXPERIMENTAL. Sends the file/notification text to Samsung Bixby through an LSPosed hook in the Bixby agent and uses its answer instead of the Notes/SCS bridge. Requires Bixby agent in the module scope. Fragile: uses internal Bixby SDK classes. Use at your own risk.</string>
     <string name="title_noti_highlights_summary">Notification Highlights summaries (experimental)</string>
-    <string name="desc_noti_highlights_summary">EXPERIMENTAL. Makes system notification summaries use the Samsung Notes SCS cloud identity captured by the bridge, with the same automatic token refresh as My Files. The token is world-readable in Settings.Global — privacy risk. Requires Notes in the module scope. Use at your own risk.</string>
+    <string name="desc_noti_highlights_summary">EXPERIMENTAL. Makes system notification summaries use the Samsung Notes SCS cloud identity captured by the bridge, with the same automatic token refresh as My Files. The token stays in this module\'s provider process memory (never in Settings.Global) and is refreshed from Notes when it is older than 30 minutes. Requires Notes in the module scope and a signed-in Samsung Account. Use at your own risk.</string>
     <string name="title_noti_priority">Notification prioritization (experimental)</string>
     <string name="desc_noti_priority">EXPERIMENTAL. Forces Samsung Priority Notifications to process notifications instead of skipping them, so important notifications are ranked higher. May increase battery and network usage. Use at your own risk.</string>
     <string name="title_myfiles_cloud_summary">My Files cloud summaries (experimental)</string>
-    <string name="desc_myfiles_cloud_summary">EXPERIMENTAL. Enables file summaries in My Files without the Language Core download by borrowing Samsung Notes\' SCS cloud identity and token through an LSPosed hook. The token is kept in Settings.Global and expires; run a cloud summary in Notes to refresh it. Notes and My Files must be in the module scope. Privacy risk: any app can read Settings.Global. Use at your own risk.</string>
+    <string name="desc_myfiles_cloud_summary">EXPERIMENTAL. Enables file summaries in My Files without the Language Core download by borrowing Samsung Notes\' SCS cloud identity and token through an LSPosed hook. The token is kept in this module\'s provider process memory, never on disk or in Settings.Global, and is refreshed from Notes automatically once it is older than 30 minutes (Notes must already be running). Notes and My Files must be in the module scope and a Samsung Account must be signed in. Use at your own risk.</string>
     <string name="title_camera_aggressive_skip">Aggressive skip (raw draft)</string>
     <string name="desc_camera_aggressive_skip">EXPERIMENTAL. Saves the unprocessed draft image directly through Samsung\'s DRAFT_RECOVERY chain instead of the normal post-processing pipeline. Photos will be noticeably darker and less processed. Tested only on the rear camera in Photo mode; 50/200 MP are not fixed by this. Works only when Skip post-processing is enabled. Use at your own risk.</string>
 
@@ -260,6 +260,9 @@
     <string name="sb_row_pill_width">Battery pill width</string>
     <string name="sb_pill_width_sub">Share of the freed space the pill gives up (only with the number hidden).</string>
     <string name="sb_pill_width_val">%1$d %% narrower</string>
+    <string name="sb_row_status_bar_height">Status bar height</string>
+    <string name="sb_status_bar_height_sub">Experimental: overrides the status_bar_height dimension inside SystemUI. Restart SystemUI if the layout does not update.</string>
+    <string name="sb_status_bar_height_val">%1$d dp</string>
     <string name="sb_reset">Reset</string>
     <string name="sb_save">Save</string>
 
@@ -437,4 +440,6 @@
     <string name="diag_hooks_errors">%1$d error(s)</string>
     <string name="diag_hooks_last_update">Last update: %1$s</string>
     <string name="diag_hooks_last_error">Last error: %1$s</string>
+    <string name="diag_scs_missing">SCS identity (Samsung Account via Notes): missing — open Notes and run a cloud summary, then check again</string>
+    <string name="diag_scs_age">SCS identity (Samsung Account via Notes): captured %1$d min ago</string>
 </resources>
