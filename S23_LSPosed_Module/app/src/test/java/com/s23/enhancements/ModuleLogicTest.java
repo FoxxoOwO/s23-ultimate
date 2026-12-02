@@ -1,16 +1,23 @@
 package com.s23.enhancements;
 
+import com.s23.enhancements.ui.MainActivity;
+
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import java.io.File;
 import java.io.FileWriter;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -184,5 +191,128 @@ public class ModuleLogicTest {
         assertEquals(-1, HookDiagnostics.pidFrom(HookDiagnostics.PREFIX + "camera"));
         assertEquals(-1, HookDiagnostics.pidFrom(HookDiagnostics.PREFIX + "camera_abc"));
         assertEquals(-1, HookDiagnostics.pidFrom(HookDiagnostics.PREFIX + "camera_"));
+    }
+
+    @Test
+    public void testShareApkPrefValidationAndHelpers() {
+        Set<String> booleans = new HashSet<>(Arrays.asList(AppInfoShareHook.PREF));
+        Map<String, Object> raw = new LinkedHashMap<>();
+        raw.put(AppInfoShareHook.PREF, false);
+        Map<String, Object> ok = SettingsImportValidator.validate(
+                raw, booleans, new HashSet<String>(), new HashSet<String>());
+        assertEquals(Boolean.FALSE, ok.get(AppInfoShareHook.PREF));
+
+        assertEquals(0, AppInfoShareHook.clampNavInsertIndex(0));
+        assertEquals(1, AppInfoShareHook.clampNavInsertIndex(1));
+        assertEquals(1, AppInfoShareHook.clampNavInsertIndex(3));
+
+        assertFalse(LocalSummaryProvider.uidMatchesPackage(null, "com.android.settings", 1000));
+        assertFalse(LocalSummaryProvider.uidMatchesPackage(null, null, 1000));
+    }
+
+    @Test
+    public void testPrepareShareFileSingleAndApks() throws Exception {
+        File srcDir = tmp.newFolder("src");
+        File outDir = tmp.newFolder("out");
+        File base = new File(srcDir, "base.apk");
+        File split1 = new File(srcDir, "split_config.arm64_v8a.apk");
+        File split2 = new File(srcDir, "split_config.xxhdpi.apk");
+        byte[] baseBytes = "BASE_APK_BYTES".getBytes(StandardCharsets.UTF_8);
+        byte[] split1Bytes = "SPLIT_ARM64".getBytes(StandardCharsets.UTF_8);
+        byte[] split2Bytes = "SPLIT_XXHDPI".getBytes(StandardCharsets.UTF_8);
+        Files.write(base.toPath(), baseBytes);
+        Files.write(split1.toPath(), split1Bytes);
+        Files.write(split2.toPath(), split2Bytes);
+
+        File single = LocalSummaryProvider.prepareShareFile(
+                outDir, "com.example.single", base, null);
+        assertEquals("com.example.single.apk", single.getName());
+        assertTrue(Arrays.equals(baseBytes, Files.readAllBytes(single.toPath())));
+
+        File bundle = LocalSummaryProvider.prepareShareFile(
+                outDir, "com.example.split", base, new File[]{split1, split2});
+        assertEquals("com.example.split.apks", bundle.getName());
+        try (ZipFile zip = new ZipFile(bundle)) {
+            assertEntryEquals(zip, "base.apk", baseBytes);
+            assertEntryEquals(zip, "split_config.arm64_v8a.apk", split1Bytes);
+            assertEntryEquals(zip, "split_config.xxhdpi.apk", split2Bytes);
+        }
+    }
+
+    private static void assertEntryEquals(ZipFile zip, String name, byte[] expected)
+            throws Exception {
+        ZipEntry entry = zip.getEntry(name);
+        assertTrue("Missing zip entry " + name, entry != null);
+        assertEquals(ZipEntry.STORED, entry.getMethod());
+        try (InputStream in = zip.getInputStream(entry)) {
+            assertTrue(Arrays.equals(expected, in.readAllBytes()));
+        }
+    }
+
+    @Test
+    public void testSamsungWalletCscHookLogic() {
+        assertTrue(SamsungWalletCscHook.isTargetPackage("com.samsung.android.spay"));
+        assertTrue(SamsungWalletCscHook.isTargetPackage("com.samsung.android.spayfw"));
+        assertTrue(SamsungWalletCscHook.isTargetPackage("com.samsung.android.spaymini"));
+        assertTrue(SamsungWalletCscHook.isTargetPackage("com.samsung.android.samsungpass"));
+        assertFalse(SamsungWalletCscHook.isTargetPackage("com.android.settings"));
+        assertFalse(SamsungWalletCscHook.isTargetPackage(null));
+
+        SamsungWalletCscHook.RegionProfile cz = SamsungWalletCscHook.resolveRegion("EUX/CZ");
+        assertEquals("EUX", cz.salesCode);
+        assertEquals("CZ", cz.countryIso);
+        assertEquals("CZECHIA", cz.countryName);
+
+        SamsungWalletCscHook.RegionProfile us = SamsungWalletCscHook.resolveRegion("XAA/US");
+        assertEquals("XAA", us.salesCode);
+        assertEquals("US", us.countryIso);
+        assertEquals("USA", us.countryName);
+
+        SamsungWalletCscHook.RegionProfile fallback = SamsungWalletCscHook.resolveRegion("UNKNOWN");
+        assertEquals("EUX", fallback.salesCode);
+        assertEquals("CZ", fallback.countryIso);
+
+        SamsungWalletCscHook.RegionProfile nullFallback = SamsungWalletCscHook.resolveRegion(null);
+        assertEquals("EUX", nullFallback.salesCode);
+        assertEquals("CZ", nullFallback.countryIso);
+
+        assertEquals("EUX", SamsungWalletCscHook.spoofedProperty("ro.csc.sales_code", cz));
+        assertEquals("EUX", SamsungWalletCscHook.spoofedProperty("ro.boot.sales_code", cz));
+        assertEquals("CZ", SamsungWalletCscHook.spoofedProperty("ro.csc.countryiso_code", cz));
+        assertEquals("CZECHIA", SamsungWalletCscHook.spoofedProperty("ro.csc.country_code", cz));
+        assertEquals(null, SamsungWalletCscHook.spoofedProperty("ro.product.model", cz));
+
+        Set<String> booleans = new HashSet<>(Arrays.asList(SamsungWalletCscHook.PREF_ENABLED));
+        Set<String> strings = new HashSet<>(Arrays.asList(SamsungWalletCscHook.PREF_REGION));
+        Map<String, Object> raw = new LinkedHashMap<>();
+        raw.put(SamsungWalletCscHook.PREF_ENABLED, true);
+        raw.put(SamsungWalletCscHook.PREF_REGION, "EUX/DE");
+        Map<String, Object> validated = SettingsImportValidator.validate(
+                raw, booleans, new HashSet<String>(), strings);
+        assertEquals(Boolean.TRUE, validated.get(SamsungWalletCscHook.PREF_ENABLED));
+        assertEquals("EUX/DE", validated.get(SamsungWalletCscHook.PREF_REGION));
+    }
+
+    @Test
+    public void testAuditFixesLogic() {
+        // AiApiClient endpoint URL policy: HTTPS anywhere, HTTP only for loopback.
+        assertTrue(AiApiClient.isAllowedEndpointUrl("https://generativelanguage.googleapis.com/v1beta"));
+        assertTrue(AiApiClient.isAllowedEndpointUrl("http://localhost:11434/v1/chat/completions"));
+        assertTrue(AiApiClient.isAllowedEndpointUrl("http://127.0.0.1:1234/v1/chat/completions"));
+        assertFalse(AiApiClient.isAllowedEndpointUrl("http://api.openai.com/v1/chat/completions"));
+        assertFalse(AiApiClient.isAllowedEndpointUrl("ftp://example.com"));
+        assertFalse(AiApiClient.isAllowedEndpointUrl(""));
+        assertFalse(AiApiClient.isAllowedEndpointUrl(null));
+
+        // AiApiClient error classification must catch every non-summary message.
+        assertTrue(AiApiClient.isErrorOutput(null));
+        assertTrue(AiApiClient.isErrorOutput(""));
+        assertTrue(AiApiClient.isErrorOutput("AI API key not configured"));
+        assertTrue(AiApiClient.isErrorOutput("AI API URL not configured"));
+        assertTrue(AiApiClient.isErrorOutput("AI API error: HTTP 503"));
+        assertFalse(AiApiClient.isErrorOutput("Normal summary sentence."));
+
+        // KEY_ADB_VPN must default to false to match the UI switch.
+        assertFalse(MainActivity.defaultFor(MainActivity.KEY_ADB_VPN));
     }
 }

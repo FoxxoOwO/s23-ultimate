@@ -35,6 +35,7 @@ import androidx.preference.SwitchPreferenceCompat;
 
 import com.google.android.material.appbar.CollapsingToolbarLayout;
 import com.s23.enhancements.AdbVpnHook;
+import com.s23.enhancements.AppInfoShareHook;
 import com.s23.enhancements.AppUpdater;
 import com.s23.enhancements.BixbySummaryBridge;
 import com.s23.enhancements.GrantService;
@@ -47,6 +48,7 @@ import com.s23.enhancements.SummaryBackend;
 import com.s23.enhancements.IGrantService;
 import com.s23.enhancements.PermissionGuard;
 import com.s23.enhancements.R;
+import com.s23.enhancements.SamsungWalletCscHook;
 import com.s23.enhancements.SettingsImportValidator;
 import com.s23.enhancements.SettingsMirror;
 import com.s23.enhancements.StatusBarActions;
@@ -110,9 +112,12 @@ public class MainActivity extends AppCompatActivity {
     public static final String KEY_SYSTEM_WIFI_PASSWORDS = "pref_system_show_wifi_passwords";
     public static final String KEY_SYSTEM_FLAG_SECURE = "pref_system_disable_flag_secure";
     public static final String KEY_SYSTEM_ALL_COUNTRY_ISO = "pref_csc_all_country_iso";
+    public static final String KEY_SYSTEM_SAMSUNG_WALLET_CSC = SamsungWalletCscHook.PREF_ENABLED;
+    public static final String KEY_SYSTEM_SAMSUNG_WALLET_REGION = SamsungWalletCscHook.PREF_REGION;
     public static final String KEY_ADB_VPN = AdbVpnHook.PREF;
     public static final String KEY_SYSTEM_TELEMETRY = "pref_system_disable_telemetry";
     public static final String KEY_SYSTEM_APP_INFO_DETAILS = "pref_system_app_info_details";
+    public static final String KEY_SYSTEM_SHARE_APK = AppInfoShareHook.PREF;
     public static final String KEY_SYSTEM_FP_IMPROVE_ACCURACY = "pref_system_fp_improve_accuracy";
     public static final String KEY_AUTO_UPDATE = "pref_app_auto_update";
 
@@ -222,8 +227,8 @@ public class MainActivity extends AppCompatActivity {
             KEY_LOCKSCREEN_CHARGING_INFO,
             KEY_RECENTS_FORCE_STOP, KEY_RECENTS_RESTART, KEY_RECENTS_CLEAR_CACHE, KEY_RECENTS_SCREENSHOT,
             KEY_SYSTEM_CALL_RECORDING, KEY_SYSTEM_WIFI_PASSWORDS,
-            KEY_SYSTEM_FLAG_SECURE, KEY_SYSTEM_ALL_COUNTRY_ISO, KEY_ADB_VPN,
-            KEY_SYSTEM_TELEMETRY, KEY_SYSTEM_APP_INFO_DETAILS,
+            KEY_SYSTEM_FLAG_SECURE, KEY_SYSTEM_ALL_COUNTRY_ISO, KEY_SYSTEM_SAMSUNG_WALLET_CSC, KEY_ADB_VPN,
+            KEY_SYSTEM_TELEMETRY, KEY_SYSTEM_APP_INFO_DETAILS, KEY_SYSTEM_SHARE_APK,
             KEY_SYSTEM_FP_IMPROVE_ACCURACY,
             KEY_BATTERY_INFO,
             KEY_SB_ONE_CONN_ICON, KEY_SB_BACK_BUTTON, KEY_SB_BURN_IN,
@@ -244,6 +249,7 @@ public class MainActivity extends AppCompatActivity {
      * device-local UI state must never be added here. Only keys a hook actually reads belong in it. */
     private static final String[] ALL_STRING_KEYS = {
             SummaryBackend.PREF,
+            KEY_SYSTEM_SAMSUNG_WALLET_REGION,
             KEY_SB_HIDDEN_ICONS,
             KEY_SB_TAP_BATTERY, KEY_SB_LONG_BATTERY,
             KEY_SB_TAP_CLOCK, KEY_SB_LONG_CLOCK,
@@ -585,7 +591,7 @@ public class MainActivity extends AppCompatActivity {
             if (ok) {
                 runOnUiThread(() -> Toast.makeText(this, R.string.toast_adb_tcp_ok,
                         Toast.LENGTH_LONG).show());
-            } else {
+            } else if (shizukuReady()) {
                 mAdbTcpEnable = true;
                 try {
                     Shizuku.bindUserService(grantServiceArgs(), mAdbTcpConnection);
@@ -593,6 +599,9 @@ public class MainActivity extends AppCompatActivity {
                     runOnUiThread(() -> Toast.makeText(this, R.string.toast_adb_tcp_fail,
                             Toast.LENGTH_LONG).show());
                 }
+            } else {
+                runOnUiThread(() -> Toast.makeText(this, R.string.toast_adb_tcp_fail,
+                        Toast.LENGTH_LONG).show());
             }
         }, "s23enh-adb-tcp-root").start();
     }
@@ -727,19 +736,21 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private static boolean defaultFor(String key) {
+    public static boolean defaultFor(String key) {
         if (KEY_CAMERA_SKIP_POSTPROC.equals(key)
                 || KEY_CAMERA_AGGRESSIVE_SKIP.equals(key)
                 || KEY_MYFILES_CLOUD_SUMMARY.equals(key)
                 || KEY_NOTI_HIGHLIGHTS_SUMMARY.equals(key)
                 || KEY_NOTI_PRIORITY.equals(key)
+                || KEY_ADB_VPN.equals(key)
                 || KEY_SB_ONE_CONN_ICON.equals(key)
                 || KEY_SB_BACK_BUTTON.equals(key)
                 || KEY_SB_NET_SPEED.equals(key)
                 || KEY_SB_DOUBLE_TAP_SLEEP.equals(key)
                 || KEY_SB_HIDE_BATTERY_PCT.equals(key)
                 || KEY_NOTIF_AUTO_EXPAND.equals(key)
-                || KEY_NOTIF_GROUPS_ONE_TAP.equals(key)) {
+                || KEY_NOTIF_GROUPS_ONE_TAP.equals(key)
+                || KEY_SYSTEM_SAMSUNG_WALLET_CSC.equals(key)) {
             return false;
         }
         return true;
@@ -756,6 +767,7 @@ public class MainActivity extends AppCompatActivity {
 
     private static String defaultStringFor(String key) {
         if (SummaryBackend.PREF.equals(key)) return SummaryBackend.SAMSUNG;
+        if (KEY_SYSTEM_SAMSUNG_WALLET_REGION.equals(key)) return SamsungWalletCscHook.DEFAULT_REGION;
         if (KEY_SB_HIDDEN_ICONS.equals(key)) return "";
         return StatusBarActions.ACTION_NONE;
     }
@@ -792,6 +804,7 @@ public class MainActivity extends AppCompatActivity {
         private SwitchPreferenceCompat mSbNetSpeedAutoHideSwitch;
         private Preference mSummaryBackendRow;
         private Preference mLocalModelRow;
+        private Preference mWalletRegionRow;
         private PreferenceScreen mRootScreen;
         private PreferenceScreen mDeviceScreen, mAiApiScreen, mCameraScreen;
         private PreferenceScreen mDisplayScreen, mNotificationsScreen, mSystemScreen;
@@ -954,6 +967,9 @@ public class MainActivity extends AppCompatActivity {
                     else ed.putString(key, (String) v);
                 }
                 ed.apply();
+                if (validated.containsKey(KEY_SB_HIDDEN_ICONS)) {
+                    putSecureSetting("icon_blacklist", (String) validated.get(KEY_SB_HIDDEN_ICONS));
+                }
                 host().syncAllPrefsToGlobal();
                 host().markRestartPending();
                 toast(getString(R.string.toast_settings_imported));
@@ -985,6 +1001,7 @@ public class MainActivity extends AppCompatActivity {
             syncLockScreenSummary();
             syncStatusBarSummaries();
             syncVibrateStrengthSummary();
+            syncWalletRegionSummary();
             syncDependencies();
             host().refreshRestartFab();
         }
@@ -1476,8 +1493,16 @@ public class MainActivity extends AppCompatActivity {
             switchPref(cat, ctx, KEY_SYSTEM_WIFI_PASSWORDS, R.string.title_wifi_passwords, R.string.desc_wifi_passwords, true);
             switchPref(cat, ctx, KEY_SYSTEM_FLAG_SECURE, R.string.title_flag_secure, R.string.desc_flag_secure, true);
             switchPref(cat, ctx, KEY_SYSTEM_ALL_COUNTRY_ISO, R.string.title_all_country_iso, R.string.desc_all_country_iso, true);
+            switchPref(cat, ctx, KEY_SYSTEM_SAMSUNG_WALLET_CSC, R.string.title_samsung_wallet_csc, R.string.desc_samsung_wallet_csc, false);
+            mWalletRegionRow = actionPref(cat, ctx, R.string.row_samsung_wallet_region);
+            mWalletRegionRow.setOnPreferenceClickListener(p -> {
+                pickWalletRegion();
+                return true;
+            });
+            syncWalletRegionSummary();
             switchPref(cat, ctx, KEY_SYSTEM_TELEMETRY, R.string.title_telemetry, R.string.desc_telemetry, true);
             switchPref(cat, ctx, KEY_SYSTEM_APP_INFO_DETAILS, R.string.title_app_info_details, R.string.desc_app_info_details, true);
+            switchPref(cat, ctx, KEY_SYSTEM_SHARE_APK, R.string.title_system_share_apk, R.string.desc_system_share_apk, true);
             switchPref(cat, ctx, KEY_SYSTEM_FP_IMPROVE_ACCURACY, R.string.title_fp_improve_accuracy, R.string.desc_fp_improve_accuracy, true);
             switchPref(cat, ctx, KEY_ADB_VPN, R.string.title_adb_vpn, R.string.desc_adb_vpn, false);
 
@@ -1933,12 +1958,53 @@ public class MainActivity extends AppCompatActivity {
             boolean actionOn = prefs().getBoolean(KEY_DISPLAY_ACTION_TIMEOUT, true);
             boolean vibOn = prefs().getBoolean(KEY_SB_TAP_VIBRATE, true);
             boolean netSpeedOn = prefs().getBoolean(KEY_SB_NET_SPEED, false);
+            boolean walletOn = prefs().getBoolean(KEY_SYSTEM_SAMSUNG_WALLET_CSC, false);
             if (mScreenModeRow != null) mScreenModeRow.setEnabled(modeOn);
             if (mScreenTimeoutRow != null) mScreenTimeoutRow.setEnabled(timeoutOn);
             if (mActionTimeoutRow != null) mActionTimeoutRow.setEnabled(actionOn);
             if (mSbVibrateStrengthRow != null) mSbVibrateStrengthRow.setEnabled(vibOn);
             if (mSbNetSpeedModeRow != null) mSbNetSpeedModeRow.setEnabled(netSpeedOn);
             if (mSbNetSpeedAutoHideSwitch != null) mSbNetSpeedAutoHideSwitch.setEnabled(netSpeedOn);
+            if (mWalletRegionRow != null) mWalletRegionRow.setEnabled(walletOn);
+        }
+
+        private static int walletRegionLabelRes(String code) {
+            if ("EUX/DE".equals(code)) return R.string.wallet_region_eux_de;
+            if ("EUX/GB".equals(code)) return R.string.wallet_region_eux_gb;
+            if ("EUX/FR".equals(code)) return R.string.wallet_region_eux_fr;
+            if ("XAA/US".equals(code)) return R.string.wallet_region_xaa_us;
+            return R.string.wallet_region_eux_cz;
+        }
+
+        private void syncWalletRegionSummary() {
+            if (mWalletRegionRow == null) return;
+            String code = prefs().getString(
+                    KEY_SYSTEM_SAMSUNG_WALLET_REGION, SamsungWalletCscHook.DEFAULT_REGION);
+            mWalletRegionRow.setSummary(walletRegionLabelRes(code));
+        }
+
+        private void pickWalletRegion() {
+            final String[] codes = SamsungWalletCscHook.REGION_CODES;
+            final CharSequence[] labels = new CharSequence[codes.length];
+            String cur = prefs().getString(
+                    KEY_SYSTEM_SAMSUNG_WALLET_REGION, SamsungWalletCscHook.DEFAULT_REGION);
+            int checked = 0;
+            for (int i = 0; i < codes.length; i++) {
+                labels[i] = getString(walletRegionLabelRes(codes[i]));
+                if (codes[i].equals(cur)) checked = i;
+            }
+            OneUiDialog.showSingleChoice(
+                    host(),
+                    getString(R.string.row_samsung_wallet_region),
+                    labels,
+                    checked,
+                    index -> {
+                        String chosen = codes[index];
+                        prefs().edit().putString(KEY_SYSTEM_SAMSUNG_WALLET_REGION, chosen).apply();
+                        host().mirrorStringToGlobal(KEY_SYSTEM_SAMSUNG_WALLET_REGION, chosen);
+                        syncWalletRegionSummary();
+                        toast(getString(R.string.toast_saved));
+                    });
         }
 
         // ---------------------------------------------------------- display pickers

@@ -74,14 +74,6 @@ public class HookEntry extends XposedModule {
             "BEAUTY", "SELFIE_CORRECTION"));
     private final java.util.Set<String> mLoggedSkippedChains =
             java.util.concurrent.ConcurrentHashMap.newKeySet();
-    private final java.util.Set<Object> mAiHighResDummyLoaded =
-            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
-    /**
-     * Experimental: load Samsung's dummy AI model instead of the full model when skipping.
-     * DISABLED: on-device testing showed the picture never finishes ("processing" spinner spins
-     * forever). Keep the code for reference; flip to true only with a way to abort safely.
-     */
-    private static final boolean TRY_AI_HIGH_RES_DUMMY_MODEL = false;
 
     /** Aggressive mode: save through Samsung's DRAFT_RECOVERY chain (no AI) instead of the
      * normal post-saving pipeline. Default off; mirrored from the companion app. */
@@ -396,6 +388,8 @@ public class HookEntry extends XposedModule {
                 NotesMyFilesBridge.installNotes(this, cl);
             } else if ("com.sec.android.app.myfiles".equals(pkg)) {
                 NotesMyFilesBridge.installMyFiles(this, cl);
+            } else if (SamsungWalletCscHook.isTargetPackage(pkg)) {
+                SamsungWalletCscHook.install(this, cl, pkg);
             }
         } catch (Throwable t) {
             Log.e(TAG, "Error in onPackageReady for " + pkg, t);
@@ -520,7 +514,7 @@ public class HookEntry extends XposedModule {
                 if (arg instanceof String) {
                     String s = (String) arg;
                     if (s.startsWith("RESOLUTION_")) {
-                        s = s.substring(11).toLowerCase();
+                        s = s.substring(11).toLowerCase(Locale.ROOT);
                     }
                     try {
                         Method valuesMethod = resCls.getMethod("values");
@@ -1041,42 +1035,9 @@ public class HookEntry extends XposedModule {
                 return chain.proceed();
             });
             Log.i(TAG, "Hooked NodeChain.enableNodeChain for post-processing skip");
-            if (TRY_AI_HIGH_RES_DUMMY_MODEL) hookAiHighRes(cl);
             hookDraftRecoverySave(cl);
         } catch (Throwable t) {
             reportIssue("camera", "NodeChain post-processing hook", t);
-        }
-    }
-
-    /**
-     * AI_HIGH_RES cannot be disabled: Samsung uses it to convert the 200 MP RAW10 sensor buffer even
-     * for 12 MP photos. Instead load the built-in dummy model before makeAiHighRes() so the native
-     * command still produces a correctly formatted output buffer without the AI enhancement.
-     */
-    private void hookAiHighRes(ClassLoader cl) {
-        try {
-            Class<?> cls = cl.loadClass(
-                    "com.samsung.android.camera.core2.node.aiHighRes.samsung.SecAiHighResNodeBase");
-            final Method loadDummy = cls.getDeclaredMethod("loadDummyModel");
-            loadDummy.setAccessible(true);
-            hookAllMethods(cls, "makeAiHighRes", chain -> {
-                if (!isSkipPostProcEnabled()) return chain.proceed();
-                Object node = chain.getThisObject();
-                synchronized (mAiHighResDummyLoaded) {
-                    if (mAiHighResDummyLoaded.add(node)) {
-                        try {
-                            loadDummy.invoke(node);
-                            Log.i(TAG, "AI_HIGH_RES: dummy model loaded (AI skipped)");
-                        } catch (Throwable t) {
-                            reportIssue("camera", "AI_HIGH_RES loadDummyModel", t);
-                        }
-                    }
-                }
-                return chain.proceed();
-            });
-            Log.i(TAG, "Hooked SecAiHighResNodeBase#makeAiHighRes for dummy model");
-        } catch (Throwable t) {
-            reportIssue("camera", "AI_HIGH_RES hook", t);
         }
     }
 
@@ -1520,7 +1481,7 @@ public class HookEntry extends XposedModule {
                     if (type == 1) { // Entries
                         boolean hasNever = false;
                         for (CharSequence cs : list) {
-                            String s = cs.toString().toLowerCase();
+                            String s = cs.toString().toLowerCase(Locale.ROOT);
                             if (s.contains("nikdy") || s.contains("never")) {
                                 hasNever = true;
                                 break;

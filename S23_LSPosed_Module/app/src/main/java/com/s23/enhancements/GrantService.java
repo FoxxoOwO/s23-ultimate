@@ -31,23 +31,19 @@ public class GrantService extends IGrantService.Stub {
     private static int run(String[] argv) {
         Process process = null;
         try {
-            process = Runtime.getRuntime().exec(argv);
-            StringBuilder out = new StringBuilder();
+            process = new ProcessBuilder(argv)
+                    .redirectErrorStream(true)
+                    .start();
             try (BufferedReader reader = new BufferedReader(
                     new InputStreamReader(process.getInputStream()))) {
-                String line;
-                while ((line = reader.readLine()) != null) out.append(line).append('\n');
-            }
-            try (BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(process.getErrorStream()))) {
-                String line;
-                while ((line = reader.readLine()) != null) out.append(line).append('\n');
+                while (reader.readLine() != null) {
+                    // Drain merged stdout/stderr without logging command output.
+                }
             }
             int exit = process.waitFor();
-            // Never log the command output: it can contain package/permission details and is not
+            // Never log command output: it can contain package/permission details and is not
             // needed by the UI. The command itself is a fixed array built above.
-            Log.i(TAG, "Shizuku grant " + argv[0] + " -> " + exit
-                    + (exit == 0 ? "" : ": " + out.substring(0, Math.min(120, out.length()))));
+            Log.i(TAG, "Shizuku grant " + argv[0] + " -> " + exit);
             return exit;
         } catch (Throwable t) {
             Log.w(TAG, "Shizuku grant " + argv[0] + " failed: " + t.getMessage());

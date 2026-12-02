@@ -1,13 +1,14 @@
 package com.s23.enhancements;
 
 import android.content.Context;
+import android.database.ContentObserver;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.util.Log;
-import android.view.View;
-import android.view.ViewGroup;
 
-/** EXPERIMENTAL: overrides the framework status_bar_height dimension inside SystemUI so the
- * status bar can be made taller/shorter without editing resources. 0/-1 means system default. */
+/** EXPERIMENTAL: overrides the framework status_bar_height dimension inside SystemUI/system_server
+ * so the status bar can be made taller/shorter without editing resources. 0/-1 means system default. */
 public final class StatusBarHeightHook {
 
     private static final String TAG = "S23Enhancer";
@@ -15,6 +16,8 @@ public final class StatusBarHeightHook {
     private static boolean sIdsResolved;
     private static volatile int sLastLoggedPx = -1;
     private static volatile Object sBarController;
+    private static volatile int sCachedHeightDp = Integer.MIN_VALUE;
+    private static volatile boolean sObserverRegistered;
 
     private StatusBarHeightHook() {
     }
@@ -64,43 +67,10 @@ public final class StatusBarHeightHook {
             Log.w(TAG, "Status bar height hook failed: " + t);
         }
 
-        // Samsung does not always size the bar from the dimen lookup above; force the actual
-        // StatusBarWindowView measurement as well.
-        try {
-            Class<?> barView = cl.loadClass(
-                    "com.android.systemui.statusbar.window.StatusBarWindowView");
-            Class<?> viewCls = cl.loadClass("android.view.View");
-            entry.hookAllMethods(viewCls, "onMeasure", chain -> {
-                Object self = chain.getThisObject();
-                if (!barView.isInstance(self)) return chain.proceed();
-                Object result = chain.proceed();
-                int px = heightPx(entry);
-                if (px > 0 && self instanceof View) {
-                    View view = (View) self;
-                    try {
-                        java.lang.reflect.Method m = View.class.getDeclaredMethod(
-                                "setMeasuredDimension", int.class, int.class);
-                        m.setAccessible(true);
-                        m.invoke(view, view.getMeasuredWidth(), px);
-                    } catch (Throwable ignored) {
-                    }
-                    logOnce(px);
-                }
-                return result;
-            });
-            entry.hookAllMethods(viewCls, "setLayoutParams", chain -> {
-                Object self = chain.getThisObject();
-                if (!barView.isInstance(self)) return chain.proceed();
-                int px = heightPx(entry);
-                if (px > 0 && chain.getArg(0) instanceof ViewGroup.LayoutParams) {
-                    ((ViewGroup.LayoutParams) chain.getArg(0)).height = px;
-                    logOnce(px);
-                }
-                return chain.proceed();
-            });
-            Log.i(TAG, "Hooked StatusBarWindowView measurement for status bar height");
-        } catch (Throwable t) {
-            Log.w(TAG, "StatusBarWindowView height hook failed: " + t);
+        Context ctx = entry.appContext();
+        if (ctx != null) {
+            refreshCachedHeight(ctx);
+            registerObserverOnce(ctx);
         }
     }
 
@@ -135,20 +105,47 @@ public final class StatusBarHeightHook {
             });
             Context ctx = entry.appContext();
             if (ctx != null) {
-                android.database.ContentObserver observer = new android.database.ContentObserver(
-                        new android.os.Handler(android.os.Looper.getMainLooper())) {
-                    @Override
-                    public void onChange(boolean selfChange) {
-                        applyNow();
-                    }
-                };
-                ctx.getContentResolver().registerContentObserver(
-                        Settings.Global.getUriFor(
-                                SettingsMirror.PREFIX + "pref_sb_height_dp"), false, observer);
+                refreshCachedHeight(ctx);
+                registerObserverOnce(ctx);
             }
             Log.i(TAG, "Watching status bar height preference for live refresh");
         } catch (Throwable t) {
             Log.w(TAG, "Live status bar height refresh failed: " + t);
+        }
+    }
+
+    private static void refreshCachedHeight(Context ctx) {
+        if (ctx == null) return;
+        try {
+            sCachedHeightDp = Settings.Global.getInt(ctx.getContentResolver(),
+                    SettingsMirror.PREFIX + "pref_sb_height_dp", -1);
+        } catch (Throwable ignored) {
+            sCachedHeightDp = -1;
+        }
+    }
+
+    private static void registerObserverOnce(Context ctx) {
+        if (ctx == null || sObserverRegistered) return;
+        synchronized (StatusBarHeightHook.class) {
+            if (sObserverRegistered) return;
+            try {
+                final Context appCtx = ctx.getApplicationContext() != null
+                        ? ctx.getApplicationContext() : ctx;
+                ContentObserver observer = new ContentObserver(
+                        new Handler(Looper.getMainLooper())) {
+                    @Override
+                    public void onChange(boolean selfChange) {
+                        refreshCachedHeight(appCtx);
+                        applyNow();
+                    }
+                };
+                appCtx.getContentResolver().registerContentObserver(
+                        Settings.Global.getUriFor(
+                                SettingsMirror.PREFIX + "pref_sb_height_dp"), false, observer);
+                sObserverRegistered = true;
+            } catch (Throwable t) {
+                Log.w(TAG, "registerObserverOnce failed: " + t);
+            }
         }
     }
 
@@ -196,13 +193,12 @@ public final class StatusBarHeightHook {
     }
 
     private static int heightDp(HookEntry entry) {
+        int cached = sCachedHeightDp;
+        if (cached != Integer.MIN_VALUE) return cached;
         Context ctx = entry.appContext();
         if (ctx == null) return 0;
-        try {
-            return Settings.Global.getInt(ctx.getContentResolver(),
-                    SettingsMirror.PREFIX + "pref_sb_height_dp", -1);
-        } catch (Throwable ignored) {
-            return -1;
-        }
+        refreshCachedHeight(ctx);
+        registerObserverOnce(ctx);
+        return sCachedHeightDp == Integer.MIN_VALUE ? -1 : sCachedHeightDp;
     }
 }

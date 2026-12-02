@@ -1,5 +1,6 @@
 package com.s23.enhancements;
 
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.net.ConnectivityManager;
@@ -36,8 +37,10 @@ public final class AdbVpnHook {
     public static void install(HookEntry entry, ClassLoader cl) {
         // 1. Ignore Wi-Fi broadcasts that would reset adb_wifi_enabled to 0.
         try {
-            Class<?> receiver = cl.loadClass(
-                    "com.android.server.adb.AdbDebuggingManager$AdbDebuggingHandler$1");
+            Class<?> receiver = findWifiReceiverClass(cl);
+            if (receiver == null) {
+                throw new ClassNotFoundException("AdbDebuggingHandler BroadcastReceiver not found");
+            }
             entry.hookAllMethods(receiver, "onReceive", chain -> {
                 if (!enabled(entry)) return chain.proceed();
                 Object arg = chain.getArg(1);
@@ -87,5 +90,19 @@ public final class AdbVpnHook {
         } catch (Throwable t) {
             Log.w(TAG, "VPN ADB manager hook failed: " + t);
         }
+    }
+
+    private static Class<?> findWifiReceiverClass(ClassLoader cl) {
+        String base = "com.android.server.adb.AdbDebuggingManager$AdbDebuggingHandler$";
+        for (int i = 1; i <= 6; i++) {
+            try {
+                Class<?> candidate = cl.loadClass(base + i);
+                if (BroadcastReceiver.class.isAssignableFrom(candidate)) {
+                    return candidate;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
     }
 }

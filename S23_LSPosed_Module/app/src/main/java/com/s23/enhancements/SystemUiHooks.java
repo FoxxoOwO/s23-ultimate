@@ -107,6 +107,9 @@ final class SystemUiHooks {
     private static volatile boolean sPrefDoubleTapSleep = false;
     private static volatile boolean sPrefHideBatteryPct = false;
     private static volatile int sPrefPillWidth = -1;
+    private static volatile boolean sPrefNotifAutoExpand = false;
+    private static volatile boolean sPrefNotifGroupsOneTap = false;
+    private static volatile boolean sPrefNotifKeepSilentSmall = true;
     private static Field fPillText;
     private static Field fPillWidth;
     private static Field fPillIcon;
@@ -327,8 +330,9 @@ final class SystemUiHooks {
 
             Method setSys = ctrlCls.getDeclaredMethod("setSystemExpanded", boolean.class);
             module.hook(setSys).intercept(chain -> {
-                boolean openAll = module.isPref(PREF_NOTIF_AUTO_EXPAND, false);
-                boolean groupOpen = module.isPref(PREF_NOTIF_GROUPS_ONE_TAP, false);
+                ensureCache(module);
+                boolean openAll = sPrefNotifAutoExpand;
+                boolean groupOpen = sPrefNotifGroupsOneTap;
                 if (!openAll && !groupOpen) {
                     return chain.proceed();
                 }
@@ -338,14 +342,14 @@ final class SystemUiHooks {
                         boolean isChild = Boolean.TRUE.equals(mRowIsChildInGroup.invoke(row));
                         if (isChild) {
                             if (groupOpen && Boolean.TRUE.equals(mRowIsGroupExpanded.invoke(row))) {
-                                if (!(module.isPref(PREF_NOTIF_KEEP_SILENT_SMALL, true) && isSilentRow(row))) {
+                                if (!(sPrefNotifKeepSilentSmall && isSilentRow(row))) {
                                     Object[] args = chain.getArgs().toArray();
                                     args[0] = Boolean.TRUE;
                                     return chain.proceed(args);
                                 }
                             }
                         } else if (openAll) {
-                            if (!(module.isPref(PREF_NOTIF_KEEP_SILENT_SMALL, true) && isSilentRow(row))) {
+                            if (!(sPrefNotifKeepSilentSmall && isSilentRow(row))) {
                                 Object[] args = chain.getArgs().toArray();
                                 args[0] = Boolean.TRUE;
                                 return chain.proceed(args);
@@ -362,7 +366,8 @@ final class SystemUiHooks {
             Method setKids = rowCls.getDeclaredMethod("setChildrenExpanded", boolean.class);
             module.hook(setKids).intercept(chain -> {
                 Object res = chain.proceed();
-                if (!module.isPref(PREF_NOTIF_GROUPS_ONE_TAP, false)) return res;
+                ensureCache(module);
+                if (!sPrefNotifGroupsOneTap) return res;
                 try {
                     Object summary = chain.getThisObject();
                     boolean open = !chain.getArgs().isEmpty() && Boolean.TRUE.equals(chain.getArg(0));
@@ -371,7 +376,7 @@ final class SystemUiHooks {
                         if (cont != null) {
                             List<?> kids = (List<?>) fAttachedChildren.get(cont);
                             if (kids != null) {
-                                boolean keepSilent = module.isPref(PREF_NOTIF_KEEP_SILENT_SMALL, true);
+                                boolean keepSilent = sPrefNotifKeepSilentSmall;
                                 for (int i = 0; i < kids.size(); i++) {
                                     Object k = kids.get(i);
                                     if (k == null) continue;
@@ -624,6 +629,9 @@ final class SystemUiHooks {
         sPrefDoubleTapSleep = mod.isPref(PREF_SB_DOUBLE_TAP_SLEEP, false);
         sPrefHideBatteryPct = mod.isPref(PREF_SB_HIDE_BATTERY_PCT, false);
         sPrefPillWidth = mod.getIntPref(PREF_SB_PILL_WIDTH, -1);
+        sPrefNotifAutoExpand = mod.isPref(PREF_NOTIF_AUTO_EXPAND, false);
+        sPrefNotifGroupsOneTap = mod.isPref(PREF_NOTIF_GROUPS_ONE_TAP, false);
+        sPrefNotifKeepSilentSmall = mod.isPref(PREF_NOTIF_KEEP_SILENT_SMALL, true);
         for (String target : ACTION_TARGETS) {
             String tapKey = PREF_SB_TAP_PREFIX + target;
             String longKey = PREF_SB_LONG_PREFIX + target;

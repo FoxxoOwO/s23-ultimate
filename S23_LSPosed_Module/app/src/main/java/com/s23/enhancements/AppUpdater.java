@@ -49,6 +49,7 @@ public final class AppUpdater {
     private static final String KEY_LAST_CHECK_MS = "pref_app_last_update_check_ms";
     private static final long CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L;
     private static final int TIMEOUT_MS = 10_000;
+    private static final long MAX_APK_BYTES = 150L * 1024L * 1024L;
     private static final AtomicBoolean sChecking = new AtomicBoolean(false);
     private static final AtomicBoolean sDownloading = new AtomicBoolean(false);
 
@@ -240,8 +241,7 @@ public final class AppUpdater {
                     Toast.LENGTH_LONG).show();
             return;
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                && !activity.getPackageManager().canRequestPackageInstalls()) {
+        if (!activity.getPackageManager().canRequestPackageInstalls()) {
             Toast.makeText(activity, R.string.update_perm_required, Toast.LENGTH_LONG).show();
             Intent perm = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                     Uri.parse("package:" + activity.getPackageName()));
@@ -272,8 +272,13 @@ public final class AppUpdater {
                 try (InputStream in = conn.getInputStream();
                      OutputStream out = new FileOutputStream(apkFile, false)) {
                     byte[] buf = new byte[16384];
+                    long total = 0L;
                     int n;
                     while ((n = in.read(buf)) > 0) {
+                        total += n;
+                        if (total > MAX_APK_BYTES) {
+                            throw new SecurityException("APK exceeds maximum allowed size");
+                        }
                         out.write(buf, 0, n);
                     }
                 }
@@ -462,7 +467,7 @@ public final class AppUpdater {
         String cur = urlStr;
         for (int i = 0; i <= maxRedirects; i++) {
             if (!isAllowedDownloadUrl(cur)) {
-                throw new SecurityException("Disallowed update URL: " + cur);
+                throw new SecurityException("Disallowed update URL");
             }
             HttpURLConnection conn = (HttpURLConnection) new URL(cur).openConnection();
             conn.setInstanceFollowRedirects(false);

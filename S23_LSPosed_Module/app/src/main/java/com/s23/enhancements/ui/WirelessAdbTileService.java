@@ -1,5 +1,6 @@
 package com.s23.enhancements.ui;
 
+import android.database.ContentObserver;
 import android.service.quicksettings.Tile;
 import android.service.quicksettings.TileService;
 import android.widget.Toast;
@@ -10,9 +11,21 @@ import com.s23.enhancements.R;
 /** Quick Settings tile toggling wireless debugging (Android 11+). */
 public final class WirelessAdbTileService extends TileService {
 
+    private ContentObserver mObserver;
+
     @Override
     public void onStartListening() {
         updateTile();
+        if (mObserver == null) {
+            mObserver = AdbTiles.registerObserver(
+                    this, AdbTiles.ADB_WIFI_ENABLED, this::updateTile);
+        }
+    }
+
+    @Override
+    public void onStopListening() {
+        AdbTiles.unregisterObserver(this, mObserver);
+        mObserver = null;
     }
 
     @Override

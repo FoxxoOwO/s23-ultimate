@@ -1,17 +1,20 @@
 package com.s23.enhancements;
 
+import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.drawable.Drawable;
 import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.util.Log;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.LinearLayout;
-import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
-import android.util.Log;
 import android.widget.Toast;
 
 import java.lang.reflect.Field;
@@ -27,11 +30,22 @@ import java.util.ArrayList;
 public final class AppInfoShareHook {
 
     private static final String TAG = "S23Enhancer";
+    public static final String PREF = "pref_system_share_apk";
     private static final String KEY = "s23enh_share_apk";
     private static volatile String sPackage;
     private static volatile Object sFallbackRow;
 
     private AppInfoShareHook() {
+    }
+
+    public static boolean isEnabled(Context ctx) {
+        if (ctx == null) return true;
+        try {
+            return Settings.Global.getInt(ctx.getContentResolver(),
+                    SettingsMirror.PREFIX + PREF, 1) != 0;
+        } catch (Throwable ignored) {
+            return true;
+        }
     }
 
     public static void install(HookEntry entry, ClassLoader cl) {
@@ -50,9 +64,25 @@ public final class AppInfoShareHook {
             entry.hookAllMethods(fragment, "onResume", chain -> {
                 Object result = chain.proceed();
                 try {
-                    Object activity = chain.getThisObject().getClass().getMethod("getActivity").invoke(chain.getThisObject());
+                    Object frag = chain.getThisObject();
+                    Context ctx = (Context) frag.getClass().getMethod("getContext").invoke(frag);
+                    if (!isEnabled(ctx)) return result;
+                    String pkg = stringField(frag, "mPackageName");
+                    if (pkg != null && !pkg.isEmpty()) {
+                        sPackage = pkg;
+                    } else {
+                        pkg = sPackage;
+                    }
+                    if (pkg == null || pkg.isEmpty()) return result;
+                    Object screen = frag.getClass().getMethod("getPreferenceScreen").invoke(frag);
+                    if (screen != null) {
+                        sFallbackRow = screen.getClass()
+                                .getMethod("findPreference", CharSequence.class)
+                                .invoke(screen, KEY);
+                    }
+                    Object activity = frag.getClass().getMethod("getActivity").invoke(frag);
                     if (activity instanceof android.app.Activity) {
-                        addNavItem((android.app.Activity) activity);
+                        addNavItem((android.app.Activity) activity, pkg);
                     }
                 } catch (Throwable t) {
                     Log.w(TAG, "onResume share injection failed: " + t);
@@ -74,6 +104,7 @@ public final class AppInfoShareHook {
                     View view = (View) holder.getClass().getField("itemView").get(holder);
                     Context ctx = (Context) chain.getThisObject().getClass()
                             .getMethod("getContext").invoke(chain.getThisObject());
+                    if (!isEnabled(ctx)) return result;
                     String pkg = sPackage;
                     if (view != null && ctx != null && pkg != null
                             && injectButton(view, ctx, pkg)) {
@@ -91,6 +122,7 @@ public final class AppInfoShareHook {
 
     private static void addRow(Object fragment) throws Exception {
         Context ctx = (Context) fragment.getClass().getMethod("getContext").invoke(fragment);
+        if (!isEnabled(ctx)) return;
         Object screen = fragment.getClass().getMethod("getPreferenceScreen").invoke(fragment);
         if (ctx == null || screen == null) return;
         String pkg = stringField(fragment, "mPackageName");
@@ -104,7 +136,7 @@ public final class AppInfoShareHook {
 
         Object pref = prefCls.getConstructor(Context.class).newInstance(ctx);
         prefCls.getMethod("setKey", String.class).invoke(pref, KEY);
-        prefCls.getMethod("setTitle", CharSequence.class).invoke(pref, label(ctx));
+        prefCls.getMethod("setTitle", CharSequence.class).invoke(pref, shareLabel(ctx));
         prefCls.getMethod("setOrder", int.class).invoke(pref, 9999);
 
         Class<?> listenerCls = clickListener(prefCls);
@@ -130,7 +162,8 @@ public final class AppInfoShareHook {
 
     /** Open / Uninstall / Force stop live in a BottomNavigationView, not in the preference list.
      * Insert Share as the second item so the order is Open | Share | Uninstall | (Archive). */
-    private static void addNavItem(android.app.Activity activity) {
+    private static void addNavItem(android.app.Activity activity, String pkg) {
+        if (!isEnabled(activity) || pkg == null || pkg.isEmpty()) return;
         View decor = activity.getWindow().getDecorView();
         View nav = findNav(decor);
         if (nav == null) {
@@ -148,18 +181,20 @@ public final class AppInfoShareHook {
             for (Object existing : menuItems) {
                 Object id = existing.getClass().getMethod("getItemId").invoke(existing);
                 if (id instanceof Integer && (Integer) id == NAV_ID) {
+                    bindMenuClickListener(existing, activity, pkg);
                     hideFallback();
                     return;
                 }
             }
             Object item = menu.getClass().getMethod(
                     "add", int.class, int.class, int.class, CharSequence.class)
-                    .invoke(menu, 0, NAV_ID, 0, label(activity));
+                    .invoke(menu, 0, NAV_ID, 0, shareLabel(activity));
             // MenuBuilder sorts by order; put the new item directly after Open.
             try {
+                @SuppressWarnings("unchecked")
                 java.util.List<Object> items = (java.util.List<Object>) itemsField.get(menu);
                 items.remove(item);
-                items.add(1, item);
+                items.add(clampNavInsertIndex(items.size()), item);
             } catch (Throwable ignored) {
             }
             try {
@@ -177,24 +212,14 @@ public final class AppInfoShareHook {
             } catch (Throwable ignored) {
             }
             try {
-                Context ours = activity.createPackageContext("com.s23.enhancements", 0);
-                android.graphics.drawable.Drawable icon = ours.getDrawable(R.drawable.ic_share);
-                item.getClass().getMethod("setIcon", android.graphics.drawable.Drawable.class)
-                        .invoke(item, icon);
+                Drawable icon = shareIcon(activity);
+                if (icon != null) {
+                    item.getClass().getMethod("setIcon", Drawable.class)
+                            .invoke(item, icon);
+                }
             } catch (Throwable ignored) {
             }
-            Class<?> listenerCls = Class.forName("android.view.MenuItem$OnMenuItemClickListener",
-                    false, MenuItem.class.getClassLoader());
-            Object listener = Proxy.newProxyInstance(listenerCls.getClassLoader(),
-                    new Class[]{listenerCls}, (proxy, method, args) -> {
-                        if ("onMenuItemClick".equals(method.getName())) {
-                            share(activity, sPackage);
-                            return Boolean.TRUE;
-                        }
-                        return Boolean.FALSE;
-                    });
-            item.getClass().getMethod("setOnMenuItemClickListener", listenerCls)
-                    .invoke(item, listener);
+            bindMenuClickListener(item, activity, pkg);
             try {
                 java.lang.reflect.Field menuViewField = findField(nav.getClass(), "menuView");
                 menuViewField.setAccessible(true);
@@ -231,6 +256,26 @@ public final class AppInfoShareHook {
         } catch (Throwable t) {
             Log.w(TAG, "Nav share item failed: " + t);
         }
+    }
+
+    static int clampNavInsertIndex(int size) {
+        return size <= 0 ? 0 : 1;
+    }
+
+    private static void bindMenuClickListener(Object item, android.app.Activity activity, String pkg)
+            throws Exception {
+        Class<?> listenerCls = Class.forName("android.view.MenuItem$OnMenuItemClickListener",
+                false, MenuItem.class.getClassLoader());
+        Object listener = Proxy.newProxyInstance(listenerCls.getClassLoader(),
+                new Class[]{listenerCls}, (proxy, method, args) -> {
+                    if ("onMenuItemClick".equals(method.getName())) {
+                        share(activity, pkg);
+                        return Boolean.TRUE;
+                    }
+                    return Boolean.FALSE;
+                });
+        item.getClass().getMethod("setOnMenuItemClickListener", listenerCls)
+                .invoke(item, listener);
     }
 
     private static java.lang.reflect.Field findField(Class<?> type, String name) {
@@ -277,10 +322,14 @@ public final class AppInfoShareHook {
         ViewGroup row = findButtonRow((ViewGroup) root);
         if (row == null) return false;
         for (int i = 0; i < row.getChildCount(); i++) {
-            if ("s23enh_share_button".equals(row.getChildAt(i).getTag())) return true;
+            View existing = row.getChildAt(i);
+            if ("s23enh_share_button".equals(existing.getTag())) {
+                existing.setOnClickListener(v -> share(ctx, pkg));
+                return true;
+            }
         }
         Button button = new Button(ctx);
-        button.setText(label(ctx));
+        button.setText(shareLabel(ctx));
         button.setTag("s23enh_share_button");
         button.setLayoutParams(new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
@@ -362,12 +411,18 @@ public final class AppInfoShareHook {
         return null;
     }
 
-    private static String label(Context ctx) {
+    static String shareLabel(Context ctx) {
+        return HookEntry.isCzech(ctx) ? "Sdílet" : "Share";
+    }
+
+    static Drawable shareIcon(Context ctx) {
         try {
             Context ours = ctx.createPackageContext("com.s23.enhancements", 0);
-            return ours.getString(R.string.title_share_apk);
-        } catch (Throwable t) {
-            return "Share APK";
+            int id = ours.getResources().getIdentifier(
+                    "ic_share", "drawable", "com.s23.enhancements");
+            return ours.getDrawable(id != 0 ? id : R.drawable.ic_share);
+        } catch (Throwable ignored) {
+            return null;
         }
     }
 
@@ -378,10 +433,15 @@ public final class AppInfoShareHook {
 
     private static void share(Context ctx, String pkg) {
         Handler main = new Handler(Looper.getMainLooper());
+        String shareFailed = HookEntry.isCzech(ctx) ? "Sdílení APK selhalo" : "APK share failed";
+        String prepareFailed = HookEntry.isCzech(ctx)
+                ? "Příprava APK selhala" : "APK prepare failed";
+        String title = shareLabel(ctx);
         // The provider copies every split of the APK (tens of MB). Doing that on the caller's
         // UI thread froze Settings/launcher long enough to risk an ANR, so prepare off-thread.
         new Thread(() -> {
             final ArrayList<String> values;
+            final String mime;
             try {
                 Bundle extras = new Bundle();
                 extras.putString(LocalSummaryProvider.ARG_PACKAGE, pkg);
@@ -389,35 +449,35 @@ public final class AppInfoShareHook {
                         LocalSummaryProvider.METHOD_SHARE_APK, null, extras);
                 values = result == null ? null
                         : result.getStringArrayList(LocalSummaryProvider.RES_URIS);
+                String resMime = result == null ? null
+                        : result.getString(LocalSummaryProvider.RES_MIME);
+                mime = (resMime == null || resMime.isEmpty())
+                        ? LocalSummaryProvider.MIME_APK
+                        : resMime;
             } catch (Throwable t) {
                 Log.w(TAG, "APK share failed: " + t);
-                main.post(() -> Toast.makeText(ctx, "APK share failed", Toast.LENGTH_SHORT).show());
+                main.post(() -> Toast.makeText(ctx, shareFailed, Toast.LENGTH_SHORT).show());
                 return;
             }
             if (values == null || values.isEmpty()) {
-                main.post(() -> Toast.makeText(ctx, "APK prepare failed", Toast.LENGTH_SHORT).show());
+                main.post(() -> Toast.makeText(ctx, prepareFailed, Toast.LENGTH_SHORT).show());
                 return;
             }
-            Intent intent;
-            if (values.size() == 1) {
-                intent = new Intent(Intent.ACTION_SEND)
-                        .putExtra(Intent.EXTRA_STREAM, Uri.parse(values.get(0)));
-            } else {
-                ArrayList<Uri> uris = new ArrayList<>();
-                for (String value : values) uris.add(Uri.parse(value));
-                intent = new Intent(Intent.ACTION_SEND_MULTIPLE)
-                        .putExtra(Intent.EXTRA_STREAM, uris);
-            }
-            intent.setType("application/vnd.android.package-archive");
+            Uri uri = Uri.parse(values.get(0));
+            ClipData clip = ClipData.newRawUri(title, uri);
+            Intent intent = new Intent(Intent.ACTION_SEND)
+                    .putExtra(Intent.EXTRA_STREAM, uri);
+            intent.setClipData(clip);
+            intent.setType(mime);
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-            final Intent chooser = Intent.createChooser(intent, label(ctx));
+            final Intent chooser = Intent.createChooser(intent, title);
             chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             main.post(() -> {
                 try {
                     ctx.startActivity(chooser);
                 } catch (Throwable t) {
                     Log.w(TAG, "APK share failed: " + t);
-                    Toast.makeText(ctx, "APK share failed", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(ctx, shareFailed, Toast.LENGTH_SHORT).show();
                 }
             });
         }, "s23enh-apk-share").start();

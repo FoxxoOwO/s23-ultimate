@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInstaller;
+import android.os.Build;
 import android.util.Log;
 import android.widget.Toast;
 
@@ -19,8 +20,14 @@ public final class UpdateInstallReceiver extends BroadcastReceiver {
         if (context == null || intent == null) return;
         int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-            @SuppressWarnings("deprecation")
-            Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+            Intent confirm;
+            if (Build.VERSION.SDK_INT >= 33) {
+                confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent.class);
+            } else {
+                @SuppressWarnings("deprecation")
+                Intent legacy = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+                confirm = legacy;
+            }
             if (confirm != null) {
                 confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 try {

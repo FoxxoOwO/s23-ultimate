@@ -23,14 +23,23 @@ import com.google.mediapipe.tasks.text.textsummarizer.TextSummarizer;
 import com.google.mediapipe.tasks.text.textsummarizer.TextSummarizerResult;
 import com.google.mediapipe.tasks.text.textsummarizer.TextSummarizer.TextSummarizerOptions;
 
+import java.io.BufferedOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.zip.CRC32;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 /**
  * EXPERIMENTAL on-device summarization backend.
@@ -61,6 +70,9 @@ public final class LocalSummaryProvider extends ContentProvider {
     public static final String ARG_PACKAGE = "package";
     public static final String RES_SCS_AT = "scs_at";
     public static final String RES_URIS = "uris";
+    public static final String RES_MIME = "mime";
+    public static final String MIME_APK = "application/vnd.android.package-archive";
+    public static final String MIME_APKS = "application/octet-stream";
     public static final String ARG_TEXT = "text";
     public static final String ARG_RESULT_RECEIVER = "result_receiver";
     public static final String RES_OK = "ok";
@@ -203,17 +215,22 @@ public final class LocalSummaryProvider extends ContentProvider {
     private boolean callerAllowed(String method) {
         int uid = Binder.getCallingUid();
         if (uid == Process.myUid() || uid == 1000) return true;
+        PackageManager pm = getContext().getPackageManager();
+        if (uidMatchesPackage(pm, "com.sec.android.app.myfiles", uid)
+                || uidMatchesPackage(pm, "com.samsung.android.app.notes", uid)
+                || uidMatchesPackage(pm, "com.samsung.android.bixby.agent", uid)
+                || uidMatchesPackage(pm, "com.android.settings", uid)) {
+            return true;
+        }
+        // The launcher's long-press row only ever asks for an APK copy.
+        return METHOD_SHARE_APK.equals(method)
+                && uidMatchesPackage(pm, "com.sec.android.app.launcher", uid);
+    }
+
+    static boolean uidMatchesPackage(PackageManager pm, String pkg, int uid) {
+        if (pm == null || pkg == null) return false;
         try {
-            PackageManager pm = getContext().getPackageManager();
-            if (pm.getPackageUid("com.sec.android.app.myfiles", 0) == uid
-                    || pm.getPackageUid("com.samsung.android.app.notes", 0) == uid
-                    || pm.getPackageUid("com.samsung.android.bixby.agent", 0) == uid
-                    || pm.getPackageUid("com.android.settings", 0) == uid) {
-                return true;
-            }
-            // The launcher's long-press row only ever asks for an APK copy.
-            return METHOD_SHARE_APK.equals(method)
-                    && pm.getPackageUid("com.sec.android.app.launcher", 0) == uid;
+            return pm.getPackageUid(pkg, 0) == uid;
         } catch (Throwable ignored) {
             return false;
         }
@@ -245,22 +262,27 @@ public final class LocalSummaryProvider extends ContentProvider {
                     long cutoff = System.currentTimeMillis() - 10 * 60_000L;
                     for (File f : stale) if (f.lastModified() < cutoff) f.delete();
                 }
-                ArrayList<String> sources = new ArrayList<>();
-                sources.add(info.sourceDir);
-                if (info.splitSourceDirs != null) {
-                    for (String split : info.splitSourceDirs) sources.add(split);
+                File baseApk = new File(info.sourceDir);
+                File[] splitApks = null;
+                if (info.splitSourceDirs != null && info.splitSourceDirs.length > 0) {
+                    ArrayList<File> splits = new ArrayList<>(info.splitSourceDirs.length);
+                    for (String split : info.splitSourceDirs) {
+                        if (split != null && !split.isEmpty()) {
+                            splits.add(new File(split));
+                        }
+                    }
+                    if (!splits.isEmpty()) {
+                        splitApks = splits.toArray(new File[0]);
+                    }
                 }
-                ArrayList<String> uris = new ArrayList<>();
-                for (int i = 0; i < sources.size(); i++) {
-                    File target = new File(dir, pkg + "_" + i + ".apk");
-                    Files.copy(new File(sources.get(i)).toPath(), target.toPath(),
-                            StandardCopyOption.REPLACE_EXISTING);
-                    uris.add(FileProvider.getUriForFile(getContext(),
-                            getContext().getPackageName() + ".fileprovider", target).toString());
-                }
+                File target = prepareShareFile(dir, pkg, baseApk, splitApks);
+                ArrayList<String> uris = new ArrayList<>(1);
+                uris.add(FileProvider.getUriForFile(getContext(),
+                        getContext().getPackageName() + ".fileprovider", target).toString());
                 out.putStringArrayList(RES_URIS, uris);
+                out.putString(RES_MIME, target.getName().endsWith(".apks") ? MIME_APKS : MIME_APK);
                 out.putBoolean(RES_OK, true);
-                Log.i(TAG, "Prepared " + uris.size() + " APK URI(s) for " + pkg);
+                Log.i(TAG, "Prepared " + target.getName() + " for " + pkg);
             } catch (Throwable t) {
                 out.putBoolean(RES_OK, false);
                 out.putString(RES_ERROR, String.valueOf(t.getMessage()));
@@ -308,9 +330,7 @@ public final class LocalSummaryProvider extends ContentProvider {
             executor.execute(() -> {
                 Bundle res = new Bundle();
                 String summary = AiApiClient.summarize(getContext(), text);
-                boolean ok = summary != null && !summary.isEmpty()
-                        && !summary.startsWith("AI API error:")
-                        && !summary.startsWith("AI API key not configured");
+                boolean ok = !AiApiClient.isErrorOutput(summary);
                 res.putBoolean(RES_OK, ok);
                 res.putString(ok ? RES_SUMMARY : RES_ERROR, summary);
                 target.send(0, res);
@@ -382,6 +402,73 @@ public final class LocalSummaryProvider extends ContentProvider {
     @Override
     public int delete(Uri uri, String selection, String[] args) {
         return 0;
+    }
+
+    static File prepareShareFile(File dir, String pkg, File baseApk, File[] splitApks)
+            throws IOException {
+        if (!dir.exists() && !dir.mkdirs()) {
+            throw new IOException("mkdir failed: " + dir);
+        }
+        if (splitApks == null || splitApks.length == 0) {
+            File target = new File(dir, pkg + ".apk");
+            Files.copy(baseApk.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            return target;
+        }
+        File target = new File(dir, pkg + ".apks");
+        File tmp = new File(dir, pkg + ".apks.tmp");
+        try {
+            try (ZipOutputStream zos = new ZipOutputStream(
+                    new BufferedOutputStream(new FileOutputStream(tmp)))) {
+                Set<String> usedNames = new HashSet<>();
+                usedNames.add("base.apk");
+                addStoredZipEntry(zos, baseApk, "base.apk");
+                for (int i = 0; i < splitApks.length; i++) {
+                    File split = splitApks[i];
+                    if (split == null) continue;
+                    String entryName = split.getName();
+                    if (entryName.isEmpty() || !usedNames.add(entryName)) {
+                        entryName = "split_" + i + ".apk";
+                        while (!usedNames.add(entryName)) {
+                            entryName = "split_" + i + "_" + usedNames.size() + ".apk";
+                        }
+                    }
+                    addStoredZipEntry(zos, split, entryName);
+                }
+            }
+            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            return target;
+        } catch (Throwable t) {
+            tmp.delete();
+            if (t instanceof IOException) throw (IOException) t;
+            throw new IOException(t);
+        }
+    }
+
+    private static void addStoredZipEntry(ZipOutputStream zos, File src, String entryName)
+            throws IOException {
+        CRC32 crc = new CRC32();
+        long size = 0;
+        byte[] buf = new byte[64 * 1024];
+        try (FileInputStream in = new FileInputStream(src)) {
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                crc.update(buf, 0, n);
+                size += n;
+            }
+        }
+        ZipEntry entry = new ZipEntry(entryName);
+        entry.setMethod(ZipEntry.STORED);
+        entry.setSize(size);
+        entry.setCompressedSize(size);
+        entry.setCrc(crc.getValue());
+        zos.putNextEntry(entry);
+        try (FileInputStream in = new FileInputStream(src)) {
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                zos.write(buf, 0, n);
+            }
+        }
+        zos.closeEntry();
     }
 
     @Override

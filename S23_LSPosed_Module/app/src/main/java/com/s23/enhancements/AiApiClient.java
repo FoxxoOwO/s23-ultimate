@@ -8,9 +8,11 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.InetAddress;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
@@ -35,9 +37,10 @@ public final class AiApiClient {
             "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent";
     public static final String DEFAULT_OPENAI_URL =
             "https://api.groq.com/openai/v1/chat/completions";
-    public static final String DEFAULT_MODEL = "gemini-3.8-flash";
+    public static final String DEFAULT_MODEL = "gemini-2.5-flash";
     public static final String DEFAULT_PROMPT =
             "Summarize the following text in 1-2 sentences. Return only the summary.";
+    private static final int MAX_RESPONSE_CHARS = 512 * 1024;
 
     private AiApiClient() {
     }
@@ -69,10 +72,41 @@ public final class AiApiClient {
         return new Config(dialect, url, model, key, prompt);
     }
 
+    public static boolean isErrorOutput(String summary) {
+        return summary == null
+                || summary.isEmpty()
+                || summary.startsWith("AI API error:")
+                || summary.startsWith("AI API key not configured")
+                || summary.startsWith("AI API URL not configured");
+    }
+
+    static boolean isAllowedEndpointUrl(String urlStr) {
+        if (urlStr == null || urlStr.trim().isEmpty()) return false;
+        try {
+            URL u = new URL(urlStr.trim());
+            String scheme = u.getProtocol();
+            String host = u.getHost();
+            if (host == null || host.isEmpty()) return false;
+            if ("https".equalsIgnoreCase(scheme)) return true;
+            if (!"http".equalsIgnoreCase(scheme)) return false;
+            String h = host.toLowerCase(Locale.ROOT);
+            if ("localhost".equals(h) || "127.0.0.1".equals(h)
+                    || "::1".equals(h) || "[::1]".equals(h)) {
+                return true;
+            }
+            return InetAddress.getByName(h).isLoopbackAddress();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     public static String summarize(Context ctx, String text) {
         Config c = config(ctx);
         if (c.apiKey == null || c.apiKey.isEmpty()) return "AI API key not configured";
         if (c.url == null || c.url.isEmpty()) return "AI API URL not configured";
+        if (!isAllowedEndpointUrl(c.url)) {
+            return "AI API error: HTTPS required for non-local endpoint";
+        }
         try {
             String raw = DIALECT_GEMINI.equals(c.dialect)
                     ? callGemini(c, text) : callOpenAi(c, text);
@@ -161,15 +195,26 @@ public final class AiApiClient {
         }
         int code = conn.getResponseCode();
         String response;
-        try (BufferedReader r = new BufferedReader(new InputStreamReader(
-                code >= 400 ? conn.getErrorStream() : conn.getInputStream(),
-                StandardCharsets.UTF_8))) {
-            StringBuilder sb = new StringBuilder();
-            String line;
-            while ((line = r.readLine()) != null) sb.append(line);
-            response = sb.toString();
-        } finally {
+        InputStream stream = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
+        if (stream == null) {
             conn.disconnect();
+            response = "";
+        } else {
+            try (BufferedReader r = new BufferedReader(
+                    new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                StringBuilder sb = new StringBuilder();
+                char[] buf = new char[4096];
+                int n;
+                while ((n = r.read(buf)) != -1) {
+                    if (sb.length() + n > MAX_RESPONSE_CHARS) {
+                        throw new IllegalStateException("AI API response too large");
+                    }
+                    sb.append(buf, 0, n);
+                }
+                response = sb.toString();
+            } finally {
+                conn.disconnect();
+            }
         }
         if (code >= 400) throw new HttpStatusException(code, response);
         return response;
