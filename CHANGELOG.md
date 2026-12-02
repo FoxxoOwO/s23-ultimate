@@ -2,6 +2,13 @@
 
 All notable changes to **S23 Enhancer** are documented in this file.
 
+## [3.6] - 2026-12-02
+
+### Added
+- **App Lock**: lock user-selected apps behind system biometrics or device PIN/pattern/password (`BiometricPrompt`, `FLAG_SECURE`, `singleInstance`), with selectable re-lock timing (*Until next phone lock* vs. *Until leaving the app*), biometric authentication required before disabling or editing App Lock settings, and live SystemUI foreground detection via `TaskStackChangeListeners` + `ShellTaskOrganizer` (no reboot needed, live `Settings.Global` sync).
+- **Black background in One-handed mode**: new opt-in Display switch (`OneHandedModeHook`) replacing the wallpaper around the reduced screen in `com.sec.android.easyonehand` (`EOHBackgroundView`) with solid black; added `com.sec.android.easyonehand` to the recommended LSPosed scope (`scope.list` and `arrays.xml`).
+- **Restart all patched apps**: new System action (`PatchedAppRestarter` + root / Shizuku `IGrantService.restartPatchedApps` fallback) that restarts all hooked apps and bound services derived from `R.array.xposed_scope` (safely excluding `system`, `android`, `com.android.phone`, and self) and restarts SystemUI last.
+
 ## [3.5] - 2026-12-02
 
 ### Added

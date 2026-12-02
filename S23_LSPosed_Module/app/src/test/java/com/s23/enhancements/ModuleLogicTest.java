@@ -315,4 +315,134 @@ public class ModuleLogicTest {
         // KEY_ADB_VPN must default to false to match the UI switch.
         assertFalse(MainActivity.defaultFor(MainActivity.KEY_ADB_VPN));
     }
+
+    @Test
+    public void testAppLockPolicy() {
+        // Empty / invalid CSV inputs and self-exclusion.
+        assertTrue(AppLockPolicy.parsePackages(null).isEmpty());
+        assertTrue(AppLockPolicy.parsePackages(" , ").isEmpty());
+        Set<String> parsed = AppLockPolicy.parsePackages(
+                "com.example.bank, com.s23.enhancements , com.example.mail ");
+        assertEquals(new HashSet<>(Arrays.asList("com.example.bank", "com.example.mail")), parsed);
+
+        AppLockPolicy policy = new AppLockPolicy();
+        policy.updateConfig(false, AppLockPolicy.MODE_UNTIL_SCREEN_OFF, parsed);
+        assertEquals(null, policy.onForegroundPackage("com.example.bank", 1000L));
+
+        // MODE_UNTIL_SCREEN_OFF: prompt -> debounce -> unlock -> switch away -> return without re-prompt -> screen off resets.
+        policy.updateConfig(true, AppLockPolicy.MODE_UNTIL_SCREEN_OFF, parsed);
+        String nonce1 = policy.onForegroundPackage("com.example.bank", 2000L);
+        assertTrue(nonce1 != null && !nonce1.isEmpty());
+        assertEquals(null, policy.onForegroundPackage("com.example.bank", 2500L)); // 1500 ms debounce
+        String nonce1Retry = policy.onForegroundPackage("com.example.bank", 4000L);
+        assertTrue(nonce1Retry != null && !nonce1Retry.equals(nonce1));
+
+        // Invalid & stale nonces rejected; valid nonce accepted once (no replay).
+        assertFalse(policy.onUnlocked("com.example.bank", nonce1));
+        assertFalse(policy.onUnlocked("com.example.mail", nonce1Retry));
+        assertTrue(policy.onUnlocked("com.example.bank", nonce1Retry));
+        assertFalse(policy.onUnlocked("com.example.bank", nonce1Retry));
+
+        // Transient packages (e.g. own lock prompt, SystemUI, biometric dialog) must not lock or disrupt state.
+        assertEquals(null, policy.onForegroundPackage("com.s23.enhancements", 4100L));
+        assertEquals(null, policy.onForegroundPackage("com.android.systemui", 4200L));
+        assertEquals(null, policy.onForegroundPackage("com.other.launcher", 5000L));
+        assertEquals(null, policy.onForegroundPackage("com.example.bank", 6000L));
+
+        // Screen off clears all unlocked sessions.
+        policy.onScreenOff();
+        String nonce2 = policy.onForegroundPackage("com.example.bank", 7000L);
+        assertTrue(nonce2 != null && policy.onUnlocked("com.example.bank", nonce2));
+
+        // MODE_ON_LEAVE: transient packages preserve session, real switch re-locks previous app.
+        policy.updateConfig(true, AppLockPolicy.MODE_ON_LEAVE, parsed);
+        assertEquals(null, policy.onForegroundPackage("com.samsung.android.biometrics.app.setting", 7500L));
+        assertEquals(null, policy.onForegroundPackage("com.example.bank", 8000L));
+        assertEquals(null, policy.onForegroundPackage("com.other.launcher", 9000L));
+        String nonce3 = policy.onForegroundPackage("com.example.bank", 10000L);
+        assertTrue(nonce3 != null);
+
+        // UI defaults and import validator accept all App Lock keys.
+        assertFalse(MainActivity.defaultFor(MainActivity.KEY_APPLOCK_ENABLED));
+        assertFalse(AppLockHook.isUsableAppContext(null));
+        Set<String> booleans = new HashSet<>(Arrays.asList(AppLockPolicy.PREF_ENABLED));
+        Set<String> ints = new HashSet<>(Arrays.asList(AppLockPolicy.PREF_MODE));
+        Set<String> strings = new HashSet<>(Arrays.asList(AppLockPolicy.PREF_PACKAGES));
+        Map<String, Object> raw = new LinkedHashMap<>();
+        raw.put(AppLockPolicy.PREF_ENABLED, true);
+        raw.put(AppLockPolicy.PREF_MODE, AppLockPolicy.MODE_ON_LEAVE);
+        raw.put(AppLockPolicy.PREF_PACKAGES, "com.example.bank,com.example.mail");
+        Map<String, Object> validated = SettingsImportValidator.validate(raw, booleans, ints, strings);
+        assertEquals(Boolean.TRUE, validated.get(AppLockPolicy.PREF_ENABLED));
+        assertEquals(AppLockPolicy.MODE_ON_LEAVE, validated.get(AppLockPolicy.PREF_MODE));
+        assertEquals("com.example.bank,com.example.mail", validated.get(AppLockPolicy.PREF_PACKAGES));
+    }
+
+    @Test
+    public void testOneHandedModeHook() {
+        assertTrue(OneHandedModeHook.isTargetPackage("com.sec.android.easyonehand"));
+        assertFalse(OneHandedModeHook.isTargetPackage("com.android.systemui"));
+        assertFalse(OneHandedModeHook.isTargetPackage(null));
+
+        assertTrue(OneHandedModeHook.shouldReplaceBackground(
+                "com.sec.android.easyonehand.EOHBackgroundView", true));
+        assertFalse(OneHandedModeHook.shouldReplaceBackground(
+                "com.sec.android.easyonehand.EOHBackgroundView", false));
+        assertFalse(OneHandedModeHook.shouldReplaceBackground(
+                "android.widget.FrameLayout", true));
+        assertFalse(OneHandedModeHook.shouldReplaceBackground(null, true));
+
+        assertFalse(MainActivity.defaultFor(MainActivity.KEY_DISPLAY_ONEHAND_BLACK_BG));
+        Set<String> booleans = new HashSet<>(Arrays.asList(OneHandedModeHook.PREF_BLACK_BG));
+        Map<String, Object> raw = new LinkedHashMap<>();
+        raw.put(OneHandedModeHook.PREF_BLACK_BG, true);
+        Map<String, Object> validated = SettingsImportValidator.validate(
+                raw, booleans, new HashSet<String>(), new HashSet<String>());
+        assertEquals(Boolean.TRUE, validated.get(OneHandedModeHook.PREF_BLACK_BG));
+    }
+
+    @Test
+    public void testPatchedAppRestarter() {
+        assertTrue(PatchedAppRestarter.isValidPackageName("com.sec.android.app.camera"));
+        assertTrue(PatchedAppRestarter.isValidPackageName("com.example.app_1"));
+        assertFalse(PatchedAppRestarter.isValidPackageName(null));
+        assertFalse(PatchedAppRestarter.isValidPackageName(""));
+        assertFalse(PatchedAppRestarter.isValidPackageName("system"));
+        assertFalse(PatchedAppRestarter.isValidPackageName("com.a;rm -rf /"));
+        assertFalse(PatchedAppRestarter.isValidPackageName("com..foo"));
+        assertFalse(PatchedAppRestarter.isValidPackageName(".com.foo"));
+        assertFalse(PatchedAppRestarter.isValidPackageName("com.foo."));
+
+        PatchedAppRestarter.Plan plan = PatchedAppRestarter.buildPlan(new String[]{
+                "system",
+                "android",
+                "com.android.phone",
+                "com.s23.enhancements",
+                "bad;pkg",
+                null,
+                "com.sec.android.app.camera",
+                "com.android.settings",
+                "com.sec.android.app.camera",
+                "com.sec.android.easyonehand",
+                "com.samsung.android.app.aodservice",
+                "com.android.systemui"
+        });
+        assertTrue(plan.restartSystemUi);
+        assertEquals(Arrays.asList("com.sec.android.app.camera", "com.android.settings"),
+                plan.forceStopPackages);
+        assertEquals(Arrays.asList("com.sec.android.easyonehand", "com.samsung.android.app.aodservice"),
+                plan.serviceKillPackages);
+        assertEquals(5, plan.totalCount());
+
+        String script = PatchedAppRestarter.buildRootShellScript(plan);
+        assertTrue(script.contains("am force-stop com.sec.android.app.camera"));
+        assertTrue(script.contains("am force-stop com.android.settings"));
+        assertTrue(script.contains("killall com.sec.android.easyonehand"));
+        assertTrue(script.contains("killall com.samsung.android.app.aodservice"));
+        assertFalse(script.contains("system\n"));
+        assertFalse(script.contains("android\n"));
+        assertFalse(script.contains("com.android.phone"));
+        assertFalse(script.contains("com.android.systemui"));
+        assertFalse(script.contains("bad;pkg"));
+    }
 }

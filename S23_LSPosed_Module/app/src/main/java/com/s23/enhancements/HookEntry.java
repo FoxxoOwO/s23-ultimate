@@ -367,6 +367,7 @@ public class HookEntry extends XposedModule {
                     hookSystemUI(cl);
                     StatusBarHeightHook.install(this, cl);
                     StatusBarHeightHook.installLive(this, cl);
+                    AppLockHook.install(this, cl);
                     reportHookStatus("systemui", true);
                 } else {
                     Log.i(TAG, "Skipping SystemUI hooks in secondary process: " + mProcessName);
@@ -390,6 +391,10 @@ public class HookEntry extends XposedModule {
                 NotesMyFilesBridge.installMyFiles(this, cl);
             } else if (SamsungWalletCscHook.isTargetPackage(pkg)) {
                 SamsungWalletCscHook.install(this, cl, pkg);
+            } else if (OneHandedModeHook.isTargetPackage(pkg)) {
+                if (OneHandedModeHook.install(this, cl)) {
+                    reportHookStatus("onehand", true);
+                }
             }
         } catch (Throwable t) {
             Log.e(TAG, "Error in onPackageReady for " + pkg, t);

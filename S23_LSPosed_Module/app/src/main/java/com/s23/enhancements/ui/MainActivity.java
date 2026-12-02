@@ -12,6 +12,7 @@ import android.net.Uri;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.hardware.biometrics.BiometricPrompt;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -36,6 +37,7 @@ import androidx.preference.SwitchPreferenceCompat;
 import com.google.android.material.appbar.CollapsingToolbarLayout;
 import com.s23.enhancements.AdbVpnHook;
 import com.s23.enhancements.AppInfoShareHook;
+import com.s23.enhancements.AppLockPolicy;
 import com.s23.enhancements.AppUpdater;
 import com.s23.enhancements.BixbySummaryBridge;
 import com.s23.enhancements.GrantService;
@@ -44,6 +46,8 @@ import com.s23.enhancements.AiApiClient;
 import com.s23.enhancements.HookDiagnostics;
 import com.s23.enhancements.LocalModelDownloader;
 import com.s23.enhancements.LocalSummaryProvider;
+import com.s23.enhancements.OneHandedModeHook;
+import com.s23.enhancements.PatchedAppRestarter;
 import com.s23.enhancements.SummaryBackend;
 import com.s23.enhancements.IGrantService;
 import com.s23.enhancements.PermissionGuard;
@@ -106,6 +110,7 @@ public class MainActivity extends AppCompatActivity {
     public static final String KEY_DISPLAY_ACTION_TIMEOUT = "pref_display_action_timeout";
     public static final String KEY_DISPLAY_EAD = "pref_display_adaptive_color_tone";
     public static final String KEY_DISPLAY_FONTS = "pref_display_unlock_fonts";
+    public static final String KEY_DISPLAY_ONEHAND_BLACK_BG = OneHandedModeHook.PREF_BLACK_BG;
 
     // System & Updates
     public static final String KEY_SYSTEM_CALL_RECORDING = "pref_telephony_call_recording";
@@ -119,6 +124,9 @@ public class MainActivity extends AppCompatActivity {
     public static final String KEY_SYSTEM_APP_INFO_DETAILS = "pref_system_app_info_details";
     public static final String KEY_SYSTEM_SHARE_APK = AppInfoShareHook.PREF;
     public static final String KEY_SYSTEM_FP_IMPROVE_ACCURACY = "pref_system_fp_improve_accuracy";
+    public static final String KEY_APPLOCK_ENABLED = AppLockPolicy.PREF_ENABLED;
+    public static final String KEY_APPLOCK_MODE = AppLockPolicy.PREF_MODE;
+    public static final String KEY_APPLOCK_PACKAGES = AppLockPolicy.PREF_PACKAGES;
     public static final String KEY_AUTO_UPDATE = "pref_app_auto_update";
 
     // Battery
@@ -224,12 +232,14 @@ public class MainActivity extends AppCompatActivity {
             KEY_NOTI_HIGHLIGHTS_SUMMARY, KEY_NOTI_PRIORITY,
             KEY_DISPLAY_OUTDOOR, KEY_DISPLAY_SCREEN_MODE, KEY_DISPLAY_SCREEN_TIMEOUT,
             KEY_DISPLAY_ACTION_TIMEOUT, KEY_DISPLAY_EAD, KEY_DISPLAY_FONTS,
+            KEY_DISPLAY_ONEHAND_BLACK_BG,
             KEY_LOCKSCREEN_CHARGING_INFO,
             KEY_RECENTS_FORCE_STOP, KEY_RECENTS_RESTART, KEY_RECENTS_CLEAR_CACHE, KEY_RECENTS_SCREENSHOT,
             KEY_SYSTEM_CALL_RECORDING, KEY_SYSTEM_WIFI_PASSWORDS,
             KEY_SYSTEM_FLAG_SECURE, KEY_SYSTEM_ALL_COUNTRY_ISO, KEY_SYSTEM_SAMSUNG_WALLET_CSC, KEY_ADB_VPN,
             KEY_SYSTEM_TELEMETRY, KEY_SYSTEM_APP_INFO_DETAILS, KEY_SYSTEM_SHARE_APK,
             KEY_SYSTEM_FP_IMPROVE_ACCURACY,
+            KEY_APPLOCK_ENABLED,
             KEY_BATTERY_INFO,
             KEY_SB_ONE_CONN_ICON, KEY_SB_BACK_BUTTON, KEY_SB_BURN_IN,
             KEY_SB_NET_SPEED, KEY_SB_NET_SPEED_AUTO_HIDE,
@@ -242,7 +252,7 @@ public class MainActivity extends AppCompatActivity {
             KEY_LOCKSCREEN_WIDGET_ROWS,
             KEY_SB_EDGE_MODE, KEY_SB_EDGE_DP, KEY_SB_ITEM_SPACING,
             KEY_SB_MAX_NOTIF_ICONS, KEY_SB_NET_SPEED_MODE, KEY_SB_TAP_VIBRATE_STRENGTH,
-            KEY_SB_PILL_WIDTH, KEY_SB_HEIGHT_DP
+            KEY_SB_PILL_WIDTH, KEY_SB_HEIGHT_DP, KEY_APPLOCK_MODE
     };
 
     /** Settings.Global mirror whitelist. Settings.Global is readable by EVERY app, so secrets and
@@ -250,6 +260,7 @@ public class MainActivity extends AppCompatActivity {
     private static final String[] ALL_STRING_KEYS = {
             SummaryBackend.PREF,
             KEY_SYSTEM_SAMSUNG_WALLET_REGION,
+            KEY_APPLOCK_PACKAGES,
             KEY_SB_HIDDEN_ICONS,
             KEY_SB_TAP_BATTERY, KEY_SB_LONG_BATTERY,
             KEY_SB_TAP_CLOCK, KEY_SB_LONG_CLOCK,
@@ -577,6 +588,50 @@ public class MainActivity extends AppCompatActivity {
         }
     };
 
+    private volatile PatchedAppRestarter.Plan mPendingRestartPlan;
+
+    private final ServiceConnection mRestartAppsConnection = new ServiceConnection() {
+        @Override
+        public void onServiceConnected(ComponentName name, IBinder service) {
+            IGrantService remote = IGrantService.Stub.asInterface(service);
+            PatchedAppRestarter.Plan plan = mPendingRestartPlan;
+            mPendingRestartPlan = null;
+            new Thread(() -> {
+                boolean ok = false;
+                if (plan != null) {
+                    try {
+                        String[] forceStop = plan.forceStopPackages.toArray(new String[0]);
+                        String[] serviceKill = plan.serviceKillPackages.toArray(new String[0]);
+                        ok = remote.restartPatchedApps(forceStop, serviceKill) == 0;
+                    } catch (Throwable ignored) {
+                    }
+                }
+                final boolean result = ok;
+                runOnUiThread(() -> {
+                    if (result && plan != null) {
+                        Toast.makeText(MainActivity.this,
+                                getString(R.string.toast_restart_patched_apps_ok, plan.totalCount()),
+                                Toast.LENGTH_SHORT).show();
+                        if (plan.restartSystemUi) {
+                            restartSystemUiNow();
+                        }
+                    } else {
+                        Toast.makeText(MainActivity.this, R.string.toast_restart_patched_apps_fail,
+                                Toast.LENGTH_LONG).show();
+                    }
+                });
+                try {
+                    Shizuku.unbindUserService(grantServiceArgs(), mRestartAppsConnection, false);
+                } catch (Throwable ignored) {
+                }
+            }, "s23enh-restart-apps-shizuku").start();
+        }
+
+        @Override
+        public void onServiceDisconnected(ComponentName name) {
+        }
+    };
+
     /** Immediate alternative to the system_server hook: put adbd on TCP 5555 so ADB works over
      * VPN with no Wi-Fi. Tries root first, then the Shizuku user service. */
     private void startAdbTcp() {
@@ -697,6 +752,47 @@ public class MainActivity extends AppCompatActivity {
         }, "s23enh-restart-sysui").start();
     }
 
+    void restartPatchedAppsNow(PatchedAppRestarter.Plan plan) {
+        if (plan == null || plan.totalCount() == 0) return;
+        Toast.makeText(this,
+                getString(R.string.toast_restarting_patched_apps, plan.totalCount()),
+                Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            boolean ok = false;
+            try {
+                Process p = Runtime.getRuntime().exec(new String[]{
+                        "su", "-c", PatchedAppRestarter.buildRootShellScript(plan)
+                });
+                ok = p.waitFor() == 0;
+            } catch (Throwable ignored) {
+            }
+            if (ok) {
+                runOnUiThread(() -> Toast.makeText(this,
+                        getString(R.string.toast_restart_patched_apps_ok, plan.totalCount()),
+                        Toast.LENGTH_SHORT).show());
+                if (plan.restartSystemUi) {
+                    try {
+                        Thread.sleep(250L);
+                    } catch (InterruptedException ignored) {
+                    }
+                    runOnUiThread(this::restartSystemUiNow);
+                }
+            } else if (shizukuReady()) {
+                mPendingRestartPlan = plan;
+                try {
+                    Shizuku.bindUserService(grantServiceArgs(), mRestartAppsConnection);
+                } catch (Throwable t) {
+                    mPendingRestartPlan = null;
+                    runOnUiThread(() -> Toast.makeText(this, R.string.toast_restart_patched_apps_fail,
+                            Toast.LENGTH_LONG).show());
+                }
+            } else {
+                runOnUiThread(() -> Toast.makeText(this, R.string.toast_restart_patched_apps_fail,
+                        Toast.LENGTH_LONG).show());
+            }
+        }, "s23enh-restart-apps").start();
+    }
+
     private void mirrorToGlobal(String key, boolean value) {
         if (!SettingsMirror.putBoolean(this, key, value)) {
             warnMirrorFailure();
@@ -750,7 +846,9 @@ public class MainActivity extends AppCompatActivity {
                 || KEY_SB_HIDE_BATTERY_PCT.equals(key)
                 || KEY_NOTIF_AUTO_EXPAND.equals(key)
                 || KEY_NOTIF_GROUPS_ONE_TAP.equals(key)
-                || KEY_SYSTEM_SAMSUNG_WALLET_CSC.equals(key)) {
+                || KEY_SYSTEM_SAMSUNG_WALLET_CSC.equals(key)
+                || KEY_APPLOCK_ENABLED.equals(key)
+                || KEY_DISPLAY_ONEHAND_BLACK_BG.equals(key)) {
             return false;
         }
         return true;
@@ -768,7 +866,7 @@ public class MainActivity extends AppCompatActivity {
     private static String defaultStringFor(String key) {
         if (SummaryBackend.PREF.equals(key)) return SummaryBackend.SAMSUNG;
         if (KEY_SYSTEM_SAMSUNG_WALLET_REGION.equals(key)) return SamsungWalletCscHook.DEFAULT_REGION;
-        if (KEY_SB_HIDDEN_ICONS.equals(key)) return "";
+        if (KEY_SB_HIDDEN_ICONS.equals(key) || KEY_APPLOCK_PACKAGES.equals(key)) return "";
         return StatusBarActions.ACTION_NONE;
     }
 
@@ -805,6 +903,9 @@ public class MainActivity extends AppCompatActivity {
         private Preference mSummaryBackendRow;
         private Preference mLocalModelRow;
         private Preference mWalletRegionRow;
+        private SwitchPreferenceCompat mAppLockSwitch;
+        private Preference mAppLockAppsRow;
+        private Preference mAppLockModeRow;
         private PreferenceScreen mRootScreen;
         private PreferenceScreen mDeviceScreen, mAiApiScreen, mCameraScreen;
         private PreferenceScreen mDisplayScreen, mNotificationsScreen, mSystemScreen;
@@ -868,6 +969,7 @@ public class MainActivity extends AppCompatActivity {
             mSystemScreen = folder(screen, ctx,
                     R.string.folder_system, R.string.folder_system_sum);
             addBatterySection(mSystemScreen, ctx);
+            addAppLockSection(mSystemScreen, ctx);
             addSystemSection(mSystemScreen, ctx);
             addBackupSection(mSystemScreen, ctx);
 
@@ -1002,6 +1104,7 @@ public class MainActivity extends AppCompatActivity {
             syncStatusBarSummaries();
             syncVibrateStrengthSummary();
             syncWalletRegionSummary();
+            syncAppLockSummaries();
             syncDependencies();
             host().refreshRestartFab();
         }
@@ -1345,6 +1448,9 @@ public class MainActivity extends AppCompatActivity {
 
             switchPref(cat, ctx, KEY_DISPLAY_EAD, R.string.title_display_ead, R.string.desc_display_ead, true);
             switchPref(cat, ctx, KEY_DISPLAY_FONTS, R.string.title_display_fonts, R.string.desc_display_fonts, true);
+            switchPref(cat, ctx, KEY_DISPLAY_ONEHAND_BLACK_BG,
+                    R.string.title_display_onehand_black_bg,
+                    R.string.desc_display_onehand_black_bg, false);
         }
 
         private void addLockScreenSection(PreferenceScreen screen, Context ctx) {
@@ -1534,6 +1640,20 @@ public class MainActivity extends AppCompatActivity {
                 return true;
             });
 
+            Preference restartAll = actionPref(cat, ctx, R.string.row_restart_patched_apps);
+            restartAll.setSummary(R.string.val_restart_patched_apps);
+            restartAll.setOnPreferenceClickListener(p -> {
+                PatchedAppRestarter.Plan plan = PatchedAppRestarter.buildPlan(
+                        getResources().getStringArray(R.array.xposed_scope));
+                OneUiDialog.showConfirm(
+                        host(),
+                        getString(R.string.row_restart_patched_apps),
+                        getString(R.string.confirm_restart_patched_apps_msg, plan.totalCount()),
+                        getString(R.string.action_restart),
+                        () -> host().restartPatchedAppsNow(plan));
+                return true;
+            });
+
             Preference footer = new Preference(ctx);
             footer.setSummary(R.string.footer_note);
             footer.setPersistent(false);
@@ -1602,32 +1722,38 @@ public class MainActivity extends AppCompatActivity {
             });
         }
 
-        private void pickAppForAction(String prefKey, Preference row) {
+        private List<Map.Entry<String, String>> queryLaunchableApps(boolean excludeSelf) {
             Context ctx = host();
             PackageManager pm = ctx.getPackageManager();
             Intent mainIntent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
             List<ResolveInfo> resolved = pm.queryIntentActivities(mainIntent, 0);
+            String selfPkg = ctx.getPackageName();
             Map<String, String> byPkg = new LinkedHashMap<>();
             if (resolved != null) {
                 for (ResolveInfo ri : resolved) {
                     if (ri == null || ri.activityInfo == null || ri.activityInfo.packageName == null) continue;
                     String pkg = ri.activityInfo.packageName;
-                    if (byPkg.containsKey(pkg)) continue;
+                    if ((excludeSelf && pkg.equals(selfPkg)) || byPkg.containsKey(pkg)) continue;
                     CharSequence labelCs = ri.loadLabel(pm);
                     String label = labelCs != null ? labelCs.toString().trim() : pkg;
                     byPkg.put(pkg, label.isEmpty() ? pkg : label);
                 }
             }
-            if (byPkg.isEmpty()) {
-                toast(getString(R.string.sb_act_app_none_found));
-                return;
-            }
-
             List<Map.Entry<String, String>> entries = new ArrayList<>(byPkg.entrySet());
             Collections.sort(entries, (a, b) -> {
                 int c = a.getValue().compareToIgnoreCase(b.getValue());
                 return c != 0 ? c : a.getKey().compareTo(b.getKey());
             });
+            return entries;
+        }
+
+        private void pickAppForAction(String prefKey, Preference row) {
+            Context ctx = host();
+            List<Map.Entry<String, String>> entries = queryLaunchableApps(false);
+            if (entries.isEmpty()) {
+                toast(getString(R.string.sb_act_app_none_found));
+                return;
+            }
 
             String cur = prefs().getString(prefKey, StatusBarActions.ACTION_NONE);
             String curPkg = (cur != null && cur.startsWith(StatusBarActions.ACTION_APP_PREFIX))
@@ -1959,6 +2085,7 @@ public class MainActivity extends AppCompatActivity {
             boolean vibOn = prefs().getBoolean(KEY_SB_TAP_VIBRATE, true);
             boolean netSpeedOn = prefs().getBoolean(KEY_SB_NET_SPEED, false);
             boolean walletOn = prefs().getBoolean(KEY_SYSTEM_SAMSUNG_WALLET_CSC, false);
+            boolean appLockOn = prefs().getBoolean(KEY_APPLOCK_ENABLED, false);
             if (mScreenModeRow != null) mScreenModeRow.setEnabled(modeOn);
             if (mScreenTimeoutRow != null) mScreenTimeoutRow.setEnabled(timeoutOn);
             if (mActionTimeoutRow != null) mActionTimeoutRow.setEnabled(actionOn);
@@ -1966,6 +2093,169 @@ public class MainActivity extends AppCompatActivity {
             if (mSbNetSpeedModeRow != null) mSbNetSpeedModeRow.setEnabled(netSpeedOn);
             if (mSbNetSpeedAutoHideSwitch != null) mSbNetSpeedAutoHideSwitch.setEnabled(netSpeedOn);
             if (mWalletRegionRow != null) mWalletRegionRow.setEnabled(walletOn);
+            if (mAppLockAppsRow != null) mAppLockAppsRow.setEnabled(appLockOn);
+            if (mAppLockModeRow != null) mAppLockModeRow.setEnabled(appLockOn);
+        }
+
+        private void addAppLockSection(PreferenceScreen screen, Context ctx) {
+            PreferenceCategory cat = category(screen, ctx, R.string.sec_applock);
+            mAppLockSwitch = switchPref(
+                    cat, ctx, KEY_APPLOCK_ENABLED, R.string.title_applock_enabled,
+                    R.string.desc_applock_enabled, false);
+            mAppLockSwitch.setOnPreferenceChangeListener(
+                    (pref, newVal) -> onToggleAppLock(Boolean.TRUE.equals(newVal)));
+
+            mAppLockAppsRow = actionPref(cat, ctx, R.string.row_applock_apps);
+            mAppLockAppsRow.setOnPreferenceClickListener(p -> {
+                guardAppLockEdit(this::pickAppLockApps);
+                return true;
+            });
+
+            mAppLockModeRow = actionPref(cat, ctx, R.string.row_applock_mode);
+            mAppLockModeRow.setOnPreferenceClickListener(p -> {
+                guardAppLockEdit(this::pickAppLockMode);
+                return true;
+            });
+
+            syncAppLockSummaries();
+        }
+
+        private boolean onToggleAppLock(boolean checked) {
+            if (checked) {
+                if (!AppLockActivity.canAuthenticateDevice(host())) {
+                    toast(getString(R.string.applock_no_credential));
+                    return false;
+                }
+                applyAppLockEnabled(true);
+                return true;
+            }
+            if (prefs().getBoolean(KEY_APPLOCK_ENABLED, false)
+                    && AppLockActivity.canAuthenticateDevice(host())) {
+                authenticateForAppLockSettings(() -> applyAppLockEnabled(false));
+                return false;
+            }
+            applyAppLockEnabled(false);
+            return true;
+        }
+
+        private void applyAppLockEnabled(boolean enabled) {
+            prefs().edit().putBoolean(KEY_APPLOCK_ENABLED, enabled).apply();
+            host().mirrorToGlobal(KEY_APPLOCK_ENABLED, enabled);
+            if (mAppLockSwitch != null && mAppLockSwitch.isChecked() != enabled) {
+                mAppLockSwitch.setChecked(enabled);
+            }
+            if (enabled && host().systemUiOutdated()) host().markRestartPending();
+            syncDependencies();
+            toast(getString(R.string.toast_saved));
+        }
+
+        private void guardAppLockEdit(Runnable action) {
+            if (prefs().getBoolean(KEY_APPLOCK_ENABLED, false)
+                    && AppLockActivity.canAuthenticateDevice(host())) {
+                authenticateForAppLockSettings(action);
+            } else {
+                action.run();
+            }
+        }
+
+        private void authenticateForAppLockSettings(Runnable onAuthenticated) {
+            AppLockActivity.showBiometricPrompt(
+                    host(),
+                    getString(R.string.applock_auth_settings_title),
+                    getString(R.string.applock_auth_settings_subtitle),
+                    new BiometricPrompt.AuthenticationCallback() {
+                        @Override
+                        public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+                            if (getActivity() != null && isAdded()) {
+                                getActivity().runOnUiThread(onAuthenticated);
+                            }
+                        }
+
+                        @Override
+                        public void onAuthenticationError(int errorCode, CharSequence errString) {
+                            if (getActivity() != null && isAdded()
+                                    && errString != null && errString.length() > 0
+                                    && errorCode != BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED
+                                    && errorCode != BiometricPrompt.BIOMETRIC_ERROR_CANCELED) {
+                                getActivity().runOnUiThread(() -> toast(errString.toString()));
+                            }
+                        }
+                    });
+        }
+
+        private void syncAppLockSummaries() {
+            if (mAppLockAppsRow != null) {
+                Set<String> locked = AppLockPolicy.parsePackages(
+                        prefs().getString(KEY_APPLOCK_PACKAGES, ""));
+                mAppLockAppsRow.setSummary(locked.isEmpty()
+                        ? getString(R.string.applock_apps_none)
+                        : getString(R.string.applock_apps_count, locked.size()));
+            }
+            if (mAppLockModeRow != null) {
+                int mode = prefs().getInt(KEY_APPLOCK_MODE, AppLockPolicy.MODE_UNTIL_SCREEN_OFF);
+                mAppLockModeRow.setSummary(mode == AppLockPolicy.MODE_ON_LEAVE
+                        ? R.string.applock_mode_on_leave
+                        : R.string.applock_mode_screen_off);
+            }
+        }
+
+        private void pickAppLockApps() {
+            List<Map.Entry<String, String>> entries = queryLaunchableApps(true);
+            if (entries.isEmpty()) {
+                toast(getString(R.string.sb_act_app_none_found));
+                return;
+            }
+            Set<String> cur = AppLockPolicy.parsePackages(
+                    prefs().getString(KEY_APPLOCK_PACKAGES, ""));
+            CharSequence[] labels = new CharSequence[entries.size()];
+            String[] pkgs = new String[entries.size()];
+            boolean[] checked = new boolean[entries.size()];
+            for (int i = 0; i < entries.size(); i++) {
+                pkgs[i] = entries.get(i).getKey();
+                labels[i] = entries.get(i).getValue();
+                checked[i] = cur.contains(pkgs[i]);
+            }
+            OneUiDialog.showMultiChoice(
+                    host(),
+                    getString(R.string.row_applock_apps),
+                    labels,
+                    checked,
+                    getString(R.string.sb_save),
+                    selected -> {
+                        List<String> chosen = new ArrayList<>();
+                        for (int i = 0; i < pkgs.length; i++) {
+                            if (selected[i]) chosen.add(pkgs[i]);
+                        }
+                        Collections.sort(chosen);
+                        String csv = String.join(",", chosen);
+                        prefs().edit().putString(KEY_APPLOCK_PACKAGES, csv).apply();
+                        host().mirrorStringToGlobal(KEY_APPLOCK_PACKAGES, csv);
+                        syncAppLockSummaries();
+                        toast(getString(R.string.toast_saved));
+                    });
+        }
+
+        private void pickAppLockMode() {
+            CharSequence[] options = {
+                    getString(R.string.applock_mode_screen_off),
+                    getString(R.string.applock_mode_on_leave)
+            };
+            int cur = prefs().getInt(KEY_APPLOCK_MODE, AppLockPolicy.MODE_UNTIL_SCREEN_OFF);
+            int sel = cur == AppLockPolicy.MODE_ON_LEAVE ? 1 : 0;
+            OneUiDialog.showSingleChoice(
+                    host(),
+                    getString(R.string.row_applock_mode),
+                    options,
+                    sel,
+                    idx -> {
+                        int mode = idx == 1
+                                ? AppLockPolicy.MODE_ON_LEAVE
+                                : AppLockPolicy.MODE_UNTIL_SCREEN_OFF;
+                        prefs().edit().putInt(KEY_APPLOCK_MODE, mode).apply();
+                        host().mirrorIntToGlobal(KEY_APPLOCK_MODE, mode);
+                        syncAppLockSummaries();
+                        toast(getString(R.string.toast_saved));
+                    });
         }
 
         private static int walletRegionLabelRes(String code) {

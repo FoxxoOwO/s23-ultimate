@@ -28,6 +28,42 @@ public class GrantService extends IGrantService.Stub {
         return a == 0 && b == 0 ? 0 : (a != 0 ? a : b);
     }
 
+    /** Restart validated non-core packages from the module's hooked scope. */
+    @Override
+    public int restartPatchedApps(String[] forceStopPackages, String[] serviceKillPackages) {
+        boolean attempted = false;
+        boolean anyOk = false;
+        if (forceStopPackages != null) {
+            for (String pkg : forceStopPackages) {
+                if (!PatchedAppRestarter.isValidPackageName(pkg)
+                        || PatchedAppRestarter.isExcludedPackage(pkg)) {
+                    continue;
+                }
+                attempted = true;
+                if (run(new String[]{"am", "force-stop", pkg}) == 0) {
+                    anyOk = true;
+                }
+            }
+        }
+        if (serviceKillPackages != null) {
+            for (String pkg : serviceKillPackages) {
+                if (!PatchedAppRestarter.isValidPackageName(pkg)
+                        || PatchedAppRestarter.isExcludedPackage(pkg)) {
+                    continue;
+                }
+                attempted = true;
+                int res = run(new String[]{"killall", pkg});
+                if (res != 0) {
+                    res = run(new String[]{"am", "force-stop", pkg});
+                }
+                if (res == 0) {
+                    anyOk = true;
+                }
+            }
+        }
+        return (!attempted || anyOk) ? 0 : -1;
+    }
+
     private static int run(String[] argv) {
         Process process = null;
         try {

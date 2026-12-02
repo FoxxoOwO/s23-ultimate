@@ -21,5 +21,6 @@
         <item>com.sec.android.app.myfiles</item>
         <item>com.osp.app.signin</item>
         <item>com.samsung.android.app.notes</item>
+        <item>com.sec.android.easyonehand</item>
     </string-array>
 </resources>

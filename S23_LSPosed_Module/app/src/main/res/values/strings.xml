@@ -106,8 +106,25 @@
     <string name="desc_display_ead">Forces Adaptive Color Tone support in Display settings.</string>
     <string name="title_display_fonts">Unlock Custom Fonts</string>
     <string name="desc_display_fonts">Allows installing and applying custom system fonts without signature checks.</string>
+    <string name="title_display_onehand_black_bg">Black background in One-handed mode</string>
+    <string name="desc_display_onehand_black_bg">Show a solid black background instead of the wallpaper around the reduced screen in One-handed mode (requires enabling One-handed mode under System apps in LSPosed).</string>
 
     <!-- System -->
+    <string name="sec_applock">App Lock</string>
+    <string name="title_applock_enabled">Lock selected apps</string>
+    <string name="desc_applock_enabled">Requires fingerprint or screen lock (PIN/pattern/password) before opening selected apps. Requires a SystemUI restart to activate the hook.</string>
+    <string name="row_applock_apps">Locked apps</string>
+    <string name="applock_apps_none">None selected</string>
+    <string name="applock_apps_count">%1$d app(s) locked</string>
+    <string name="row_applock_mode">Re-lock timing</string>
+    <string name="applock_mode_screen_off">Until next screen lock</string>
+    <string name="applock_mode_on_leave">When leaving the app</string>
+    <string name="applock_prompt_title">Unlock %1$s</string>
+    <string name="applock_prompt_subtitle">Verify with biometrics or device PIN/pattern</string>
+    <string name="applock_unlock_button">Unlock</string>
+    <string name="applock_auth_settings_title">Verify identity</string>
+    <string name="applock_auth_settings_subtitle">Authenticate to change App Lock settings</string>
+    <string name="applock_no_credential">No biometric or screen lock set on device</string>
     <string name="title_call_recording">Call Recording</string>
     <string name="desc_call_recording">Enables the native call recording button in the Samsung Phone app.</string>
     <string name="title_wifi_passwords">Show Wi-Fi Passwords</string>
@@ -378,6 +395,12 @@
     <string name="confirm_restart_systemui_msg">Only restarts SystemUI (the phone does not reboot). The screen will flash briefly. The restart needs root access for S23 Enhancer — grant it in Magisk/KernelSU when asked.</string>
     <string name="action_restart">Restart</string>
     <string name="toast_restarting_systemui">Restarting SystemUI…</string>
+    <string name="row_restart_patched_apps">Restart all patched apps</string>
+    <string name="val_restart_patched_apps">Restart all hooked apps and SystemUI to apply changes</string>
+    <string name="confirm_restart_patched_apps_msg">Restarts %1$d patched apps and services (Camera, Settings, Launcher, One-handed mode, SystemUI, etc.) without rebooting the phone. System server and Phone are not restarted.\n\nRequires root or Shizuku.</string>
+    <string name="toast_restarting_patched_apps">Restarting %1$d patched apps…</string>
+    <string name="toast_restart_patched_apps_ok">Patched apps restarted (%1$d)</string>
+    <string name="toast_restart_patched_apps_fail">Restart failed — grant root or Shizuku permission</string>
 
     <string name="title_auto_update">Automatic updates</string>
     <string name="desc_auto_update">Check GitHub Releases on launch and prompt when a new version is available.</string>

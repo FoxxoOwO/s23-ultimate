@@ -106,8 +106,25 @@
     <string name="desc_display_ead">Vynutí podporu Adaptivního barevného tónu v nastavení Displeje.</string>
     <string name="title_display_fonts">Odemknout vlastní písma</string>
     <string name="desc_display_fonts">Umožní instalovat a používat vlastní systémová písma bez kontroly podpisu.</string>
+    <string name="title_display_onehand_black_bg">Černé pozadí v režimu ovládání jednou rukou</string>
+    <string name="desc_display_onehand_black_bg">V režimu ovládání jednou rukou zobrazí kolem zmenšené obrazovky místo tapety černou plochu (vyžaduje povolit One-handed mode v LSPosed mezi systémovými aplikacemi).</string>
 
     <!-- System -->
+    <string name="sec_applock">Zámek aplikací</string>
+    <string name="title_applock_enabled">Zamykat vybrané aplikace</string>
+    <string name="desc_applock_enabled">Před otevřením vybraných aplikací vyžaduje otisk prstu nebo zámek obrazovky (PIN/gesto/heslo). Pro aktivaci hooku je potřeba restart SystemUI.</string>
+    <string name="row_applock_apps">Zamčené aplikace</string>
+    <string name="applock_apps_none">Nevybrány žádné</string>
+    <string name="applock_apps_count">Zamčeno aplikací: %1$d</string>
+    <string name="row_applock_mode">Znovu zamknout</string>
+    <string name="applock_mode_screen_off">Do příštího zamčení telefonu</string>
+    <string name="applock_mode_on_leave">Po odchodu z aplikace</string>
+    <string name="applock_prompt_title">Odemknout %1$s</string>
+    <string name="applock_prompt_subtitle">Ověřte biometrií nebo PINem/gestem zařízení</string>
+    <string name="applock_unlock_button">Odemknout</string>
+    <string name="applock_auth_settings_title">Ověření identity</string>
+    <string name="applock_auth_settings_subtitle">Pro změnu nastavení Zámku aplikací se ověřte</string>
+    <string name="applock_no_credential">V zařízení není nastavena biometrie ani zámek obrazovky</string>
     <string name="title_call_recording">Nahrávání hovorů</string>
     <string name="desc_call_recording">Povolí nativní tlačítko nahrávání hovorů v aplikaci Telefon Samsung.</string>
     <string name="title_wifi_passwords">Zobrazit hesla k Wi-Fi</string>
@@ -378,6 +395,12 @@
     <string name="confirm_restart_systemui_msg">Restartuje pouze SystemUI (telefon se nerestartuje). Obrazovka krátce problikne. Restart vyžaduje root oprávnění pro S23 Enhancer — povolte ho v Magisk/KernelSU.</string>
     <string name="action_restart">Restartovat</string>
     <string name="toast_restarting_systemui">Restartuji SystemUI…</string>
+    <string name="row_restart_patched_apps">Restartovat všechny patchované aplikace</string>
+    <string name="val_restart_patched_apps">Restartuje všechny ovlivněné aplikace a SystemUI pro projevení změn</string>
+    <string name="confirm_restart_patched_apps_msg">Restartuje %1$d patchovaných aplikací a služeb (Fotoaparát, Nastavení, Launcher, Ovládání jednou rukou, SystemUI aj.) bez restartu telefonu. Systémový server ani Telefon se nerestartují.\n\nVyžaduje root nebo Shizuku.</string>
+    <string name="toast_restarting_patched_apps">Restartuji %1$d patchovaných aplikací…</string>
+    <string name="toast_restart_patched_apps_ok">Patchované aplikace restartovány (%1$d)</string>
+    <string name="toast_restart_patched_apps_fail">Restart selhal — povolte root nebo Shizuku oprávnění</string>
 
     <string name="title_auto_update">Automatické aktualizace</string>
     <string name="desc_auto_update">Při spuštění zkontroluje GitHub Releases a upozorní na novou verzi.</string>
