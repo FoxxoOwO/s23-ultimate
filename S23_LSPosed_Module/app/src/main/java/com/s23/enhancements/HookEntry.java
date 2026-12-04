@@ -323,6 +323,7 @@ public class HookEntry extends XposedModule {
             // WindowManager (not SystemUI) computes the insets/status bar height.
             StatusBarHeightHook.install(this, cl);
             AdbVpnHook.install(this, cl);
+            ForceDozeHook.install(this, cl);
             NotificationSummaryBridge.install(this, cl);
             hookFloatingFeatures(cl);
             hookCscFeatures(cl);
@@ -369,6 +370,7 @@ public class HookEntry extends XposedModule {
                     StatusBarHeightHook.installLive(this, cl);
                     AppLockHook.install(this, cl);
                     PdBypassHook.install(this, cl);
+                    AodClockWeightHook.install(this, cl);
                     reportHookStatus("systemui", true);
                 } else {
                     Log.i(TAG, "Skipping SystemUI hooks in secondary process: " + mProcessName);
@@ -376,6 +378,7 @@ public class HookEntry extends XposedModule {
             } else if ("com.samsung.android.app.aodservice".equals(pkg)) {
                 hookLockscreenWidgets(cl, pkg);
                 ChargingInfoHooks.installInAod(this, cl);
+                AodClockWeightHook.install(this, cl);
                 reportHookStatus("aod", true);
             } else if ("com.samsung.android.app.dressroom".equals(pkg)) {
                 hookLockscreenWidgets(cl, pkg);

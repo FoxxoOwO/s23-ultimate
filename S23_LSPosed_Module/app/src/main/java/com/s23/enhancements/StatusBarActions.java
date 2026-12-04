@@ -8,7 +8,6 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
-import android.hardware.input.InputManager;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.net.wifi.WifiManager;
@@ -21,16 +20,21 @@ import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
 import android.provider.MediaStore;
+import android.content.res.Resources;
 import android.provider.Settings;
+import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.HapticFeedbackConstants;
+import android.view.InputDevice;
 import android.view.InputEvent;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 
 import java.lang.reflect.Method;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Shared status bar tap/long-press actions and haptic feedback helpers.
@@ -63,6 +67,7 @@ public final class StatusBarActions {
     public static final String ACTION_BACK = "back";
     public static final String ACTION_HOME = "home";
     public static final String ACTION_RECENTS = "recents";
+    public static final String ACTION_SCROLL_TOP = "scroll_top";
 
     public static final String[] ACTION_IDS = {
             ACTION_NONE,
@@ -85,8 +90,14 @@ public final class StatusBarActions {
             ACTION_VOLUME_PANEL,
             ACTION_BACK,
             ACTION_HOME,
-            ACTION_RECENTS
+            ACTION_RECENTS,
+            ACTION_SCROLL_TOP
     };
+
+    private static Method sInjectMethod;
+    private static Object sInputManager;
+
+    private static final AtomicBoolean sScrolling = new AtomicBoolean();
 
     private static volatile boolean sTorchOn = false;
     private static volatile boolean sTorchCallbackRegistered = false;
@@ -143,6 +154,8 @@ public final class StatusBarActions {
                 return R.string.sb_act_home;
             case ACTION_RECENTS:
                 return R.string.sb_act_recents;
+            case ACTION_SCROLL_TOP:
+                return R.string.sb_act_scroll_top;
             default:
                 return R.string.sb_act_none;
         }
@@ -271,6 +284,10 @@ public final class StatusBarActions {
                     break;
                 case ACTION_RECENTS:
                     injectKey(KeyEvent.KEYCODE_APP_SWITCH);
+                    break;
+                case ACTION_SCROLL_TOP:
+                    // Swipes must not block the status bar's main thread.
+                    new Thread(StatusBarActions::scrollToTop, "s23-scroll-top").start();
                     break;
                 default:
                     break;
@@ -465,19 +482,69 @@ public final class StatusBarActions {
         ctx.startActivity(intent);
     }
 
-    public static void injectKey(int keyCode) {
+    /**
+     * Flings the focused window back to the top. Works in browsers and any scrolling app because
+     * the drag is injected as touch input; three fast flicks reach the top of most pages.
+     */
+    private static void scrollToTop() {
+        if (!sScrolling.compareAndSet(false, true)) return;
         try {
-            Method getInstance = InputManager.class.getMethod("getInstance");
-            InputManager im = (InputManager) getInstance.invoke(null);
-            if (im == null) return;
-            Method inject = InputManager.class.getMethod("injectInputEvent", InputEvent.class, int.class);
-            long now = SystemClock.uptimeMillis();
-            KeyEvent down = new KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0);
-            KeyEvent up = new KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0);
-            inject.invoke(im, down, 0);
-            inject.invoke(im, up, 0);
+            DisplayMetrics dm = Resources.getSystem().getDisplayMetrics();
+            int x = dm.widthPixels / 2;
+            int from = Math.round(dm.heightPixels * 0.28f);
+            int to = Math.round(dm.heightPixels * 0.62f);
+            for (int i = 0; i < 3; i++) {
+                injectSwipe(x, from, x, to, 60);
+                SystemClock.sleep(150);
+            }
+        } finally {
+            sScrolling.set(false);
+        }
+    }
+
+    private static void injectSwipe(int x1, int y1, int x2, int y2, long durationMs) {
+        long downTime = SystemClock.uptimeMillis();
+        int steps = 8;
+        injectTouch(MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, x1, y1, 0));
+        for (int i = 1; i <= steps; i++) {
+            long t = downTime + durationMs * i / steps;
+            float y = y1 + (y2 - y1) * (float) i / steps;
+            injectTouch(MotionEvent.obtain(downTime, t, MotionEvent.ACTION_MOVE, x2, y, 0));
+            SystemClock.sleep(durationMs / steps);
+        }
+        injectTouch(MotionEvent.obtain(downTime, downTime + durationMs, MotionEvent.ACTION_UP, x2, y2, 0));
+    }
+
+    private static void injectTouch(MotionEvent ev) {
+        try {
+            ev.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+            injectEvent(ev);
+        } finally {
+            ev.recycle();
+        }
+    }
+
+    /** Input injection needs INJECT_EVENTS, which only the platform-signed SystemUI process holds. */
+    private static void injectEvent(InputEvent ev) {
+        try {
+            if (sInjectMethod == null || sInputManager == null) {
+                Class<?> global = Class.forName("android.hardware.input.InputManagerGlobal");
+                sInputManager = global.getMethod("getInstance").invoke(null);
+                sInjectMethod = global.getMethod("injectInputEvent", InputEvent.class, int.class);
+            }
+            sInjectMethod.invoke(sInputManager, ev, 0);
         } catch (Throwable t) {
-            Log.w(TAG, "injectKey(" + keyCode + ") failed: " + t.getMessage());
+            Log.w(TAG, "injectInputEvent failed: " + t.getMessage());
+        }
+    }
+
+    public static void injectKey(int keyCode) {
+        long now = SystemClock.uptimeMillis();
+        KeyEvent down = new KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0);
+        KeyEvent up = new KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0);
+        for (KeyEvent ev : new KeyEvent[]{down, up}) {
+            ev.setSource(InputDevice.SOURCE_KEYBOARD);
+            injectEvent(ev);
         }
     }
 }

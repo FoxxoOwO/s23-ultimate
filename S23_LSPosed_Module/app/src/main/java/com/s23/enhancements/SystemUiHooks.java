@@ -1,5 +1,6 @@
 package com.s23.enhancements;
 
+import android.content.ContentResolver;
 import android.content.Context;
 import android.content.res.Resources;
 import android.database.ContentObserver;
@@ -53,6 +54,18 @@ final class SystemUiHooks {
     private static final String SYSUI_PKG = "com.android.systemui";
     private static final String GLOBAL_PREFIX = "s23enh_";
     private static final String CMD_RESTART_SYSUI = "s23enh_cmd_restart_systemui";
+
+    // Power saving mode forces refresh_rate_mode=0. DisplayModeDirector re-reads these settings
+    // live, so writing them back needs no restart.
+    private static final String SETTING_LOW_POWER = "low_power";
+    private static final String SECURE_REFRESH_RATE_MODE = "refresh_rate_mode";
+    private static final String SETTING_PEAK_REFRESH_RATE = "peak_refresh_rate";
+    /** Samsung keeps this on to cap the panel at 60 Hz while power saving runs. */
+    private static final String SETTING_PMS_RATE_ENABLED = "pms_settings_refresh_rate_enabled";
+    private static final String STATE_PSM_APPLIED = "s23enh_state_psm_rate";
+    private static final String STATE_PSM_PREV_MODE = "s23enh_state_psm_prev_mode";
+    private static final String STATE_PSM_PREV_PEAK = "s23enh_state_psm_prev_peak";
+    private static final String STATE_PSM_PREV_PMS = "s23enh_state_psm_prev_pms";
 
     // Notification prefs
     private static final String PREF_NOTIF_AUTO_EXPAND = PrefKeys.NOTIF_AUTO_EXPAND;
@@ -110,6 +123,7 @@ final class SystemUiHooks {
     private static volatile boolean sPrefNotifAutoExpand = false;
     private static volatile boolean sPrefNotifGroupsOneTap = false;
     private static volatile boolean sPrefNotifKeepSilentSmall = true;
+    private static volatile int sPrefPsmRate = 0;
     private static Field fPillText;
     private static Field fPillWidth;
     private static Field fPillIcon;
@@ -591,6 +605,7 @@ final class SystemUiHooks {
         sNotifIconsId = res.getIdentifier("notificationIcons", "id", SYSUI_PKG);
 
         refreshPrefCache(sModule);
+        applyPsmRefreshRate(sAppCtx);
         // Lets the companion app tell whether this process was started by the current module build.
         try {
             Settings.Global.putLong(sAppCtx.getContentResolver(), GLOBAL_PREFIX + "sysui_started_at",
@@ -632,6 +647,7 @@ final class SystemUiHooks {
         sPrefNotifAutoExpand = mod.isPref(PREF_NOTIF_AUTO_EXPAND, false);
         sPrefNotifGroupsOneTap = mod.isPref(PREF_NOTIF_GROUPS_ONE_TAP, false);
         sPrefNotifKeepSilentSmall = mod.isPref(PREF_NOTIF_KEEP_SILENT_SMALL, true);
+        sPrefPsmRate = mod.getIntPref(PrefKeys.BATTERY_PSM_REFRESH_RATE, 0);
         for (String target : ACTION_TARGETS) {
             String tapKey = PREF_SB_TAP_PREFIX + target;
             String longKey = PREF_SB_LONG_PREFIX + target;
@@ -1465,15 +1481,19 @@ final class SystemUiHooks {
                     new ContentObserver(MAIN) {
                         @Override
                         public void onChange(boolean selfChange, Uri uri) {
-                            if (uri != null) {
-                                String seg = uri.getLastPathSegment();
+                            String seg = uri != null ? uri.getLastPathSegment() : null;
+                            try {
                                 if (seg != null && !seg.isEmpty()
                                         && !"global".equals(seg)
+                                        && !SETTING_LOW_POWER.equals(seg)
+                                        && !SETTING_PMS_RATE_ENABLED.equals(seg)
                                         && !seg.startsWith(GLOBAL_PREFIX)) {
                                     return;
                                 }
+                            } catch (Throwable ignored) {
                             }
                             refreshPrefCache(sModule);
+                            applyPsmRefreshRate(ctx);
                             syncStatusBar();
                             // pref writes must re-layout the status bar so the battery remeasures
                             View root = sStatusRoot;
@@ -1504,6 +1524,65 @@ final class SystemUiHooks {
                     });
         } catch (Throwable t) {
             Log.w(TAG, "Settings.Global restart observer failed: " + t.getMessage());
+        }
+    }
+
+    /**
+     * Raises the panel rate while power saving is on by writing the settings DisplayModeDirector
+     * observes. Samsung's 60 Hz cap lives in refresh_rate_mode; peak_refresh_rate caps 90 Hz to 96.
+     */
+    private static void applyPsmRefreshRate(Context ctx) {
+        try {
+            ContentResolver cr = ctx.getContentResolver();
+            int want = Settings.Global.getInt(cr, SETTING_LOW_POWER, 0) != 0
+                    ? PsmRefreshRate.effectiveRate(sPrefPsmRate) : 0;
+            int applied = Settings.Global.getInt(cr, STATE_PSM_APPLIED, 0);
+            if (want > 0) {
+                // Never trust the bookkeeping alone: the power-saving service rewrites
+                // pms_settings_refresh_rate_enabled back to the 60 Hz cap by itself, so re-assert
+                // whenever the live settings no longer match what the pref asks for.
+                if (applied == want && psmRateInEffect(cr, want)) return;
+                if (applied == 0) {
+                    Settings.Global.putInt(cr, STATE_PSM_PREV_MODE,
+                            Settings.Secure.getInt(cr, SECURE_REFRESH_RATE_MODE, 0));
+                    Settings.Global.putString(cr, STATE_PSM_PREV_PEAK,
+                            Settings.System.getString(cr, SETTING_PEAK_REFRESH_RATE));
+                    Settings.Global.putInt(cr, STATE_PSM_PREV_PMS,
+                            Settings.Global.getInt(cr, SETTING_PMS_RATE_ENABLED, 1));
+                }
+                // Both are needed: the Samsung flag drops the 60 Hz cap, the mode vote lets it adapt.
+                Settings.Global.putInt(cr, SETTING_PMS_RATE_ENABLED, 0);
+                Settings.Secure.putInt(cr, SECURE_REFRESH_RATE_MODE, 1);
+                Settings.System.putString(cr, SETTING_PEAK_REFRESH_RATE,
+                        want >= 120 ? null : want + ".0");
+                Settings.Global.putInt(cr, STATE_PSM_APPLIED, want);
+                Log.i(TAG, "PSM refresh rate applied: " + want + " Hz");
+            } else {
+                if (applied == 0) return;
+                Settings.Global.putInt(cr, SETTING_PMS_RATE_ENABLED,
+                        Settings.Global.getInt(cr, STATE_PSM_PREV_PMS, 1));
+                Settings.Secure.putInt(cr, SECURE_REFRESH_RATE_MODE,
+                        Settings.Global.getInt(cr, STATE_PSM_PREV_MODE, 0));
+                Settings.System.putString(cr, SETTING_PEAK_REFRESH_RATE,
+                        Settings.Global.getString(cr, STATE_PSM_PREV_PEAK));
+                Settings.Global.putInt(cr, STATE_PSM_APPLIED, 0);
+                Log.i(TAG, "PSM refresh rate restored to stock");
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "PSM refresh rate apply failed: " + t);
+        }
+    }
+
+    /** True only while the live refresh-rate settings still carry our override. */
+    private static boolean psmRateInEffect(ContentResolver cr, int want) {
+        if (Settings.Global.getInt(cr, SETTING_PMS_RATE_ENABLED, 1) != 0) return false;
+        if (Settings.Secure.getInt(cr, SECURE_REFRESH_RATE_MODE, 0) != 1) return false;
+        String peak = Settings.System.getString(cr, SETTING_PEAK_REFRESH_RATE);
+        if (want >= 120) return peak == null || peak.isEmpty();
+        try {
+            return peak != null && Math.abs(Float.parseFloat(peak) - want) < 0.5f;
+        } catch (NumberFormatException e) {
+            return false;
         }
     }
 
