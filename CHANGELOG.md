@@ -5,6 +5,7 @@ All notable changes to **S23 Enhancer** are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- AOD wallpaper: Samsung reads the wallpaper-on-AOD support flag once at boot (it is frozen in the zygote-preloaded framework classes), so restarting SystemUI or the AOD service never applies it — only a phone restart does. The hook is now also installed in `system_server`, and the switch description says the wallpaper appears after a restart.
 - **Apply button** also appears when a setting whose hook is installed only at process start is flipped: *Battery info details* (Settings), *Camera shutter mute* (Camera) and the two *AOD clock* switches (SystemUI). Everything else applies live through the hooks and does not ask for a restart.
 - **Apply button** now tracks every hooked app, not just SystemUI: each process stamps `s23enh_started_<package>` when the module loads, and the button appears whenever a running hooked app still uses an older build of the module. Tapping it restarts only those apps (plus SystemUI) through the existing restart plan, then records `s23enh_applied_at` so the button stays hidden until the next update.
 - **AOD clock** is now two switches: *AOD clock like lock screen* (thick clock, `aod_show_lockscreen_wallpaper 0`) and *AOD clock like lock screen, with wallpaper* (same clock, wallpaper stays, `aod_show_lockscreen_wallpaper 1`). Both drive the same floating-feature hook; the plain switch no longer forces the wallpaper off once the wallpaper switch is on.
