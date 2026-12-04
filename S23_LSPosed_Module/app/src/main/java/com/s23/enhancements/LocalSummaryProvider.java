@@ -3,6 +3,7 @@ package com.s23.enhancements;
 import android.content.ContentProvider;
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.res.AssetFileDescriptor;
@@ -286,9 +287,24 @@ public final class LocalSummaryProvider extends ContentProvider {
                     }
                 }
                 File target = prepareShareFile(dir, pkg, baseApk, splitApks);
+                Uri uri = FileProvider.getUriForFile(getContext(),
+                        getContext().getPackageName() + ".fileprovider", target);
+                // The hook runs inside Settings/launcher, so that process re-sends the URI to the
+                // chooser. ActivityManager refuses to forward a grant for a URI the sender itself
+                // cannot read ("UID 10165 does not have permission to content://…"), so hand the
+                // caller a read grant first. shortcut: grants are never revoked, so repeated
+                // shares leave stale entries until reboot.
+                try {
+                    for (String caller : getContext().getPackageManager()
+                            .getPackagesForUid(Binder.getCallingUid())) {
+                        getContext().grantUriPermission(caller, uri,
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    }
+                } catch (Throwable t) {
+                    Log.w(TAG, "grantUriPermission failed: " + t);
+                }
                 ArrayList<String> uris = new ArrayList<>(1);
-                uris.add(FileProvider.getUriForFile(getContext(),
-                        getContext().getPackageName() + ".fileprovider", target).toString());
+                uris.add(uri.toString());
                 out.putStringArrayList(RES_URIS, uris);
                 out.putString(RES_MIME, target.getName().endsWith(".apks") ? MIME_APKS : MIME_APK);
                 out.putBoolean(RES_OK, true);

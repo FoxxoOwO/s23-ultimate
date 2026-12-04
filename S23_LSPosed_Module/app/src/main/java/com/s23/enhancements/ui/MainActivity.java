@@ -716,9 +716,8 @@ public class MainActivity extends AppCompatActivity {
         new Thread(() -> {
             try {
                 // The flags are read while the AOD service starts, so a restart is all it takes.
-                String cmd = (enable
-                        ? "settings put system aod_show_lockscreen_wallpaper 0; " : "")
-                        + "killall com.samsung.android.app.aodservice";
+                // The AOD wallpaper setting is left alone: the weight hook works with or without it.
+                String cmd = "killall com.samsung.android.app.aodservice";
                 Runtime.getRuntime().exec(new String[]{"su", "-c", cmd}).waitFor();
             } catch (Throwable ignored) {
             }
