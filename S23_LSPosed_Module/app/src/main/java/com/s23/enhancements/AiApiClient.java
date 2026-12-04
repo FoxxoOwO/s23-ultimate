@@ -26,11 +26,11 @@ public final class AiApiClient {
     private static final String TAG = "S23Enhancer";
 
     public static final String PREFS = "s23_preferences";
-    public static final String KEY_DIALECT = "pref_ai_dialect";
-    public static final String KEY_URL = "pref_ai_url";
-    public static final String KEY_MODEL = "pref_ai_model";
-    public static final String KEY_API_KEY = "pref_ai_api_key";
-    public static final String KEY_PROMPT = "pref_ai_prompt";
+    public static final String KEY_DIALECT = PrefKeys.AI_DIALECT;
+    public static final String KEY_URL = PrefKeys.AI_URL;
+    public static final String KEY_MODEL = PrefKeys.AI_MODEL;
+    public static final String KEY_API_KEY = PrefKeys.AI_API_KEY;
+    public static final String KEY_PROMPT = PrefKeys.AI_PROMPT;
 
     public static final String DIALECT_GEMINI = "gemini";
     public static final String DEFAULT_GEMINI_URL =

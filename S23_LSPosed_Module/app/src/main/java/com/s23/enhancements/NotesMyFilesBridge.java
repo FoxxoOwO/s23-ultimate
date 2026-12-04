@@ -49,7 +49,7 @@ public final class NotesMyFilesBridge {
     public static final String ACTION_REFRESH = "com.s23.enhancements.REFRESH_SCS";
 
     /** Companion-app preference: enable the experimental cloud summary bridge. */
-    public static final String PREF_MYFILES_CLOUD_SUMMARY = "pref_myfiles_cloud_summary";
+    public static final String PREF_MYFILES_CLOUD_SUMMARY = PrefKeys.MYFILES_CLOUD_SUMMARY;
 
     /** Store/load the SCS identity through our ContentProvider. Settings.Global is readable by
      * every app on the device and must never hold a live Samsung Account token. */
@@ -518,13 +518,17 @@ public final class NotesMyFilesBridge {
         return false;
     }
 
+    /** A captured identity is good for 30 minutes; a missing one must be fetched again. */
+    static boolean identityStale(boolean hasIdentity, long capturedAt, long now) {
+        return !hasIdentity || now - capturedAt > 30L * 60 * 1000;
+    }
+
     public static void maybeRefreshToken(Context ctx) {
         if (ctx == null || sRefreshRequested || !notesAlreadyRunning(ctx)) return;
         try {
             JSONObject identity = loadIdentity(ctx);
             long at = identityTimestamp(ctx);
-            boolean stale = identity == null
-                    || System.currentTimeMillis() - at > 30L * 60 * 1000;
+            boolean stale = identityStale(identity != null, at, System.currentTimeMillis());
             if (!stale) return;
             sRefreshRequested = true;
             Intent intent = new Intent(ACTION_REFRESH);

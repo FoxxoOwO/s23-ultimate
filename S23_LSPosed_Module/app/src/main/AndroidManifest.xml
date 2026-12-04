@@ -11,6 +11,10 @@
     <!-- Granted explicitly via root/Shizuku; the app cannot request it via the runtime flow. -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
+    <permission
+        android:name="com.s23.enhancements.permission.PD_BYPASS_CONTROL"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="com.s23.enhancements.permission.PD_BYPASS_CONTROL" />
 
     <queries>
         <intent>
@@ -112,11 +116,19 @@
         </service>
 
         <receiver
+            android:name="com.s23.enhancements.ui.PdBypassDisableReceiver"
+            android:exported="true"
+            android:permission="com.s23.enhancements.permission.PD_BYPASS_CONTROL">
+            <intent-filter>
+                <action android:name="com.s23.enhancements.PD_BYPASS_DISABLE" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
             android:name="com.s23.enhancements.ui.PdBypassReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="com.s23.enhancements.PD_BYPASS_STATE" />
-                <action android:name="com.s23.enhancements.PD_BYPASS_DISABLE" />
             </intent-filter>
         </receiver>
 

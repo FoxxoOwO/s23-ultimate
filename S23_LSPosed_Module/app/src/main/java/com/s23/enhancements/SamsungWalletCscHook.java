@@ -18,8 +18,8 @@ public final class SamsungWalletCscHook {
 
     private static final String TAG = "S23Enhancer";
 
-    public static final String PREF_ENABLED = "pref_system_samsung_wallet_csc";
-    public static final String PREF_REGION = "pref_system_samsung_wallet_region";
+    public static final String PREF_ENABLED = PrefKeys.SYSTEM_SAMSUNG_WALLET_CSC;
+    public static final String PREF_REGION = PrefKeys.SYSTEM_SAMSUNG_WALLET_REGION;
     public static final String DEFAULT_REGION = "EUX/CZ";
     public static final String[] REGION_CODES = {
             "EUX/CZ", "EUX/DE", "EUX/GB", "EUX/FR", "XAA/US"

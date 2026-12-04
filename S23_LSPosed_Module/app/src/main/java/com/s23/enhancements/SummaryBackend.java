@@ -6,7 +6,7 @@ import android.provider.Settings;
 /** Shared summary backend selection (Samsung Notes/SCS, Bixby, or the local 200M model). */
 public final class SummaryBackend {
 
-    public static final String PREF = "pref_summary_backend";
+    public static final String PREF = PrefKeys.SUMMARY_BACKEND;
     public static final String GLOBAL_KEY = "s23enh_" + PREF;
 
     public static final String SAMSUNG = "samsung";

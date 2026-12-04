@@ -45,8 +45,8 @@ public final class AppUpdater {
     private static final String TAG = "S23Enhancer";
     private static final String LATEST_RELEASE_URL =
             "https://api.github.com/repos/FoxxoOwO/s23-ultimate/releases/latest";
-    private static final String KEY_AUTO_UPDATE = "pref_app_auto_update";
-    private static final String KEY_LAST_CHECK_MS = "pref_app_last_update_check_ms";
+    private static final String KEY_AUTO_UPDATE = PrefKeys.APP_AUTO_UPDATE;
+    private static final String KEY_LAST_CHECK_MS = PrefKeys.APP_LAST_UPDATE_CHECK_MS;
     private static final long CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L;
     private static final int TIMEOUT_MS = 10_000;
     private static final long MAX_APK_BYTES = 150L * 1024L * 1024L;

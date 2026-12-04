@@ -34,7 +34,7 @@ import java.util.WeakHashMap;
 final class ChargingInfoHooks {
 
     private static final String TAG = "S23Enhancer";
-    static final String PREF_LOCKSCREEN_CHARGING_INFO = "pref_lockscreen_charging_info";
+    static final String PREF_LOCKSCREEN_CHARGING_INFO = PrefKeys.LOCKSCREEN_CHARGING_INFO;
 
     private static final String KEYGUARD_LINE_TAG = "s23_keyguard_charging_details";
     private static final String AOD_LINE_TAG = "s23_aod_charging_details";

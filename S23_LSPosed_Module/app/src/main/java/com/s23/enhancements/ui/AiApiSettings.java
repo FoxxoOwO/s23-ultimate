@@ -11,6 +11,7 @@ import androidx.preference.ListPreference;
 import androidx.preference.Preference;
 import androidx.preference.PreferenceScreen;
 
+import com.s23.enhancements.PrefKeys;
 import com.s23.enhancements.AiApiClient;
 import com.s23.enhancements.LocalSummaryProvider;
 import com.s23.enhancements.R;
@@ -18,7 +19,7 @@ import com.s23.enhancements.R;
 /** AI API backend configuration rows, kept out of the already-large MainActivity. */
 public final class AiApiSettings {
 
-    public static final String KEY_TEST_RESULT = "pref_ai_test_result";
+    public static final String KEY_TEST_RESULT = PrefKeys.AI_TEST_RESULT;
 
     private AiApiSettings() {
     }

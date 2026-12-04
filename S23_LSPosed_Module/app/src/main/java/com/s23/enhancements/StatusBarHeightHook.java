@@ -118,7 +118,7 @@ public final class StatusBarHeightHook {
         if (ctx == null) return;
         try {
             sCachedHeightDp = Settings.Global.getInt(ctx.getContentResolver(),
-                    SettingsMirror.PREFIX + "pref_sb_height_dp", -1);
+                    SettingsMirror.PREFIX + PrefKeys.SB_HEIGHT_DP, -1);
         } catch (Throwable ignored) {
             sCachedHeightDp = -1;
         }
@@ -141,7 +141,7 @@ public final class StatusBarHeightHook {
                 };
                 appCtx.getContentResolver().registerContentObserver(
                         Settings.Global.getUriFor(
-                                SettingsMirror.PREFIX + "pref_sb_height_dp"), false, observer);
+                                SettingsMirror.PREFIX + PrefKeys.SB_HEIGHT_DP), false, observer);
                 sObserverRegistered = true;
             } catch (Throwable t) {
                 Log.w(TAG, "registerObserverOnce failed: " + t);

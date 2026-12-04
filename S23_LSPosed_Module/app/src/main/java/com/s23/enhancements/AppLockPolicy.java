@@ -15,9 +15,9 @@ import java.util.UUID;
  */
 public final class AppLockPolicy {
 
-    public static final String PREF_ENABLED = "pref_applock_enabled";
-    public static final String PREF_MODE = "pref_applock_mode";
-    public static final String PREF_PACKAGES = "pref_applock_packages";
+    public static final String PREF_ENABLED = PrefKeys.APPLOCK_ENABLED;
+    public static final String PREF_MODE = PrefKeys.APPLOCK_MODE;
+    public static final String PREF_PACKAGES = PrefKeys.APPLOCK_PACKAGES;
 
     public static final int MODE_UNTIL_SCREEN_OFF = 0;
     public static final int MODE_ON_LEAVE = 1;

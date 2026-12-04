@@ -11,7 +11,7 @@ package com.s23.enhancements;
  */
 public final class PdBypassPolicy {
 
-    public static final String PREF_ENABLED = "pref_battery_pd_bypass";
+    public static final String PREF_ENABLED = PrefKeys.BATTERY_PD_BYPASS;
     public static final String SYSTEM_SETTING_PASS_THROUGH = "pass_through";
     public static final int BATTERY_MISC_EVENT_DIRECT_POWER_MODE = 0x4000;
     public static final String EXTRA_MISC_EVENT = "misc_event";

@@ -36,6 +36,7 @@ import androidx.preference.PreferenceScreen;
 import androidx.preference.SwitchPreferenceCompat;
 
 import com.google.android.material.appbar.CollapsingToolbarLayout;
+import com.s23.enhancements.PrefKeys;
 import com.s23.enhancements.AdbVpnHook;
 import com.s23.enhancements.AppInfoShareHook;
 import com.s23.enhancements.AppLockPolicy;
@@ -90,96 +91,96 @@ public class MainActivity extends AppCompatActivity {
 
     public static final String PREF_NAME = "s23_preferences";
     /** Local-only flag: show the permission explanation once, not on every launch. */
-    private static final String KEY_PERM_WARNED = "pref_permissions_warned";
+    private static final String KEY_PERM_WARNED = PrefKeys.PERMISSIONS_WARNED;
 
     // Camera
-    public static final String KEY_CAMERA_LOG_VIDEO = "pref_camera_log_video";
-    public static final String KEY_CAMERA_4K60_LENSES = "pref_camera_4k60_lenses";
-    public static final String KEY_CAMERA_4K120_SLOWMO = "pref_camera_4k120_slowmo";
-    public static final String KEY_CAMERA_FRONT_4K60 = "pref_camera_front_4k60";
-    public static final String KEY_CAMERA_JPEG_100 = "pref_camera_jpeg_100";
-    public static final String KEY_CAMERA_SHUTTER_MUTE = "pref_camera_shutter_mute";
-    public static final String KEY_CAMERA_SKIP_POSTPROC = "pref_camera_skip_postproc";
-    public static final String KEY_CAMERA_AGGRESSIVE_SKIP = "pref_camera_aggressive_skip";
-    public static final String KEY_MYFILES_CLOUD_SUMMARY = "pref_myfiles_cloud_summary";
-    public static final String KEY_NOTI_HIGHLIGHTS_SUMMARY = "pref_noti_highlights_summary";
-    public static final String KEY_NOTI_PRIORITY = "pref_noti_priority";
+    public static final String KEY_CAMERA_LOG_VIDEO = PrefKeys.CAMERA_LOG_VIDEO;
+    public static final String KEY_CAMERA_4K60_LENSES = PrefKeys.CAMERA_4K60_LENSES;
+    public static final String KEY_CAMERA_4K120_SLOWMO = PrefKeys.CAMERA_4K120_SLOWMO;
+    public static final String KEY_CAMERA_FRONT_4K60 = PrefKeys.CAMERA_FRONT_4K60;
+    public static final String KEY_CAMERA_JPEG_100 = PrefKeys.CAMERA_JPEG_100;
+    public static final String KEY_CAMERA_SHUTTER_MUTE = PrefKeys.CAMERA_SHUTTER_MUTE;
+    public static final String KEY_CAMERA_SKIP_POSTPROC = PrefKeys.CAMERA_SKIP_POSTPROC;
+    public static final String KEY_CAMERA_AGGRESSIVE_SKIP = PrefKeys.CAMERA_AGGRESSIVE_SKIP;
+    public static final String KEY_MYFILES_CLOUD_SUMMARY = PrefKeys.MYFILES_CLOUD_SUMMARY;
+    public static final String KEY_NOTI_HIGHLIGHTS_SUMMARY = PrefKeys.NOTI_HIGHLIGHTS_SUMMARY;
+    public static final String KEY_NOTI_PRIORITY = PrefKeys.NOTI_PRIORITY;
 
     // Display
-    public static final String KEY_DISPLAY_OUTDOOR = "pref_display_outdoor_mode";
-    public static final String KEY_DISPLAY_SCREEN_MODE = "pref_display_screen_mode";
-    public static final String KEY_DISPLAY_SCREEN_TIMEOUT = "pref_display_screen_timeout";
-    public static final String KEY_DISPLAY_ACTION_TIMEOUT = "pref_display_action_timeout";
-    public static final String KEY_DISPLAY_EAD = "pref_display_adaptive_color_tone";
-    public static final String KEY_DISPLAY_FONTS = "pref_display_unlock_fonts";
+    public static final String KEY_DISPLAY_OUTDOOR = PrefKeys.DISPLAY_OUTDOOR_MODE;
+    public static final String KEY_DISPLAY_SCREEN_MODE = PrefKeys.DISPLAY_SCREEN_MODE;
+    public static final String KEY_DISPLAY_SCREEN_TIMEOUT = PrefKeys.DISPLAY_SCREEN_TIMEOUT;
+    public static final String KEY_DISPLAY_ACTION_TIMEOUT = PrefKeys.DISPLAY_ACTION_TIMEOUT;
+    public static final String KEY_DISPLAY_EAD = PrefKeys.DISPLAY_ADAPTIVE_COLOR_TONE;
+    public static final String KEY_DISPLAY_FONTS = PrefKeys.DISPLAY_UNLOCK_FONTS;
     public static final String KEY_DISPLAY_ONEHAND_BLACK_BG = OneHandedModeHook.PREF_BLACK_BG;
 
     // System & Updates
-    public static final String KEY_SYSTEM_CALL_RECORDING = "pref_telephony_call_recording";
-    public static final String KEY_SYSTEM_WIFI_PASSWORDS = "pref_system_show_wifi_passwords";
-    public static final String KEY_SYSTEM_FLAG_SECURE = "pref_system_disable_flag_secure";
-    public static final String KEY_SYSTEM_ALL_COUNTRY_ISO = "pref_csc_all_country_iso";
+    public static final String KEY_SYSTEM_CALL_RECORDING = PrefKeys.TELEPHONY_CALL_RECORDING;
+    public static final String KEY_SYSTEM_WIFI_PASSWORDS = PrefKeys.SYSTEM_SHOW_WIFI_PASSWORDS;
+    public static final String KEY_SYSTEM_FLAG_SECURE = PrefKeys.SYSTEM_DISABLE_FLAG_SECURE;
+    public static final String KEY_SYSTEM_ALL_COUNTRY_ISO = PrefKeys.CSC_ALL_COUNTRY_ISO;
     public static final String KEY_SYSTEM_SAMSUNG_WALLET_CSC = SamsungWalletCscHook.PREF_ENABLED;
     public static final String KEY_SYSTEM_SAMSUNG_WALLET_REGION = SamsungWalletCscHook.PREF_REGION;
     public static final String KEY_ADB_VPN = AdbVpnHook.PREF;
-    public static final String KEY_SYSTEM_TELEMETRY = "pref_system_disable_telemetry";
-    public static final String KEY_SYSTEM_APP_INFO_DETAILS = "pref_system_app_info_details";
+    public static final String KEY_SYSTEM_TELEMETRY = PrefKeys.SYSTEM_DISABLE_TELEMETRY;
+    public static final String KEY_SYSTEM_APP_INFO_DETAILS = PrefKeys.SYSTEM_APP_INFO_DETAILS;
     public static final String KEY_SYSTEM_SHARE_APK = AppInfoShareHook.PREF;
-    public static final String KEY_SYSTEM_FP_IMPROVE_ACCURACY = "pref_system_fp_improve_accuracy";
+    public static final String KEY_SYSTEM_FP_IMPROVE_ACCURACY = PrefKeys.SYSTEM_FP_IMPROVE_ACCURACY;
     public static final String KEY_APPLOCK_ENABLED = AppLockPolicy.PREF_ENABLED;
     public static final String KEY_APPLOCK_MODE = AppLockPolicy.PREF_MODE;
     public static final String KEY_APPLOCK_PACKAGES = AppLockPolicy.PREF_PACKAGES;
-    public static final String KEY_AUTO_UPDATE = "pref_app_auto_update";
+    public static final String KEY_AUTO_UPDATE = PrefKeys.APP_AUTO_UPDATE;
 
     // Battery
-    public static final String KEY_BATTERY_INFO = "pref_system_battery_info";
+    public static final String KEY_BATTERY_INFO = PrefKeys.SYSTEM_BATTERY_INFO;
     public static final String KEY_BATTERY_PD_BYPASS = PdBypassPolicy.PREF_ENABLED;
 
     // Lock screen
-    public static final String KEY_LOCKSCREEN_WIDGET_ROWS = "pref_lockscreen_widget_rows";
-    public static final String KEY_LOCKSCREEN_CHARGING_INFO = "pref_lockscreen_charging_info";
+    public static final String KEY_LOCKSCREEN_WIDGET_ROWS = PrefKeys.LOCKSCREEN_WIDGET_ROWS;
+    public static final String KEY_LOCKSCREEN_CHARGING_INFO = PrefKeys.LOCKSCREEN_CHARGING_INFO;
 
     // Recents
-    public static final String KEY_RECENTS_FORCE_STOP = "pref_recents_force_stop";
-    public static final String KEY_RECENTS_RESTART = "pref_recents_restart";
-    public static final String KEY_RECENTS_CLEAR_CACHE = "pref_recents_clear_cache";
-    public static final String KEY_RECENTS_SCREENSHOT = "pref_recents_screenshot";
+    public static final String KEY_RECENTS_FORCE_STOP = PrefKeys.RECENTS_FORCE_STOP;
+    public static final String KEY_RECENTS_RESTART = PrefKeys.RECENTS_RESTART;
+    public static final String KEY_RECENTS_CLEAR_CACHE = PrefKeys.RECENTS_CLEAR_CACHE;
+    public static final String KEY_RECENTS_SCREENSHOT = PrefKeys.RECENTS_SCREENSHOT;
 
     // Status bar
-    public static final String KEY_SB_EDGE_MODE = "pref_sb_edge_space_mode";
-    public static final String KEY_SB_EDGE_DP = "pref_sb_edge_space_dp";
-    public static final String KEY_SB_ITEM_SPACING = "pref_sb_item_spacing";
-    public static final String KEY_SB_MAX_NOTIF_ICONS = "pref_sb_max_notif_icons";
-    public static final String KEY_SB_HIDDEN_ICONS = "pref_sb_hidden_icons";
-    public static final String KEY_SB_ONE_CONN_ICON = "pref_sb_one_connection_icon";
-    public static final String KEY_SB_BACK_BUTTON = "pref_sb_back_button";
-    public static final String KEY_SB_HIDE_BATTERY_PCT = "pref_sb_hide_battery_pct";
-    public static final String KEY_SB_PILL_WIDTH = "pref_sb_battery_pill_width";
-    public static final String KEY_SB_HEIGHT_DP = "pref_sb_height_dp";
-    public static final String KEY_SB_BURN_IN = "pref_sb_burn_in_protect";
-    public static final String KEY_SB_NET_SPEED = "pref_sb_net_speed";
-    public static final String KEY_SB_NET_SPEED_MODE = "pref_sb_net_speed_mode";
-    public static final String KEY_SB_NET_SPEED_AUTO_HIDE = "pref_sb_net_speed_auto_hide";
+    public static final String KEY_SB_EDGE_MODE = PrefKeys.SB_EDGE_SPACE_MODE;
+    public static final String KEY_SB_EDGE_DP = PrefKeys.SB_EDGE_SPACE_DP;
+    public static final String KEY_SB_ITEM_SPACING = PrefKeys.SB_ITEM_SPACING;
+    public static final String KEY_SB_MAX_NOTIF_ICONS = PrefKeys.SB_MAX_NOTIF_ICONS;
+    public static final String KEY_SB_HIDDEN_ICONS = PrefKeys.SB_HIDDEN_ICONS;
+    public static final String KEY_SB_ONE_CONN_ICON = PrefKeys.SB_ONE_CONNECTION_ICON;
+    public static final String KEY_SB_BACK_BUTTON = PrefKeys.SB_BACK_BUTTON;
+    public static final String KEY_SB_HIDE_BATTERY_PCT = PrefKeys.SB_HIDE_BATTERY_PCT;
+    public static final String KEY_SB_PILL_WIDTH = PrefKeys.SB_BATTERY_PILL_WIDTH;
+    public static final String KEY_SB_HEIGHT_DP = PrefKeys.SB_HEIGHT_DP;
+    public static final String KEY_SB_BURN_IN = PrefKeys.SB_BURN_IN_PROTECT;
+    public static final String KEY_SB_NET_SPEED = PrefKeys.SB_NET_SPEED;
+    public static final String KEY_SB_NET_SPEED_MODE = PrefKeys.SB_NET_SPEED_MODE;
+    public static final String KEY_SB_NET_SPEED_AUTO_HIDE = PrefKeys.SB_NET_SPEED_AUTO_HIDE;
 
     // Status bar taps & feedback
-    public static final String KEY_SB_DOUBLE_TAP_SLEEP = "pref_sb_double_tap_sleep";
-    public static final String KEY_SB_TAP_VIBRATE = "pref_sb_tap_vibrate";
-    public static final String KEY_SB_TAP_VIBRATE_STRENGTH = "pref_sb_tap_vibrate_strength";
-    public static final String KEY_SB_TAP_BATTERY = "pref_sb_tap_battery";
-    public static final String KEY_SB_LONG_BATTERY = "pref_sb_long_battery";
-    public static final String KEY_SB_TAP_CLOCK = "pref_sb_tap_clock";
-    public static final String KEY_SB_LONG_CLOCK = "pref_sb_long_clock";
-    public static final String KEY_SB_TAP_CAMERA_HOLE = "pref_sb_tap_camera_hole";
-    public static final String KEY_SB_LONG_CAMERA_HOLE = "pref_sb_long_camera_hole";
-    public static final String KEY_SB_TAP_WIFI = "pref_sb_tap_wifi";
-    public static final String KEY_SB_LONG_WIFI = "pref_sb_long_wifi";
-    public static final String KEY_SB_TAP_MOBILE = "pref_sb_tap_mobile";
-    public static final String KEY_SB_LONG_MOBILE = "pref_sb_long_mobile";
+    public static final String KEY_SB_DOUBLE_TAP_SLEEP = PrefKeys.SB_DOUBLE_TAP_SLEEP;
+    public static final String KEY_SB_TAP_VIBRATE = PrefKeys.SB_TAP_VIBRATE;
+    public static final String KEY_SB_TAP_VIBRATE_STRENGTH = PrefKeys.SB_TAP_VIBRATE_STRENGTH;
+    public static final String KEY_SB_TAP_BATTERY = PrefKeys.SB_TAP_BATTERY;
+    public static final String KEY_SB_LONG_BATTERY = PrefKeys.SB_LONG_BATTERY;
+    public static final String KEY_SB_TAP_CLOCK = PrefKeys.SB_TAP_CLOCK;
+    public static final String KEY_SB_LONG_CLOCK = PrefKeys.SB_LONG_CLOCK;
+    public static final String KEY_SB_TAP_CAMERA_HOLE = PrefKeys.SB_TAP_CAMERA_HOLE;
+    public static final String KEY_SB_LONG_CAMERA_HOLE = PrefKeys.SB_LONG_CAMERA_HOLE;
+    public static final String KEY_SB_TAP_WIFI = PrefKeys.SB_TAP_WIFI;
+    public static final String KEY_SB_LONG_WIFI = PrefKeys.SB_LONG_WIFI;
+    public static final String KEY_SB_TAP_MOBILE = PrefKeys.SB_TAP_MOBILE;
+    public static final String KEY_SB_LONG_MOBILE = PrefKeys.SB_LONG_MOBILE;
 
     // Notifications
-    public static final String KEY_NOTIF_AUTO_EXPAND = "pref_notif_auto_expand";
-    public static final String KEY_NOTIF_GROUPS_ONE_TAP = "pref_notif_expand_groups_one_tap";
-    public static final String KEY_NOTIF_KEEP_SILENT_SMALL = "pref_notif_keep_silent_small";
+    public static final String KEY_NOTIF_AUTO_EXPAND = PrefKeys.NOTIF_AUTO_EXPAND;
+    public static final String KEY_NOTIF_GROUPS_ONE_TAP = PrefKeys.NOTIF_EXPAND_GROUPS_ONE_TAP;
+    public static final String KEY_NOTIF_KEEP_SILENT_SMALL = PrefKeys.NOTIF_KEEP_SILENT_SMALL;
 
     private static final int[] SCREEN_MODE_VALUES = {4, 3, 0, 1, 2};
     private static final long[] SCREEN_TIMEOUT_VALUES = {

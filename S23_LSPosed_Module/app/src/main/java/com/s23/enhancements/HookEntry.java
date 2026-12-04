@@ -41,16 +41,16 @@ public class HookEntry extends XposedModule {
     private static final String TAG = "S23Enhancer";
 
     /** Camera: allow muting the shutter sound regardless of the regional CSC restriction. */
-    private static final String PREF_CAM_SHUTTER_MUTE = "pref_camera_shutter_mute";
+    private static final String PREF_CAM_SHUTTER_MUTE = PrefKeys.CAMERA_SHUTTER_MUTE;
 
     /** Camera: expose UHD 120 fps in Slow motion (stock feature map keeps it pro_video only). */
-    private static final String PREF_CAM_4K120_SLOWMO = "pref_camera_4k120_slowmo";
+    private static final String PREF_CAM_4K120_SLOWMO = PrefKeys.CAMERA_4K120_SLOWMO;
 
     /** Camera: touch AF on the front 3840×2160 60 fps video entry (stock keeps touch-af="false"). */
-    private static final String PREF_CAM_FRONT_4K60 = "pref_camera_front_4k60";
+    private static final String PREF_CAM_FRONT_4K60 = PrefKeys.CAMERA_FRONT_4K60;
 
     /** Camera: skip the picture post-processing node chains (HDR fusion, AI ISP, SR, beauty...). */
-    private static final String PREF_CAM_SKIP_POSTPROC = "pref_camera_skip_postproc";
+    private static final String PREF_CAM_SKIP_POSTPROC = PrefKeys.CAMERA_SKIP_POSTPROC;
 
     /** Key of the switch injected into the Camera settings screen (Camera's own prefs). */
     private static final String CAM_UI_PREF_KEY = "s23enh_skip_postproc";
@@ -77,21 +77,21 @@ public class HookEntry extends XposedModule {
 
     /** Aggressive mode: save through Samsung's DRAFT_RECOVERY chain (no AI) instead of the
      * normal post-saving pipeline. Default off; mirrored from the companion app. */
-    private static final String PREF_CAM_AGGRESSIVE_SKIP = "pref_camera_aggressive_skip";
+    private static final String PREF_CAM_AGGRESSIVE_SKIP = PrefKeys.CAMERA_AGGRESSIVE_SKIP;
 
     /** Battery info: unlock the EU-regulatory rows (health, cycles, dates) in Settings. */
-    private static final String PREF_BATTERY_INFO = "pref_system_battery_info";
+    private static final String PREF_BATTERY_INFO = PrefKeys.SYSTEM_BATTERY_INFO;
 
     /** Settings App Info: inject Package name (tap to copy) and Install/Update date rows. */
-    private static final String PREF_APP_INFO_DETAILS = "pref_system_app_info_details";
+    private static final String PREF_APP_INFO_DETAILS = PrefKeys.SYSTEM_APP_INFO_DETAILS;
 
     /** Settings Fingerprints: keep "Improve accuracy" (R.id.update) in fingerprint option popup. */
-    private static final String PREF_FP_IMPROVE_ACCURACY = "pref_system_fp_improve_accuracy";
+    private static final String PREF_FP_IMPROVE_ACCURACY = PrefKeys.SYSTEM_FP_IMPROVE_ACCURACY;
     private static final ThreadLocal<Boolean> sInFpOptionMenu = new ThreadLocal<>();
     private volatile int mFpUpdateMenuId = -1;
 
     /** Lock screen: max ComplicationWidget grid rows (0 = Samsung default 1 row, 2-3 = expanded). */
-    private static final String PREF_LOCKSCREEN_WIDGET_ROWS = "pref_lockscreen_widget_rows";
+    private static final String PREF_LOCKSCREEN_WIDGET_ROWS = PrefKeys.LOCKSCREEN_WIDGET_ROWS;
     private static final String COMPLICATION_SIZE_MANAGER_CLASS =
             "com.samsung.android.app.facewidget.complication.ComplicationWidgetSizeManager";
     private final java.util.Set<Class<?>> mHookedComplicationManagers =
@@ -545,9 +545,9 @@ public class HookEntry extends XposedModule {
         //    enum constant names are stable ("SUPPORT_LOG_VIDEO", ...) while all class names are
         //    obfuscated and change between builds (17.0.00.43 uses e5.d / e5.f / e5.g, older
         //    builds used P1.f / O1.f, ...). Hooking EnumMap.put therefore works for every version.
-        mCamLogVideo = isPref("pref_camera_log_video", true);
-        mCamLenses = isPref("pref_camera_4k60_lenses", true);
-        mCamJpeg100 = isPref("pref_camera_jpeg_100", true);
+        mCamLogVideo = isPref(PrefKeys.CAMERA_LOG_VIDEO, true);
+        mCamLenses = isPref(PrefKeys.CAMERA_4K60_LENSES, true);
+        mCamJpeg100 = isPref(PrefKeys.CAMERA_JPEG_100, true);
         mCamShutterMute = isPref(PREF_CAM_SHUTTER_MUTE, true);
         mCam4k120SlowMo = isPref(PREF_CAM_4K120_SLOWMO, true);
         mCamFront4k60 = isPref(PREF_CAM_FRONT_4K60, true);
@@ -635,9 +635,9 @@ public class HookEntry extends XposedModule {
         // systemContext() returns the non-null "android" framework context before the app
         // exists, so it must NOT be used as the readiness check here.
         if (currentApp() == null) return;
-        mCamLogVideo = isPref("pref_camera_log_video", true);
-        mCamLenses = isPref("pref_camera_4k60_lenses", true);
-        mCamJpeg100 = isPref("pref_camera_jpeg_100", true);
+        mCamLogVideo = isPref(PrefKeys.CAMERA_LOG_VIDEO, true);
+        mCamLenses = isPref(PrefKeys.CAMERA_4K60_LENSES, true);
+        mCamJpeg100 = isPref(PrefKeys.CAMERA_JPEG_100, true);
         mCamShutterMute = isPref(PREF_CAM_SHUTTER_MUTE, true);
         mCam4k120SlowMo = isPref(PREF_CAM_4K120_SLOWMO, true);
         mCamFront4k60 = isPref(PREF_CAM_FRONT_4K60, true);
@@ -1087,7 +1087,7 @@ public class HookEntry extends XposedModule {
         try {
             Class<?> windowStateClass = cl.loadClass("com.android.server.wm.WindowState");
             hookAllMethods(windowStateClass, "isSecureLocked", chain -> {
-                if (isPref("pref_system_disable_flag_secure", true)) {
+                if (isPref(PrefKeys.SYSTEM_DISABLE_FLAG_SECURE, true)) {
                     return false;
                 }
                 return chain.proceed();
@@ -1097,7 +1097,7 @@ public class HookEntry extends XposedModule {
         try {
             Class<?> scBuilder = cl.loadClass("android.view.SurfaceControl$Builder");
             hookAllMethods(scBuilder, "setSecure", chain -> {
-                if (isPref("pref_system_disable_flag_secure", true)) {
+                if (isPref(PrefKeys.SYSTEM_DISABLE_FLAG_SECURE, true)) {
                     return chain.proceed(new Object[]{false});
                 }
                 return chain.proceed();
@@ -1115,10 +1115,10 @@ public class HookEntry extends XposedModule {
                 String key = (String) chain.getArg(0);
                 if (key != null) {
                     if (("profiler.force_disable_err_rpt".equals(key) || "profiler.force_disable_ulog".equals(key))
-                            && isPref("pref_system_disable_telemetry", true)) {
+                            && isPref(PrefKeys.SYSTEM_DISABLE_TELEMETRY, true)) {
                         return "1";
                     }
-                    if ("ro.media.enc.jpeg.quality".equals(key) && isPref("pref_camera_jpeg_100", true)) {
+                    if ("ro.media.enc.jpeg.quality".equals(key) && isPref(PrefKeys.CAMERA_JPEG_100, true)) {
                         return "100";
                     }
                 }
@@ -1129,10 +1129,10 @@ public class HookEntry extends XposedModule {
                 String key = (String) chain.getArg(0);
                 if (key != null) {
                     if (("profiler.force_disable_err_rpt".equals(key) || "profiler.force_disable_ulog".equals(key))
-                            && isPref("pref_system_disable_telemetry", true)) {
+                            && isPref(PrefKeys.SYSTEM_DISABLE_TELEMETRY, true)) {
                         return 1;
                     }
-                    if ("ro.media.enc.jpeg.quality".equals(key) && isPref("pref_camera_jpeg_100", true)) {
+                    if ("ro.media.enc.jpeg.quality".equals(key) && isPref(PrefKeys.CAMERA_JPEG_100, true)) {
                         return 100;
                     }                }
                 return chain.proceed();
@@ -1142,7 +1142,7 @@ public class HookEntry extends XposedModule {
                 String key = (String) chain.getArg(0);
                 if (key != null) {
                     if (("profiler.force_disable_err_rpt".equals(key) || "profiler.force_disable_ulog".equals(key))
-                            && isPref("pref_system_disable_telemetry", true)) {
+                            && isPref(PrefKeys.SYSTEM_DISABLE_TELEMETRY, true)) {
                         return true;
                     }
                 }
@@ -1159,7 +1159,7 @@ public class HookEntry extends XposedModule {
             Class<?> cscClass = cl.loadClass("com.samsung.android.feature.SemCscFeature");
             hookAllMethods(cscClass, "getString", chain -> {
                 if ("CscFeature_VoiceCall_ConfigRecording".equals(chain.getArg(0))) {
-                    if (isPref("pref_telephony_call_recording", true)) {
+                    if (isPref(PrefKeys.TELEPHONY_CALL_RECORDING, true)) {
                         return "RecordingAllowed";
                     }
                 }
@@ -1179,7 +1179,7 @@ public class HookEntry extends XposedModule {
                 String key = (String) chain.getArg(0);
                 if (key != null) {
                     if (key.contains("ENVIRONMENT_ADAPTIVE") || key.contains("ADAPTIVE_COLOR_TONE")) {
-                        if (isPref("pref_display_adaptive_color_tone", true)) return true;
+                        if (isPref(PrefKeys.DISPLAY_ADAPTIVE_COLOR_TONE, true)) return true;
                     }
                 }
                 return chain.proceed();
@@ -1189,7 +1189,7 @@ public class HookEntry extends XposedModule {
                 String key = (String) chain.getArg(0);
                 if (key != null) {
                     if (key.contains("ENVIRONMENT_ADAPTIVE") || key.contains("ADAPTIVE_COLOR_TONE")) {
-                        if (isPref("pref_display_adaptive_color_tone", true)) return "TRUE";
+                        if (isPref(PrefKeys.DISPLAY_ADAPTIVE_COLOR_TONE, true)) return "TRUE";
                     }
                 }
                 return chain.proceed();
@@ -1199,7 +1199,7 @@ public class HookEntry extends XposedModule {
                 String key = (String) chain.getArg(0);
                 if (key != null) {
                     if ("SEC_FLOATING_FEATURE_LCD_SUPPORT_BLUE_FILTER_ADAPTIVE_MODE".equals(key)) {
-                        if (isPref("pref_display_adaptive_color_tone", true)) return 1;
+                        if (isPref(PrefKeys.DISPLAY_ADAPTIVE_COLOR_TONE, true)) return 1;
                     }
                 }
                 return chain.proceed();
@@ -1215,11 +1215,11 @@ public class HookEntry extends XposedModule {
             Class<?> cscCls = cl.loadClass("com.samsung.android.feature.SemCscFeature");
             hookAllMethods(cscCls, "getString", chain -> {
                 String key = (String) chain.getArg(0);
-                if ("CscFeature_VoiceCall_ConfigRecording".equals(key) && isPref("pref_telephony_call_recording", true)) {
+                if ("CscFeature_VoiceCall_ConfigRecording".equals(key) && isPref(PrefKeys.TELEPHONY_CALL_RECORDING, true)) {
                     return "RecordingAllowed";
                 }
                 if ("CscFeature_Common_SupportAllCountryIso".equals(key)
-                        && isPref("pref_csc_all_country_iso", true)) {
+                        && isPref(PrefKeys.CSC_ALL_COUNTRY_ISO, true)) {
                     return "TRUE";
                 }
                 return chain.proceed();
@@ -1378,337 +1378,356 @@ public class HookEntry extends XposedModule {
     private void hookSettings(ClassLoader cl) {
         // 0. Battery info details (health / cycles / dates / capacity)
         hookBatteryInfo(cl);
-
-        // 1. EAD (Adaptive Color Tone)
-        try {
-            Class<?> eadCls = cl.loadClass("com.samsung.android.settings.display.controller.SecEADPreferenceController");
-            hookAllMethods(eadCls, "getAvailabilityStatus", chain -> {
-                if (isPref("pref_display_adaptive_color_tone", true)) {
-                    return 0; // AVAILABLE
-                }
-                return chain.proceed();
-            });
-            Log.i(TAG, "Hooked SecEADPreferenceController in Settings");
-        } catch (Throwable t) {
-            Log.w(TAG, "Failed to hook SecEADPreferenceController: " + t.getMessage());
-        }
-
-        // 2. Unrestricted fonts
-        try {
-            Class<?> fontUtils = cl.loadClass("com.samsung.android.settings.display.SecDisplayUtils");
-            hookAllMethods(fontUtils, "isInvalidFont", chain -> {
-                if (isPref("pref_display_unlock_fonts", true)) return false;
-                return chain.proceed();
-            });
-        } catch (Throwable ignored) {}
-
-        // 3. Display Screen Modes: Inject Cinema AMOLED (0), Photo AMOLED (1), Basic (2) into NewModePreview
-        try {
-            Class<?> adapterCls = cl.loadClass("com.samsung.android.settings.display.NewModePreview$ScreenModeAdapter");
-            for (Constructor<?> ctor : adapterCls.getDeclaredConstructors()) {
-                try {
-                    hook(ctor).intercept(chain -> {
-                        if (!isPref("pref_display_screen_mode", true)) return chain.proceed();
-                        try {
-                            Context ctx = null;
-                            Object screenModeItems = null;
-                            for (Object arg : chain.getArgs()) {
-                                if (arg instanceof Context) {
-                                    ctx = (Context) arg;
-                                } else if (arg != null && arg.getClass().getName().contains("ScreenModeItems")) {
-                                    screenModeItems = arg;
-                                }
-                            }
-
-                            if (ctx != null && screenModeItems != null) {
-                                Field fDb = screenModeItems.getClass().getDeclaredField("mDBValue");
-                                fDb.setAccessible(true);
-                                List dbValues = (List) fDb.get(screenModeItems);
-
-                                Field fName = screenModeItems.getClass().getDeclaredField("mNameStringId");
-                                fName.setAccessible(true);
-                                List nameIds = (List) fName.get(screenModeItems);
-
-                                int resCinema = ctx.getResources().getIdentifier("sec_screen_mode_premium_movie", "string", ctx.getPackageName());
-                                if (resCinema == 0) {
-                                    resCinema = ctx.getResources().getIdentifier("sec_screen_mode_movie", "string", ctx.getPackageName());
-                                }
-
-                                int resPhoto = ctx.getResources().getIdentifier("sec_screen_mode_amoled_photo", "string", ctx.getPackageName());
-                                if (resPhoto == 0) {
-                                    resPhoto = ctx.getResources().getIdentifier("sec_screen_mode_photo", "string", ctx.getPackageName());
-                                }
-
-                                int resBasic = ctx.getResources().getIdentifier("sec_screen_mode_basic", "string", ctx.getPackageName());
-
-                                if (resCinema != 0 && !dbValues.contains(0)) {
-                                    nameIds.add(resCinema);
-                                    dbValues.add(0);
-                                }
-                                if (resPhoto != 0 && !dbValues.contains(1)) {
-                                    nameIds.add(resPhoto);
-                                    dbValues.add(1);
-                                }
-                                if (resBasic != 0 && !dbValues.contains(2)) {
-                                    nameIds.add(resBasic);
-                                    dbValues.add(2);
-                                }
-                                Log.i(TAG, "Successfully injected AMOLED Cinema (0), Photo (1), and Basic (2) into ScreenModeItems");
-                            }
-                        } catch (Throwable t) {
-                            Log.w(TAG, "Error injecting display modes into ScreenModeAdapter", t);
-                        }
-                        return chain.proceed();
-                    });
-                    Log.i(TAG, "Hooked NewModePreview$ScreenModeAdapter constructor");
-                } catch (Throwable t) {
-                    Log.w(TAG, "Failed to hook ScreenModeAdapter constructor: " + t.getMessage());
-                }
-            }
-        } catch (Throwable t) {
-            Log.w(TAG, "Failed to load ScreenModeAdapter: " + t.getMessage());
-        }
-
-        // 4. Screen Off Timeout: Add 30 minutes, 1 hour, and Never (Nikdy)
-        try {
-            Class<?> displayUtils = cl.loadClass("com.samsung.android.settings.display.SecDisplayUtils");
-            hookAllMethods(displayUtils, "getScreenTimeoutEntryandValue", chain -> {
-                if (!isPref("pref_display_screen_timeout", true)) return chain.proceed();
-                CharSequence[] original = (CharSequence[]) chain.proceed();
-                if (original == null) return null;
-
-                try {
-                    int type = ((Number) chain.getArg(2)).intValue();
-                    Context ctx = (Context) chain.getArg(0);
-                    boolean isCs = isCzech(ctx);
-
-                    List<CharSequence> list = new ArrayList<>(Arrays.asList(original));
-
-                    if (type == 1) { // Entries
-                        boolean hasNever = false;
-                        for (CharSequence cs : list) {
-                            String s = cs.toString().toLowerCase(Locale.ROOT);
-                            if (s.contains("nikdy") || s.contains("never")) {
-                                hasNever = true;
-                                break;
-                            }
-                        }
-                        if (!hasNever) {
-                            list.add(isCs ? "30 minut" : "30 minutes");
-                            list.add(isCs ? "1 hodina" : "1 hour");
-                            list.add(isCs ? "Nikdy" : "Never");
-                        }
-                    } else if (type == 2) { // Values
-                        boolean hasMax = false;
-                        for (CharSequence cs : list) {
-                            if ("2147483647".equals(cs.toString())) {
-                                hasMax = true;
-                                break;
-                            }
-                        }
-                        if (!hasMax) {
-                            list.add("1800000"); // 30m
-                            list.add("3600000"); // 1h
-                            list.add("2147483647"); // Never
-                        }
-                    }
-                    return list.toArray(new CharSequence[0]);
-                } catch (Throwable t) {
-                    Log.w(TAG, "Error modifying screen timeout entries/values", t);
-                    return original;
-                }
-            });
-
-            hookAllMethods(displayUtils, "getTimeoutDescription", chain -> {
-                if (!isPref("pref_display_screen_timeout", true)) return chain.proceed();
-                try {
-                    long timeout = -1L;
-                    boolean hasTimeout = false;
-                    Context descCtx = null;
-                    for (Object a : chain.getArgs()) {
-                        if (a instanceof Number && !hasTimeout) {
-                            timeout = ((Number) a).longValue();
-                            hasTimeout = true;
-                        } else if (a instanceof Context && descCtx == null) {
-                            descCtx = (Context) a;
-                        }
-                    }
-                    if (hasTimeout && (timeout >= 2147483640L || timeout < 0)) {
-                        return isCzech(descCtx) ? "Nikdy" : "Never";
-                    }
-                } catch (Throwable ignored) {}
-                return chain.proceed();
-            });
-            Log.i(TAG, "Hooked SecDisplayUtils screen timeout methods");
-        } catch (Throwable t) {
-            Log.w(TAG, "Failed to hook SecDisplayUtils: " + t.getMessage());
-        }
-
-        // 5. Accessibility interactive UI timeout: Support custom timeout values in Settings
-        try {
-            Class<?> a11yFragmentCls = cl.loadClass("com.samsung.android.settings.accessibility.dexterity.SecAccessibilityControlTimeoutPreferenceFragment");
-            hookAllMethods(a11yFragmentCls, "onCreatePreferences", chain -> {
-                if (!isPref("pref_display_action_timeout", true)) return chain.proceed();
-                Object result = chain.proceed();
-                try {
-                    Object fragment = chain.getThisObject();
-                    Method getPrefScreenMethod = fragment.getClass().getMethod("getPreferenceScreen");
-                    Object prefScreen = getPrefScreenMethod.invoke(fragment);
-                    Method getContextMethod = fragment.getClass().getMethod("getContext");
-                    Context ctx = (Context) getContextMethod.invoke(fragment);
-
-                    if (prefScreen != null && ctx != null) {
-                        int currentVal = Settings.Secure.getInt(ctx.getContentResolver(), "accessibility_interactive_ui_timeout_ms", 0);
-                        if (currentVal > 0 && currentVal != 10000 && currentVal != 30000 && currentVal != 60000 && currentVal != 120000) {
-                            // Current value is custom! Add preference for it
-                            Class<?> prefCls = cl.loadClass("com.samsung.android.settings.accessibility.base.widget.AccessibilitySelectorWithWidgetPreference");
-                            Constructor<?> prefCtor = prefCls.getConstructor(Context.class);
-                            Object customPref = prefCtor.newInstance(ctx);
-
-                            Method setKey = prefCls.getMethod("setKey", String.class);
-                            setKey.invoke(customPref, "accessibility_control_timeout_custom_" + currentVal);
-
-                            Class<?> utilCls = cl.loadClass("com.samsung.android.settings.accessibility.dexterity.SecAccessibilityTimeoutUtil");
-                            Method getTitle = utilCls.getMethod("getTimeoutTitle", Context.class, int.class);
-                            CharSequence title = (CharSequence) getTitle.invoke(null, ctx, currentVal);
-
-                            Method setTitle = prefCls.getMethod("setTitle", CharSequence.class);
-                            setTitle.invoke(customPref, title);
-
-                            Method setChecked = prefCls.getMethod("setChecked", boolean.class);
-                            setChecked.invoke(customPref, true);
-
-                            Method addPref = prefScreen.getClass().getMethod("addPreference", cl.loadClass("androidx.preference.Preference"));
-                            addPref.invoke(prefScreen, customPref);
-                            Log.i(TAG, "Added custom accessibility timeout preference: " + title);
-                        }
-                    }
-                } catch (Throwable t) {
-                    Log.w(TAG, "Error adding custom accessibility timeout preference", t);
-                }
-                return result;
-            });
-            Log.i(TAG, "Hooked SecAccessibilityControlTimeoutPreferenceFragment");
-        } catch (Throwable t) {
-            Log.w(TAG, "Failed to hook SecAccessibilityControlTimeoutPreferenceFragment: " + t.getMessage());
-        }
-
-        // 6. Outdoor Mode in Settings > Display
-        try {
-            Class<?> outdoorCls = cl.loadClass("com.samsung.android.settings.display.controller.SecOutDoorModePreferenceController");
-            hookAllMethods(outdoorCls, "isAvailable", chain -> {
-                if (isPref("pref_display_outdoor_mode", true)) {
-                    return true;
-                }
-                return chain.proceed();
-            });
-            hookAllMethods(outdoorCls, "getAvailabilityStatus", chain -> {
-                if (isPref("pref_display_outdoor_mode", true)) {
-                    return 0; // AVAILABLE
-                }
-                return chain.proceed();
-            });
-            Log.i(TAG, "Hooked SecOutDoorModePreferenceController in Settings");
-        } catch (Throwable t) {
-            Log.w(TAG, "Failed to hook SecOutDoorModePreferenceController: " + t.getMessage());
-        }
-
-        try {
-            Class<?> runeCls = cl.loadClass("com.samsung.android.settings.Rune");
-            hookAllMethods(runeCls, "supportOutdoorMode", chain -> {
-                if (isPref("pref_display_outdoor_mode", true)) {
-                    return true;
-                }
-                return chain.proceed();
-            });
-            Log.i(TAG, "Hooked Rune.supportOutdoorMode in Settings");
-        } catch (Throwable ignored) {}
-
-        // 7. ContentProvider hook in Settings: allows S23 Enhancer app and QS Tile to set display_outdoor_mode as UID 1000
-        try {
-            Class<?> cpCls = android.content.ContentProvider.class;
-            hookAllMethods(cpCls, "call", chain -> {
-                List<Object> args = chain.getArgs();
-                String m0 = args.size() > 0 && args.get(0) != null ? args.get(0).toString() : "";
-                String m1 = args.size() > 1 && args.get(1) != null ? args.get(1).toString() : "";
-                if ("set_outdoor_mode".equals(m0) || "set_outdoor_mode".equals(m1)) {
-                    android.content.ContentProvider cp = (android.content.ContentProvider) chain.getThisObject();
-                    if (cp == null) return chain.proceed();
-                    String callingPkg = cp.getCallingPackage();
-                    int callingUid = android.os.Binder.getCallingUid();
-                    if (!"com.s23.enhancements".equals(callingPkg)
-                            && callingUid != Process.SYSTEM_UID
-                            && callingUid != 0) {
-                        Log.w(TAG, "Blocked unauthorized set_outdoor_mode from pkg=" + callingPkg + " uid=" + callingUid);
-                        return chain.proceed();
-                    }
-                    String valStr = "set_outdoor_mode".equals(m0)
-                        ? (args.size() > 1 && args.get(1) != null ? args.get(1).toString() : "0")
-                        : (args.size() > 2 && args.get(2) != null ? args.get(2).toString() : "0");
-                    int val = "1".equals(valStr) ? 1 : 0;
-                    Context ctx = cp.getContext();
-                    if (ctx != null) {
-                        Settings.System.putInt(ctx.getContentResolver(), "display_outdoor_mode", val);
-                        Log.i(TAG, "ContentProvider.call: set display_outdoor_mode to " + val + " (UID 1000)");
-                        android.os.Bundle res = new android.os.Bundle();
-                        res.putBoolean("success", true);
-                        res.putInt("value", val);
-                        return res;
-                    }
-                }
-                return chain.proceed();
-            });
-            Log.i(TAG, "Hooked ContentProvider.call in Settings");
-        } catch (Throwable t) {
-            Log.w(TAG, "Failed to hook ContentProvider.call: " + t.getMessage());
-        }
-
-        // 8. Wi-Fi passwords: skip the lock-screen verification gate and reveal saved password
-        try {
-            Class<?> wifiUtils = cl.loadClass("com.android.settings.wifi.WifiUtils");
-            hookAllMethods(wifiUtils, "isSupportVerifyingForPassword", chain -> {
-                if (isPref("pref_system_show_wifi_passwords", true)) {
-                    return false;
-                }
-                return chain.proceed();
-            });
-            Log.i(TAG, "Hooked WifiUtils.isSupportVerifyingForPassword");
-        } catch (Throwable ignored) {}
-
-        try {
-            Class<?> detailsCls = cl.loadClass("com.samsung.android.settings.wifi.details.WifiDetailPreferenceController");
-            hookAllMethods(detailsCls, "displayPreference", chain -> {
-                Object result = chain.proceed();
-                if (!isPref("pref_system_show_wifi_passwords", true)) return result;
-                try {
-                    Object self = chain.getThisObject();
-
-                    Field pv = detailsCls.getDeclaredField("mPasswordView");
-                    pv.setAccessible(true);
-                    Object view = pv.get(self);
-                    if (view instanceof android.widget.EditText) {
-                        ((android.widget.EditText) view).setInputType(
-                                android.text.InputType.TYPE_CLASS_TEXT
-                                        | android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
-                    }
-
-                    Field pb = detailsCls.getDeclaredField("mPasswordShowButton");
-                    pb.setAccessible(true);
-                    Object btn = pb.get(self);
-                    if (btn instanceof View) {
-                        ((View) btn).setVisibility(View.GONE);
-                    }
-                    Log.i(TAG, "Wi-Fi password revealed in network details");
-                } catch (Throwable t) {
-                    Log.w(TAG, "Could not reveal Wi-Fi password: " + t.getMessage());
-                }
-                return result;
-            });
-            Log.i(TAG, "Hooked WifiDetailPreferenceController (password reveal)");
-        } catch (Throwable ignored) {}
-
+        hookEad(cl);
+        hookUnlockFonts(cl);
+        hookScreenModes(cl);
+        hookScreenTimeout(cl);
+        hookAccessibilityTimeout(cl);
+        hookOutdoorModeSettings(cl);
+        hookWifiPasswords(cl);
         hookAppInfoDetails(cl);
         hookFingerprintImproveAccuracy(cl);
+    }
+
+    /** EAD (Adaptive Color Tone) */
+    private void hookEad(ClassLoader cl) {
+    try {
+        Class<?> eadCls = cl.loadClass("com.samsung.android.settings.display.controller.SecEADPreferenceController");
+        hookAllMethods(eadCls, "getAvailabilityStatus", chain -> {
+            if (isPref(PrefKeys.DISPLAY_ADAPTIVE_COLOR_TONE, true)) {
+                return 0; // AVAILABLE
+            }
+            return chain.proceed();
+        });
+        Log.i(TAG, "Hooked SecEADPreferenceController in Settings");
+    } catch (Throwable t) {
+        Log.w(TAG, "Failed to hook SecEADPreferenceController: " + t.getMessage());
+    }
+    }
+
+    /** Unrestricted fonts */
+    private void hookUnlockFonts(ClassLoader cl) {
+    try {
+        Class<?> fontUtils = cl.loadClass("com.samsung.android.settings.display.SecDisplayUtils");
+        hookAllMethods(fontUtils, "isInvalidFont", chain -> {
+            if (isPref(PrefKeys.DISPLAY_UNLOCK_FONTS, true)) return false;
+            return chain.proceed();
+        });
+    } catch (Throwable ignored) {}
+    }
+
+    /** Display Screen Modes: Inject Cinema AMOLED (0), Photo AMOLED (1), Basic (2) into NewModePreview */
+    private void hookScreenModes(ClassLoader cl) {
+    try {
+        Class<?> adapterCls = cl.loadClass("com.samsung.android.settings.display.NewModePreview$ScreenModeAdapter");
+        for (Constructor<?> ctor : adapterCls.getDeclaredConstructors()) {
+            try {
+                hook(ctor).intercept(chain -> {
+                    if (!isPref(PrefKeys.DISPLAY_SCREEN_MODE, true)) return chain.proceed();
+                    try {
+                        Context ctx = null;
+                        Object screenModeItems = null;
+                        for (Object arg : chain.getArgs()) {
+                            if (arg instanceof Context) {
+                                ctx = (Context) arg;
+                            } else if (arg != null && arg.getClass().getName().contains("ScreenModeItems")) {
+                                screenModeItems = arg;
+                            }
+                        }
+
+                        if (ctx != null && screenModeItems != null) {
+                            Field fDb = screenModeItems.getClass().getDeclaredField("mDBValue");
+                            fDb.setAccessible(true);
+                            List dbValues = (List) fDb.get(screenModeItems);
+
+                            Field fName = screenModeItems.getClass().getDeclaredField("mNameStringId");
+                            fName.setAccessible(true);
+                            List nameIds = (List) fName.get(screenModeItems);
+
+                            int resCinema = ctx.getResources().getIdentifier("sec_screen_mode_premium_movie", "string", ctx.getPackageName());
+                            if (resCinema == 0) {
+                                resCinema = ctx.getResources().getIdentifier("sec_screen_mode_movie", "string", ctx.getPackageName());
+                            }
+
+                            int resPhoto = ctx.getResources().getIdentifier("sec_screen_mode_amoled_photo", "string", ctx.getPackageName());
+                            if (resPhoto == 0) {
+                                resPhoto = ctx.getResources().getIdentifier("sec_screen_mode_photo", "string", ctx.getPackageName());
+                            }
+
+                            int resBasic = ctx.getResources().getIdentifier("sec_screen_mode_basic", "string", ctx.getPackageName());
+
+                            if (resCinema != 0 && !dbValues.contains(0)) {
+                                nameIds.add(resCinema);
+                                dbValues.add(0);
+                            }
+                            if (resPhoto != 0 && !dbValues.contains(1)) {
+                                nameIds.add(resPhoto);
+                                dbValues.add(1);
+                            }
+                            if (resBasic != 0 && !dbValues.contains(2)) {
+                                nameIds.add(resBasic);
+                                dbValues.add(2);
+                            }
+                            Log.i(TAG, "Successfully injected AMOLED Cinema (0), Photo (1), and Basic (2) into ScreenModeItems");
+                        }
+                    } catch (Throwable t) {
+                        Log.w(TAG, "Error injecting display modes into ScreenModeAdapter", t);
+                    }
+                    return chain.proceed();
+                });
+                Log.i(TAG, "Hooked NewModePreview$ScreenModeAdapter constructor");
+            } catch (Throwable t) {
+                Log.w(TAG, "Failed to hook ScreenModeAdapter constructor: " + t.getMessage());
+            }
+        }
+    } catch (Throwable t) {
+        Log.w(TAG, "Failed to load ScreenModeAdapter: " + t.getMessage());
+    }
+    }
+
+    /** Screen Off Timeout: Add 30 minutes, 1 hour, and Never (Nikdy) */
+    private void hookScreenTimeout(ClassLoader cl) {
+    try {
+        Class<?> displayUtils = cl.loadClass("com.samsung.android.settings.display.SecDisplayUtils");
+        hookAllMethods(displayUtils, "getScreenTimeoutEntryandValue", chain -> {
+            if (!isPref(PrefKeys.DISPLAY_SCREEN_TIMEOUT, true)) return chain.proceed();
+            CharSequence[] original = (CharSequence[]) chain.proceed();
+            if (original == null) return null;
+
+            try {
+                int type = ((Number) chain.getArg(2)).intValue();
+                Context ctx = (Context) chain.getArg(0);
+                boolean isCs = isCzech(ctx);
+
+                List<CharSequence> list = new ArrayList<>(Arrays.asList(original));
+
+                if (type == 1) { // Entries
+                    boolean hasNever = false;
+                    for (CharSequence cs : list) {
+                        String s = cs.toString().toLowerCase(Locale.ROOT);
+                        if (s.contains("nikdy") || s.contains("never")) {
+                            hasNever = true;
+                            break;
+                        }
+                    }
+                    if (!hasNever) {
+                        list.add(isCs ? "30 minut" : "30 minutes");
+                        list.add(isCs ? "1 hodina" : "1 hour");
+                        list.add(isCs ? "Nikdy" : "Never");
+                    }
+                } else if (type == 2) { // Values
+                    boolean hasMax = false;
+                    for (CharSequence cs : list) {
+                        if ("2147483647".equals(cs.toString())) {
+                            hasMax = true;
+                            break;
+                        }
+                    }
+                    if (!hasMax) {
+                        list.add("1800000"); // 30m
+                        list.add("3600000"); // 1h
+                        list.add("2147483647"); // Never
+                    }
+                }
+                return list.toArray(new CharSequence[0]);
+            } catch (Throwable t) {
+                Log.w(TAG, "Error modifying screen timeout entries/values", t);
+                return original;
+            }
+        });
+
+        hookAllMethods(displayUtils, "getTimeoutDescription", chain -> {
+            if (!isPref(PrefKeys.DISPLAY_SCREEN_TIMEOUT, true)) return chain.proceed();
+            try {
+                long timeout = -1L;
+                boolean hasTimeout = false;
+                Context descCtx = null;
+                for (Object a : chain.getArgs()) {
+                    if (a instanceof Number && !hasTimeout) {
+                        timeout = ((Number) a).longValue();
+                        hasTimeout = true;
+                    } else if (a instanceof Context && descCtx == null) {
+                        descCtx = (Context) a;
+                    }
+                }
+                if (hasTimeout && (timeout >= 2147483640L || timeout < 0)) {
+                    return isCzech(descCtx) ? "Nikdy" : "Never";
+                }
+            } catch (Throwable ignored) {}
+            return chain.proceed();
+        });
+        Log.i(TAG, "Hooked SecDisplayUtils screen timeout methods");
+    } catch (Throwable t) {
+        Log.w(TAG, "Failed to hook SecDisplayUtils: " + t.getMessage());
+    }
+    }
+
+    /** Accessibility interactive UI timeout: Support custom timeout values in Settings */
+    private void hookAccessibilityTimeout(ClassLoader cl) {
+    try {
+        Class<?> a11yFragmentCls = cl.loadClass("com.samsung.android.settings.accessibility.dexterity.SecAccessibilityControlTimeoutPreferenceFragment");
+        hookAllMethods(a11yFragmentCls, "onCreatePreferences", chain -> {
+            if (!isPref(PrefKeys.DISPLAY_ACTION_TIMEOUT, true)) return chain.proceed();
+            Object result = chain.proceed();
+            try {
+                Object fragment = chain.getThisObject();
+                Method getPrefScreenMethod = fragment.getClass().getMethod("getPreferenceScreen");
+                Object prefScreen = getPrefScreenMethod.invoke(fragment);
+                Method getContextMethod = fragment.getClass().getMethod("getContext");
+                Context ctx = (Context) getContextMethod.invoke(fragment);
+
+                if (prefScreen != null && ctx != null) {
+                    int currentVal = Settings.Secure.getInt(ctx.getContentResolver(), "accessibility_interactive_ui_timeout_ms", 0);
+                    if (currentVal > 0 && currentVal != 10000 && currentVal != 30000 && currentVal != 60000 && currentVal != 120000) {
+                        // Current value is custom! Add preference for it
+                        Class<?> prefCls = cl.loadClass("com.samsung.android.settings.accessibility.base.widget.AccessibilitySelectorWithWidgetPreference");
+                        Constructor<?> prefCtor = prefCls.getConstructor(Context.class);
+                        Object customPref = prefCtor.newInstance(ctx);
+
+                        Method setKey = prefCls.getMethod("setKey", String.class);
+                        setKey.invoke(customPref, "accessibility_control_timeout_custom_" + currentVal);
+
+                        Class<?> utilCls = cl.loadClass("com.samsung.android.settings.accessibility.dexterity.SecAccessibilityTimeoutUtil");
+                        Method getTitle = utilCls.getMethod("getTimeoutTitle", Context.class, int.class);
+                        CharSequence title = (CharSequence) getTitle.invoke(null, ctx, currentVal);
+
+                        Method setTitle = prefCls.getMethod("setTitle", CharSequence.class);
+                        setTitle.invoke(customPref, title);
+
+                        Method setChecked = prefCls.getMethod("setChecked", boolean.class);
+                        setChecked.invoke(customPref, true);
+
+                        Method addPref = prefScreen.getClass().getMethod("addPreference", cl.loadClass("androidx.preference.Preference"));
+                        addPref.invoke(prefScreen, customPref);
+                        Log.i(TAG, "Added custom accessibility timeout preference: " + title);
+                    }
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "Error adding custom accessibility timeout preference", t);
+            }
+            return result;
+        });
+        Log.i(TAG, "Hooked SecAccessibilityControlTimeoutPreferenceFragment");
+    } catch (Throwable t) {
+        Log.w(TAG, "Failed to hook SecAccessibilityControlTimeoutPreferenceFragment: " + t.getMessage());
+    }
+    }
+
+    /** Outdoor Mode in Settings > Display */
+    private void hookOutdoorModeSettings(ClassLoader cl) {
+    try {
+        Class<?> outdoorCls = cl.loadClass("com.samsung.android.settings.display.controller.SecOutDoorModePreferenceController");
+        hookAllMethods(outdoorCls, "isAvailable", chain -> {
+            if (isPref(PrefKeys.DISPLAY_OUTDOOR_MODE, true)) {
+                return true;
+            }
+            return chain.proceed();
+        });
+        hookAllMethods(outdoorCls, "getAvailabilityStatus", chain -> {
+            if (isPref(PrefKeys.DISPLAY_OUTDOOR_MODE, true)) {
+                return 0; // AVAILABLE
+            }
+            return chain.proceed();
+        });
+        Log.i(TAG, "Hooked SecOutDoorModePreferenceController in Settings");
+    } catch (Throwable t) {
+        Log.w(TAG, "Failed to hook SecOutDoorModePreferenceController: " + t.getMessage());
+    }
+
+    try {
+        Class<?> runeCls = cl.loadClass("com.samsung.android.settings.Rune");
+        hookAllMethods(runeCls, "supportOutdoorMode", chain -> {
+            if (isPref(PrefKeys.DISPLAY_OUTDOOR_MODE, true)) {
+                return true;
+            }
+            return chain.proceed();
+        });
+        Log.i(TAG, "Hooked Rune.supportOutdoorMode in Settings");
+    } catch (Throwable ignored) {}
+
+    try {
+        Class<?> cpCls = android.content.ContentProvider.class;
+        hookAllMethods(cpCls, "call", chain -> {
+            List<Object> args = chain.getArgs();
+            String m0 = args.size() > 0 && args.get(0) != null ? args.get(0).toString() : "";
+            String m1 = args.size() > 1 && args.get(1) != null ? args.get(1).toString() : "";
+            if ("set_outdoor_mode".equals(m0) || "set_outdoor_mode".equals(m1)) {
+                android.content.ContentProvider cp = (android.content.ContentProvider) chain.getThisObject();
+                if (cp == null) return chain.proceed();
+                String callingPkg = cp.getCallingPackage();
+                int callingUid = android.os.Binder.getCallingUid();
+                if (!"com.s23.enhancements".equals(callingPkg)
+                        && callingUid != Process.SYSTEM_UID
+                        && callingUid != 0) {
+                    Log.w(TAG, "Blocked unauthorized set_outdoor_mode from pkg=" + callingPkg + " uid=" + callingUid);
+                    return chain.proceed();
+                }
+                String valStr = "set_outdoor_mode".equals(m0)
+                    ? (args.size() > 1 && args.get(1) != null ? args.get(1).toString() : "0")
+                    : (args.size() > 2 && args.get(2) != null ? args.get(2).toString() : "0");
+                int val = "1".equals(valStr) ? 1 : 0;
+                Context ctx = cp.getContext();
+                if (ctx != null) {
+                    Settings.System.putInt(ctx.getContentResolver(), "display_outdoor_mode", val);
+                    Log.i(TAG, "ContentProvider.call: set display_outdoor_mode to " + val + " (UID 1000)");
+                    android.os.Bundle res = new android.os.Bundle();
+                    res.putBoolean("success", true);
+                    res.putInt("value", val);
+                    return res;
+                }
+            }
+            return chain.proceed();
+        });
+        Log.i(TAG, "Hooked ContentProvider.call in Settings");
+    } catch (Throwable t) {
+        Log.w(TAG, "Failed to hook ContentProvider.call: " + t.getMessage());
+    }
+    }
+
+    /** Wi-Fi passwords: skip the lock-screen verification gate and reveal saved password */
+    private void hookWifiPasswords(ClassLoader cl) {
+    try {
+        Class<?> wifiUtils = cl.loadClass("com.android.settings.wifi.WifiUtils");
+        hookAllMethods(wifiUtils, "isSupportVerifyingForPassword", chain -> {
+            if (isPref(PrefKeys.SYSTEM_SHOW_WIFI_PASSWORDS, true)) {
+                return false;
+            }
+            return chain.proceed();
+        });
+        Log.i(TAG, "Hooked WifiUtils.isSupportVerifyingForPassword");
+    } catch (Throwable ignored) {}
+
+    try {
+        Class<?> detailsCls = cl.loadClass("com.samsung.android.settings.wifi.details.WifiDetailPreferenceController");
+        hookAllMethods(detailsCls, "displayPreference", chain -> {
+            Object result = chain.proceed();
+            if (!isPref(PrefKeys.SYSTEM_SHOW_WIFI_PASSWORDS, true)) return result;
+            try {
+                Object self = chain.getThisObject();
+
+                Field pv = detailsCls.getDeclaredField("mPasswordView");
+                pv.setAccessible(true);
+                Object view = pv.get(self);
+                if (view instanceof android.widget.EditText) {
+                    ((android.widget.EditText) view).setInputType(
+                            android.text.InputType.TYPE_CLASS_TEXT
+                                    | android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
+                }
+
+                Field pb = detailsCls.getDeclaredField("mPasswordShowButton");
+                pb.setAccessible(true);
+                Object btn = pb.get(self);
+                if (btn instanceof View) {
+                    ((View) btn).setVisibility(View.GONE);
+                }
+                Log.i(TAG, "Wi-Fi password revealed in network details");
+            } catch (Throwable t) {
+                Log.w(TAG, "Could not reveal Wi-Fi password: " + t.getMessage());
+            }
+            return result;
+        });
+        Log.i(TAG, "Hooked WifiDetailPreferenceController (password reveal)");
+    } catch (Throwable ignored) {}
     }
 
     /**
@@ -2000,7 +2019,7 @@ public class HookEntry extends XposedModule {
             Class<?> adapterCls = cl.loadClass("com.android.systemui.settings.brightness.BrightnessDetailAdapter");
             hookAllMethods(adapterCls, "createDetailView", chain -> {
                 View detailView = (View) chain.proceed();
-                if (detailView instanceof ViewGroup && isPref("pref_display_outdoor_mode", true)) {
+                if (detailView instanceof ViewGroup && isPref(PrefKeys.DISPLAY_OUTDOOR_MODE, true)) {
                     try {
                         Context ctx = (Context) chain.getArg(0);
                         ViewGroup root = (ViewGroup) detailView;

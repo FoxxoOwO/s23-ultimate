@@ -100,7 +100,7 @@ public final class PdBypassController {
         PendingIntent contentPi = PendingIntent.getActivity(
                 ctx, 0, openIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-        Intent disableIntent = new Intent(ctx, PdBypassReceiver.class);
+        Intent disableIntent = new Intent(ctx, PdBypassDisableReceiver.class);
         disableIntent.setAction(PdBypassPolicy.ACTION_DISABLE);
         PendingIntent disablePi = PendingIntent.getBroadcast(
                 ctx, 1, disableIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
