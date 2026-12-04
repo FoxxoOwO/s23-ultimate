@@ -235,7 +235,8 @@ public class MainActivity extends AppCompatActivity {
 
     /** Keys that only take effect after a full phone restart (read once by the framework). */
     private static final java.util.Set<String> PHONE_RESTART_KEYS =
-            new java.util.HashSet<>(java.util.Arrays.asList(KEY_LOCKSCREEN_AOD_CLOCK_WALLPAPER));
+            new java.util.HashSet<>(java.util.Arrays.asList(
+                    KEY_LOCKSCREEN_AOD_CLOCK, KEY_LOCKSCREEN_AOD_CLOCK_WALLPAPER));
 
     static {
         RESTART_TARGETS.put(KEY_BATTERY_INFO, new String[]{"com.android.settings"});
