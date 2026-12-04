@@ -8,12 +8,13 @@ import android.provider.Settings;
 import android.service.quicksettings.Tile;
 import android.service.quicksettings.TileService;
 import android.util.Log;
+import com.s23.enhancements.PrefKeys;
 import com.s23.enhancements.R;
 
 public class OutdoorModeTileService extends TileService {
 
     private static final String TAG = "OutdoorModeTile";
-    private static final String KEY_OUTDOOR = "pref_display_outdoor_mode";
+    private static final String KEY_OUTDOOR = PrefKeys.DISPLAY_OUTDOOR_MODE;
 
     private ContentObserver mObserver;
 

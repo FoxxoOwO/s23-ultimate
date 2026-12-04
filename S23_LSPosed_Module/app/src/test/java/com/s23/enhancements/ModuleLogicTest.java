@@ -2,6 +2,7 @@ package com.s23.enhancements;
 
 import com.s23.enhancements.ui.MainActivity;
 
+import org.junit.Assume;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -9,13 +10,21 @@ import org.junit.rules.TemporaryFolder;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.InputStream;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -472,5 +481,84 @@ public class ModuleLogicTest {
         Map<String, Object> validated = SettingsImportValidator.validate(
                 raw, booleans, new HashSet<String>(), new HashSet<String>());
         assertEquals(Boolean.TRUE, validated.get(PdBypassPolicy.PREF_ENABLED));
+    }
+
+    @Test
+    public void testCallerAllowed() {
+        LocalSummaryProvider.CallerLookup none = pkg -> false;
+        assertTrue(LocalSummaryProvider.callerAllowed("anything", 10101, 10101, none));
+        assertTrue(LocalSummaryProvider.callerAllowed("anything", 1000, 10101, none));
+        assertFalse(LocalSummaryProvider.callerAllowed("anything", 10103, 10101, none));
+
+        LocalSummaryProvider.CallerLookup myFiles =
+                pkg -> "com.sec.android.app.myfiles".equals(pkg);
+        assertTrue(LocalSummaryProvider.callerAllowed("anything", 10103, 10101, myFiles));
+
+        LocalSummaryProvider.CallerLookup launcher =
+                pkg -> "com.sec.android.app.launcher".equals(pkg);
+        assertTrue(LocalSummaryProvider.callerAllowed(
+                LocalSummaryProvider.METHOD_SHARE_APK, 10104, 10101, launcher));
+        assertFalse(LocalSummaryProvider.callerAllowed(
+                "other_method", 10104, 10101, launcher));
+        assertFalse(LocalSummaryProvider.callerAllowed(null, 10104, 10101, launcher));
+    }
+
+    @Test
+    public void testIdentityStale() {
+        long now = 10_000_000L;
+        assertTrue(NotesMyFilesBridge.identityStale(false, now, now));
+        assertTrue(NotesMyFilesBridge.identityStale(true, 0, now));
+        assertFalse(NotesMyFilesBridge.identityStale(true, now - 29 * 60_000L, now));
+        assertFalse(NotesMyFilesBridge.identityStale(true, now - 30 * 60_000L, now));
+        assertTrue(NotesMyFilesBridge.identityStale(true, now - 30 * 60_000L - 1, now));
+    }
+
+    @Test
+    public void testPrefKeysAreUniqueAndPrefixed() throws Exception {
+        Set<String> values = new HashSet<>();
+        for (Field f : PrefKeys.class.getDeclaredFields()) {
+            if (!Modifier.isStatic(f.getModifiers()) || f.getType() != String.class) continue;
+            String v = (String) f.get(null);
+            assertTrue(f.getName(), v.startsWith("pref_"));
+            assertTrue("duplicate " + v, values.add(v));
+        }
+        assertEquals(82, values.size());
+        assertTrue(values.contains(PrefKeys.SB_LONG_PREFIX));
+        assertTrue(values.contains(PrefKeys.SB_TAP_PREFIX));
+    }
+
+    @Test
+    public void testNoRawPrefLiteralsOutsidePrefKeys() throws Exception {
+        File root = locateSourceRoot();
+        Assume.assumeTrue("source tree not reachable from " + System.getProperty("user.dir"),
+                root != null);
+        Pattern literal = Pattern.compile("\"(pref_[a-z0-9_]*)\"");
+        List<String> offenders = new ArrayList<>();
+        try (Stream<Path> paths = Files.walk(root.toPath())) {
+            for (Path path : (Iterable<Path>) paths.filter(p ->
+                    p.toString().endsWith(".java")
+                            && !p.getFileName().toString().equals("PrefKeys.java"))::iterator) {
+                List<String> lines = Files.readAllLines(path, StandardCharsets.UTF_8);
+                for (int i = 0; i < lines.size(); i++) {
+                    Matcher m = literal.matcher(lines.get(i));
+                    while (m.find()) {
+                        offenders.add(root.toPath().relativize(path) + ":" + (i + 1)
+                                + " " + m.group(1));
+                    }
+                }
+            }
+        }
+        assertTrue("raw pref literals: " + offenders, offenders.isEmpty());
+    }
+
+    /** Walks up from the Gradle test working directory to the {@code src/main/java} tree. */
+    private static File locateSourceRoot() {
+        File dir = new File(System.getProperty("user.dir"));
+        while (dir != null) {
+            File candidate = new File(dir, "src/main/java/com/s23/enhancements");
+            if (candidate.isDirectory()) return candidate;
+            dir = dir.getParentFile();
+        }
+        return null;
     }
 }

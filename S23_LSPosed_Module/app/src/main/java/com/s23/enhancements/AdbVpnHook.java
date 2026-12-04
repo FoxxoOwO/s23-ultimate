@@ -17,7 +17,7 @@ import android.util.Log;
 public final class AdbVpnHook {
 
     private static final String TAG = "S23Enhancer";
-    public static final String PREF = "pref_adb_vpn";
+    public static final String PREF = PrefKeys.ADB_VPN;
     /** SSID/BSSID of the synthetic AdbConnectionInfo used when no Wi-Fi is connected. */
     private static final String VPN_SENTINEL = "VPN";
 

@@ -12,7 +12,7 @@ import java.util.Set;
 public final class SettingsImportValidator {
 
     public static final long MAX_FILE_SIZE = 1024L * 1024L;
-    public static final String KEY_LAST_UPDATE_CHECK = "pref_app_last_update_check_ms";
+    public static final String KEY_LAST_UPDATE_CHECK = PrefKeys.APP_LAST_UPDATE_CHECK_MS;
 
     private SettingsImportValidator() {
     }

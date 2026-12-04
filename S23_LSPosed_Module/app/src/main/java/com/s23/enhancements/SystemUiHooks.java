@@ -55,30 +55,30 @@ final class SystemUiHooks {
     private static final String CMD_RESTART_SYSUI = "s23enh_cmd_restart_systemui";
 
     // Notification prefs
-    private static final String PREF_NOTIF_AUTO_EXPAND = "pref_notif_auto_expand";
-    private static final String PREF_NOTIF_GROUPS_ONE_TAP = "pref_notif_expand_groups_one_tap";
-    private static final String PREF_NOTIF_KEEP_SILENT_SMALL = "pref_notif_keep_silent_small";
+    private static final String PREF_NOTIF_AUTO_EXPAND = PrefKeys.NOTIF_AUTO_EXPAND;
+    private static final String PREF_NOTIF_GROUPS_ONE_TAP = PrefKeys.NOTIF_EXPAND_GROUPS_ONE_TAP;
+    private static final String PREF_NOTIF_KEEP_SILENT_SMALL = PrefKeys.NOTIF_KEEP_SILENT_SMALL;
 
     // Status bar layout & icon prefs
-    private static final String PREF_SB_EDGE_MODE = "pref_sb_edge_space_mode";
-    private static final String PREF_SB_EDGE_DP = "pref_sb_edge_space_dp";
-    private static final String PREF_SB_ITEM_SPACING = "pref_sb_item_spacing";
-    private static final String PREF_SB_MAX_NOTIF_ICONS = "pref_sb_max_notif_icons";
-    private static final String PREF_SB_ONE_CONN_ICON = "pref_sb_one_connection_icon";
-    private static final String PREF_SB_BACK_BUTTON = "pref_sb_back_button";
-    private static final String PREF_SB_HIDE_BATTERY_PCT = "pref_sb_hide_battery_pct";
-    private static final String PREF_SB_PILL_WIDTH = "pref_sb_battery_pill_width";
-    private static final String PREF_SB_BURN_IN = "pref_sb_burn_in_protect";
-    private static final String PREF_SB_NET_SPEED = "pref_sb_net_speed";
-    private static final String PREF_SB_NET_SPEED_MODE = "pref_sb_net_speed_mode";
-    private static final String PREF_SB_NET_SPEED_AUTO_HIDE = "pref_sb_net_speed_auto_hide";
+    private static final String PREF_SB_EDGE_MODE = PrefKeys.SB_EDGE_SPACE_MODE;
+    private static final String PREF_SB_EDGE_DP = PrefKeys.SB_EDGE_SPACE_DP;
+    private static final String PREF_SB_ITEM_SPACING = PrefKeys.SB_ITEM_SPACING;
+    private static final String PREF_SB_MAX_NOTIF_ICONS = PrefKeys.SB_MAX_NOTIF_ICONS;
+    private static final String PREF_SB_ONE_CONN_ICON = PrefKeys.SB_ONE_CONNECTION_ICON;
+    private static final String PREF_SB_BACK_BUTTON = PrefKeys.SB_BACK_BUTTON;
+    private static final String PREF_SB_HIDE_BATTERY_PCT = PrefKeys.SB_HIDE_BATTERY_PCT;
+    private static final String PREF_SB_PILL_WIDTH = PrefKeys.SB_BATTERY_PILL_WIDTH;
+    private static final String PREF_SB_BURN_IN = PrefKeys.SB_BURN_IN_PROTECT;
+    private static final String PREF_SB_NET_SPEED = PrefKeys.SB_NET_SPEED;
+    private static final String PREF_SB_NET_SPEED_MODE = PrefKeys.SB_NET_SPEED_MODE;
+    private static final String PREF_SB_NET_SPEED_AUTO_HIDE = PrefKeys.SB_NET_SPEED_AUTO_HIDE;
 
     // Taps & feedback prefs
-    private static final String PREF_SB_TAP_VIBRATE = "pref_sb_tap_vibrate";
-    private static final String PREF_SB_TAP_VIBRATE_STRENGTH = "pref_sb_tap_vibrate_strength";
-    private static final String PREF_SB_DOUBLE_TAP_SLEEP = "pref_sb_double_tap_sleep";
-    private static final String PREF_SB_TAP_PREFIX = "pref_sb_tap_";
-    private static final String PREF_SB_LONG_PREFIX = "pref_sb_long_";
+    private static final String PREF_SB_TAP_VIBRATE = PrefKeys.SB_TAP_VIBRATE;
+    private static final String PREF_SB_TAP_VIBRATE_STRENGTH = PrefKeys.SB_TAP_VIBRATE_STRENGTH;
+    private static final String PREF_SB_DOUBLE_TAP_SLEEP = PrefKeys.SB_DOUBLE_TAP_SLEEP;
+    private static final String PREF_SB_TAP_PREFIX = PrefKeys.SB_TAP_PREFIX;
+    private static final String PREF_SB_LONG_PREFIX = PrefKeys.SB_LONG_PREFIX;
     private static final String[] ACTION_TARGETS = {"battery", "clock", "camera_hole", "wifi", "mobile"};
 
     private static final String TAG_BACK_BTN = "s23_sb_back_btn";

@@ -307,7 +307,7 @@ UI není postavené na XML+Spinner, ale na vlastních komponentách, které se c
 ## 6. Sestavení a nasazení
 
 ### Požadavky
-- Android SDK platforma `android-37` (`compileSdk = 37`), `ANDROID_HOME`; `minSdk = 30`, `targetSdk = 35`
+- Android SDK platforma `android-37` (`compileSdk = 37`), `ANDROID_HOME`; `minSdk = 30`, `targetSdk = 37`
 - **JDK 24+** (SESL9 AAR mají classfile 68) – skript preferuje Adoptium JDK 25/24
 - Gradle **9.9.1** je pinovaný v `S23_LSPosed_Module/gradle/wrapper` (žádný ruční Gradle už není potřeba)
 - `gh auth` / `GPR_TOKEN` (`GITHUB_TOKEN`) pro čtení SESL9 balíčků z GitHub Packages
@@ -342,7 +342,7 @@ Současný pipeline: `gradlew -p S23_LSPosed_Module :app:assembleRelease` (AGP 9
 | **MainActivity** | ✅ Hotovo | 11 sekcí, programově vytvořené preference, live battery card, export/import JSON, EN/CS; nově i panel oprávnění |
 | **Scope modulu** | ✅ 12 položek | `system`, `android`, Kamera, Nastavení, SystemUI, InCallUI, Dialer, TelephonyUI, Phone, **AODService, DressRoom, Launcher** |
 | **Build pipeline** | ✅ Funkční | Gradle wrapper 9.9.1 + AGP 9.5.1, R8 → 3,42 MB APK; ověřeno `:app:assembleRelease` 2026-11-28 |
-| **Testy** | ✅ Částečné | 5 JVM testů + 2 instrumentační smoke testy; CI nyní spouští JVM testy (dříve jen Python kontroly) |
+| **Testy** | ✅ Částečné | 23 JVM testů + 2 instrumentační smoke testy; CI nyní spouští JVM testy (dříve jen Python kontroly) |
 | **Ověření na S23 Ultra** | ✅ | SM-S918B, One UI 9.0; kanál `s23enh_*` v `Settings.Global` ověřen (4K60 přepínač i Log Video se propisují, bez restartu) |
 | **Kandidáti K1–K8** | 🔍 Průzkum | Ověřeno na zařízení 2026-11-14 (sekce 9); K2 a K4 rozpracované (viz níže) |
 | **K4 – 4K120 slow-motion / front 4K60 AF** | ✅ Implementováno | Hook feature map `e5.g`/`e5.f` podle signatury; 21:9 `3840×1644` přidáno; `reloadCamPrefs()` opravuje pozdní načtení prefů |
@@ -1226,3 +1226,14 @@ Rozsah: `git diff v3.3` (9 tracked souborů, +499/−11) + 7 nových Java tříd
 - **Přepracováno na radio backend (2026-11-29, 20:50)::** samostatné toggles pro Bixby a lokální model odstraněny; nový string key `pref_summary_backend` (default `samsung`, hodnoty `samsung`/`bixby`/`local`) zapsaný do `ALL_STRING_KEYS` + `defaultStringFor`. Řádek *Summary backend* otevírá `OneUiDialog.showSingleChoice` se třemi volbami. Při výběru `local` bez modelu se zobrazí potvrzovací dialog; Zrušit vrátí předchozí backend, Stáhnout spustí download. Smazání modelu přepne backend na `samsung`. Toggles `pref_myfiles_cloud_summary`, `pref_noti_highlights_summary` a `pref_noti_priority` zůstávají. Hooky čtou backend přes `SummaryBackend.current()` z `Settings.Global["s23enh_pref_summary_backend"]`. Build + testy prošly, APK nainstalováno.
 - **UX doplněno:** přepínač lokálního modelu má vlastní listener. Při zapnutí bez přítomného modelu zobrazí `OneUiDialog.showConfirm` s „Stáhnout" / „Zrušit"; Zrušit ponechá přepínač vypnutý, Stáhnout spustí `LocalModelDownloader` (HttpURLConnection na HF URL, kontrola velikosti 117 587 968 B a SHA-256, do `filesDir/model.tmp` → rename). Dialog má i negativní callback, takže se toggle skutečně vrátí zpět. Nový řádek *Smazat model pro shrnutí* soubor smaže a toggle vypne. Build + testy prošly, APK nainstalováno, provider hlásí `available=false`. Stažení modelu agent nespustil (podle skillu jej má udělat uživatel v aplikaci).
 
+---
+
+## 16. Hardening a úklid (2026-12-04)
+
+- **`PrefKeys` – jediný zdroj pravdy pro `Settings.Global` klíče.** Vzniklo `app/src/main/java/com/s23/enhancements/PrefKeys.java` s 82 konstantami (dřív 134 deklarací roztroušených po 20 třídách, často duplikovaných: `AppUpdater.KEY_AUTO_UPDATE` vs `MainActivity.KEY_AUTO_UPDATE`). Žádný holý literál `"pref_…"` už nezůstal; `ModuleLogicTest.testNoRawPrefLiteralsOutsidePrefKeys` skenuje `src/main/java` a build spadne, pokud se literál vrátí.
+- **`LocalSummaryProvider#callerAllowed`** rozdělen na čistou statickou variantu `callerAllowed(String method, int uid, int myUid, CallerLookup lookup)` + tenký wrapper čtoucí `Binder.getCallingUid()`. Umožnilo JVM testy allowlistu (vlastní UID, `system`, My Files, Notes, Bixby, Settings, launcher jen pro `share_apk`).
+- **`NotesMyFilesBridge#identityStale(hasIdentity, capturedAt, now)`** – čistá funkce pro 30minutovou expiraci SCS identity, otestovaná na hranici 30 min.
+- **`PdBypassReceiver` už nevěří extra `bypass_active`.** Receiver je `exported="true"` bez permission (odesílatelem je hook v `system_server`, takže signature permission by ho rozbila), proto si stav recomputuje z live battery sticky intentu přes `PdBypassController.isDirectPowerActiveNow(context)`.
+- **`HookEntry#hookSettings`** (335 řádků) rozdělen na osm metod: `hookEad`, `hookUnlockFonts`, `hookScreenModes`, `hookScreenTimeout`, `hookAccessibilityTimeout`, `hookOutdoorModeSettings`, `hookWifiPasswords` (+ stávající `hookBatteryInfo`); `hookSettings` je nyní seznam volání.
+- **`targetSdk` 35 → 37**, `versionCode 39`, `versionName "3.7.1"`; `:app:lintVitalRelease` prošel bez nových chyb.
+- **Úklid pracovní složky:** 9,5 GB → 4,3 GB. Historie APK, ZIPy, rozbalené `jadx_*` stromy, systémové APK/JAR, `.probe` a velké logy/dumpy z `.tools` přesunuty do `D:/repositories/s23ultimate-artifacts/` (mimo repo, nic se nemazalo). Zůstaly `V4_Lite/` a `V4.2_Debloated_Alireza/` (odkazované firmware stromy) a `.tools` skripty.

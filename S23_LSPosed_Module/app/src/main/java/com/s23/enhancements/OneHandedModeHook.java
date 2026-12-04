@@ -21,7 +21,7 @@ public final class OneHandedModeHook {
     private static final String TAG = "S23Enhancer";
 
     public static final String TARGET_PACKAGE = "com.sec.android.easyonehand";
-    public static final String PREF_BLACK_BG = "pref_display_onehand_black_bg";
+    public static final String PREF_BLACK_BG = PrefKeys.DISPLAY_ONEHAND_BLACK_BG;
     static final String BG_VIEW_CLASS = "com.sec.android.easyonehand.EOHBackgroundView";
 
     private static volatile boolean sInstalled;

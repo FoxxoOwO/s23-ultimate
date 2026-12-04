@@ -16,9 +16,10 @@ public final class PdBypassReceiver extends BroadcastReceiver {
         if (context == null || intent == null) return;
         String action = intent.getAction();
         if (PdBypassPolicy.ACTION_STATE_CHANGED.equals(action)) {
-            boolean active = intent.getBooleanExtra(PdBypassPolicy.EXTRA_BYPASS_ACTIVE, false);
+            // This receiver is exported, so the extra is attacker-controlled; recompute the
+            // state from the live battery sticky intent instead of trusting the broadcast.
             PdBypassController.showOrCancelNotification(
-                    context, active && PdBypassController.isEnabled(context));
+                    context, PdBypassController.isDirectPowerActiveNow(context));
             PdBypassController.requestTileUpdate(context);
         }
     }

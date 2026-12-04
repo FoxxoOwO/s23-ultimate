@@ -214,17 +214,27 @@ public final class LocalSummaryProvider extends ContentProvider {
     /** Only system_server, this app, My Files, Notes and Settings may use the bridge. */
     private boolean callerAllowed(String method) {
         int uid = Binder.getCallingUid();
-        if (uid == Process.myUid() || uid == 1000) return true;
         PackageManager pm = getContext().getPackageManager();
-        if (uidMatchesPackage(pm, "com.sec.android.app.myfiles", uid)
-                || uidMatchesPackage(pm, "com.samsung.android.app.notes", uid)
-                || uidMatchesPackage(pm, "com.samsung.android.bixby.agent", uid)
-                || uidMatchesPackage(pm, "com.android.settings", uid)) {
+        return callerAllowed(method, uid, Process.myUid(), pkg -> uidMatchesPackage(pm, pkg, uid));
+    }
+
+    /** Pure allowlist decision; {@link #callerAllowed(String)} supplies the real caller UID. */
+    static boolean callerAllowed(String method, int uid, int myUid, CallerLookup lookup) {
+        if (uid == myUid || uid == 1000) return true;
+        if (lookup.matches("com.sec.android.app.myfiles")
+                || lookup.matches("com.samsung.android.app.notes")
+                || lookup.matches("com.samsung.android.bixby.agent")
+                || lookup.matches("com.android.settings")) {
             return true;
         }
         // The launcher's long-press row only ever asks for an APK copy.
         return METHOD_SHARE_APK.equals(method)
-                && uidMatchesPackage(pm, "com.sec.android.app.launcher", uid);
+                && lookup.matches("com.sec.android.app.launcher");
+    }
+
+    /** Resolves package ownership for a UID; a lambda in production, a fake in tests. */
+    interface CallerLookup {
+        boolean matches(String pkg);
     }
 
     static boolean uidMatchesPackage(PackageManager pm, String pkg, int uid) {

@@ -24,8 +24,8 @@ public final class NotificationSummaryBridge {
     private static final String TAG = "S23Enhancer";
 
     private static final String PREFIX = "s23enh_";
-    private static final String PREF_SUMMARY = PREFIX + "pref_noti_highlights_summary";
-    private static final String PREF_PRIORITY = PREFIX + "pref_noti_priority";
+    private static final String PREF_SUMMARY = PREFIX + PrefKeys.NOTI_HIGHLIGHTS_SUMMARY;
+    private static final String PREF_PRIORITY = PREFIX + PrefKeys.NOTI_PRIORITY;
 
     private static final String APP_INFO_BUILDER =
             "com.samsung.android.sdk.scs.ai.language.AppInfo$Builder";

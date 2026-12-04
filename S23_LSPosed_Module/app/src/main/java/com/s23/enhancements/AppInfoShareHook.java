@@ -30,7 +30,7 @@ import java.util.ArrayList;
 public final class AppInfoShareHook {
 
     private static final String TAG = "S23Enhancer";
-    public static final String PREF = "pref_system_share_apk";
+    public static final String PREF = PrefKeys.SYSTEM_SHARE_APK;
     private static final String KEY = "s23enh_share_apk";
     private static volatile String sPackage;
     private static volatile Object sFallbackRow;

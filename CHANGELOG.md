@@ -2,11 +2,22 @@
 
 All notable changes to **S23 Enhancer** are documented in this file.
 
-## [Unreleased]
+## [3.7.1] - 2026-12-04
 
 ### Security
 - Shizuku `IGrantService` methods now verify the caller UID and reject calls from other packages.
 - PD bypass notification's **Turn off** action moved to a receiver protected by a signature-level permission, so third-party apps can no longer disable the bypass via broadcast.
+- The exported PD bypass state receiver no longer trusts the `bypass_active` extra; it recomputes the state from the live battery sticky intent, so a forged broadcast can no longer pin the "bypass active" notification on the shade.
+
+### Changed
+- `targetSdk` 35 → 37 (Android 17); `versionCode 39`, `versionName "3.7.1"`.
+
+### Internal
+- All 82 `Settings.Global` preference keys now live in `PrefKeys`; a JVM test scans the sources and fails the build if a raw `"pref_…"` literal comes back.
+- `LocalSummaryProvider#callerAllowed` and `NotesMyFilesBridge#identityStale` extracted as pure functions and covered by JVM tests (caller allowlist, 30-minute SCS identity expiry).
+- `HookEntry#hookSettings` split into eight per-feature hooks.
+
+## [Unreleased]
 
 ## [3.7] - 2026-12-04
 

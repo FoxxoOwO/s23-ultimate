@@ -54,10 +54,10 @@ final class RecentsMenuHooks {
 
     private static final String TAG = "S23Enhancer";
 
-    static final String PREF_RECENTS_FORCE_STOP = "pref_recents_force_stop";
-    static final String PREF_RECENTS_RESTART = "pref_recents_restart";
-    static final String PREF_RECENTS_CLEAR_CACHE = "pref_recents_clear_cache";
-    static final String PREF_RECENTS_SCREENSHOT = "pref_recents_screenshot";
+    static final String PREF_RECENTS_FORCE_STOP = PrefKeys.RECENTS_FORCE_STOP;
+    static final String PREF_RECENTS_RESTART = PrefKeys.RECENTS_RESTART;
+    static final String PREF_RECENTS_CLEAR_CACHE = PrefKeys.RECENTS_CLEAR_CACHE;
+    static final String PREF_RECENTS_SCREENSHOT = PrefKeys.RECENTS_SCREENSHOT;
 
     private static final String TAG_FORCE_STOP = "s23_recents_forcestop";
     private static final String TAG_RESTART = "s23_recents_restart";
