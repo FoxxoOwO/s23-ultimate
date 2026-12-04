@@ -279,7 +279,7 @@
     <string name="title_ls_charging_info">Charging details</string>
     <string name="desc_ls_charging_info">Shows live wattage, current, voltage, and temperature on the lock screen and AOD while charging.</string>
     <string name="title_ls_aod_clock">AOD clock like lock screen</string>
-    <string name="desc_ls_aod_clock">Uses the lock screen clock style on the AOD (same stroke weight, like on the S24 Ultra) without showing the wallpaper. This also enables the AOD brightness animation, which stock only uses together with the full screen AOD. The AOD service restarts when toggled.</string>
+    <string name="desc_ls_aod_clock">Uses the lock screen clock style on the AOD (same stroke weight, like on the S24 Ultra) without showing the wallpaper. This also enables the AOD brightness animation, which stock only uses together with the full screen AOD. Samsung reads the support flag at boot, so the change appears only after a phone restart.</string>
     <string name="title_ls_aod_clock_wallpaper">AOD clock like lock screen, with wallpaper</string>
     <string name="desc_ls_aod_clock_wallpaper">Same thick clock, but the lock screen wallpaper stays visible on the AOD. Turning this on ignores the switch above (both give the same clock); turning it off restores the plain AOD. Samsung reads the wallpaper support flag once at boot, so the wallpaper itself appears only after a phone restart.</string>
 
