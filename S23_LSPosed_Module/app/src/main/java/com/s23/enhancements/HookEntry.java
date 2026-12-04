@@ -345,6 +345,9 @@ public class HookEntry extends XposedModule {
             AdbVpnHook.install(this, cl);
             ForceDozeHook.install(this, cl);
             NotificationSummaryBridge.install(this, cl);
+            // SemWallpaperManagerService decides the wallpaper-on-AOD state here and only reads the
+            // floating-feature flag when the process starts, so it must be forced from system_server.
+            AodClockWeightHook.installFrozen(this, cl);
             hookFloatingFeatures(cl);
             hookCscFeatures(cl);
             hookSystemProperties(cl);
