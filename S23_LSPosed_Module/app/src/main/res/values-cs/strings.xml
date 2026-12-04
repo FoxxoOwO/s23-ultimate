@@ -249,6 +249,7 @@
     <!-- Status & messages -->
     <string name="status_supported">Podporováno</string>
     <string name="status_test_device">Testovací zařízení</string>
+    <string name="suffix_restart">Restart</string>
     <string name="toast_saved">Nastavení uloženo</string>
     <string name="toast_invalid_value">Zadejte platné číslo</string>
     <string name="toast_screen_mode">Profil displeje: %1$s</string>
