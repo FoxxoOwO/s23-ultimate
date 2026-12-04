@@ -106,6 +106,11 @@ jobs:
 
       # The release task is the only way CI exercises R8 keep rules, AIDL codegen, resource
       # shrinking, manifest merge and signing. lintRelease also guards the manifest/API checks.
+      - name: Create throwaway signing keystore
+        run: |
+          keytool -genkeypair -keystore debug.keystore -storepass android -keypass android \
+            -alias debug -keyalg RSA -keysize 2048 -validity 1000 -dname "CN=CI,OU=CI,O=CI,C=CZ"
+
       - name: Build release APK and run lint
         working-directory: S23_LSPosed_Module
         env:
