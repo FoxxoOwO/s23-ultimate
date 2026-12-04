@@ -233,6 +233,10 @@ public class MainActivity extends AppCompatActivity {
     /** Package restarted when this pref has to be re-applied. Keys absent here apply live. */
     private static final Map<String, String[]> RESTART_TARGETS = new LinkedHashMap<>();
 
+    /** Keys that only take effect after a full phone restart (read once by the framework). */
+    private static final java.util.Set<String> PHONE_RESTART_KEYS =
+            new java.util.HashSet<>(java.util.Arrays.asList(KEY_LOCKSCREEN_AOD_CLOCK_WALLPAPER));
+
     static {
         RESTART_TARGETS.put(KEY_BATTERY_INFO, new String[]{"com.android.settings"});
         RESTART_TARGETS.put(KEY_CAMERA_SHUTTER_MUTE, new String[]{"com.sec.android.app.camera"});
@@ -1447,9 +1451,9 @@ public class MainActivity extends AppCompatActivity {
                                                   java.util.function.Consumer<Boolean> afterSave) {
             SwitchPreferenceCompat sw = new SwitchPreferenceCompat(ctx);
             sw.setKey(key);
-            // Hooks that are installed only when the pref is already on need the target process to
-            // start again, so the title says so.
-            sw.setTitle(RESTART_TARGETS.containsKey(key)
+            // Only keys that need a full phone restart say so in the title; app restarts are
+            // handled by the Apply button.
+            sw.setTitle(PHONE_RESTART_KEYS.contains(key)
                     ? getString(titleRes) + " (" + getString(R.string.suffix_restart) + ")"
                     : getString(titleRes));
             sw.setSummary(summaryRes);
