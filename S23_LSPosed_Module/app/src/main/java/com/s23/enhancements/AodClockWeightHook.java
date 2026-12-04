@@ -46,6 +46,8 @@ final class AodClockWeightHook {
     }
 
     private static boolean enabled(HookEntry module) {
-        return module.isPref(PrefKeys.AOD_CLOCK_WEIGHT, false);
+        // Two switches, one hook: the clock is thick either way, the wallpaper setting differs.
+        return module.isPref(PrefKeys.AOD_CLOCK_WEIGHT, false)
+                || module.isPref(PrefKeys.AOD_CLOCK_WALLPAPER, false);
     }
 }

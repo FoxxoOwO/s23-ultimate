@@ -144,6 +144,7 @@ public class MainActivity extends AppCompatActivity {
     public static final String KEY_LOCKSCREEN_WIDGET_ROWS = PrefKeys.LOCKSCREEN_WIDGET_ROWS;
     public static final String KEY_LOCKSCREEN_CHARGING_INFO = PrefKeys.LOCKSCREEN_CHARGING_INFO;
     public static final String KEY_LOCKSCREEN_AOD_CLOCK = PrefKeys.AOD_CLOCK_WEIGHT;
+    public static final String KEY_LOCKSCREEN_AOD_CLOCK_WALLPAPER = PrefKeys.AOD_CLOCK_WALLPAPER;
 
     // Recents
     public static final String KEY_RECENTS_FORCE_STOP = PrefKeys.RECENTS_FORCE_STOP;
@@ -244,6 +245,7 @@ public class MainActivity extends AppCompatActivity {
             KEY_DISPLAY_ACTION_TIMEOUT, KEY_DISPLAY_EAD, KEY_DISPLAY_FONTS,
             KEY_DISPLAY_ONEHAND_BLACK_BG,
             KEY_LOCKSCREEN_CHARGING_INFO, KEY_LOCKSCREEN_AOD_CLOCK,
+            KEY_LOCKSCREEN_AOD_CLOCK_WALLPAPER,
             KEY_RECENTS_FORCE_STOP, KEY_RECENTS_RESTART, KEY_RECENTS_CLEAR_CACHE, KEY_RECENTS_SCREENSHOT,
             KEY_SYSTEM_CALL_RECORDING, KEY_SYSTEM_WIFI_PASSWORDS,
             KEY_SYSTEM_FLAG_SECURE, KEY_SYSTEM_ALL_COUNTRY_ISO, KEY_SYSTEM_SAMSUNG_WALLET_CSC, KEY_ADB_VPN,
@@ -351,7 +353,7 @@ public class MainActivity extends AppCompatActivity {
 
         mRestartFab = findViewById(R.id.fab_restart_sysui);
         if (mRestartFab != null) {
-            mRestartFab.setOnClickListener(v -> restartSystemUiNow());
+            mRestartFab.setOnClickListener(v -> applyHooksNow());
         }
         refreshRestartFab();
         syncAllPrefsToGlobal();
@@ -712,12 +714,16 @@ public class MainActivity extends AppCompatActivity {
         }, "s23enh-vulkan-root").start();
     }
 
-    void applyAodClockWeight(boolean enable) {
+    /** Both AOD switches drive the same hook; only the wallpaper value differs. */
+    void applyAodClock(boolean thickness, boolean wallpaper) {
         new Thread(() -> {
             try {
                 // The flags are read while the AOD service starts, so a restart is all it takes.
-                // The AOD wallpaper setting is left alone: the weight hook works with or without it.
                 String cmd = "killall com.samsung.android.app.aodservice";
+                if (thickness || wallpaper) {
+                    cmd = "settings put system aod_show_lockscreen_wallpaper "
+                            + (wallpaper ? 1 : 0) + "; " + cmd;
+                }
                 Runtime.getRuntime().exec(new String[]{"su", "-c", cmd}).waitFor();
             } catch (Throwable ignored) {
             }
@@ -810,8 +816,62 @@ public class MainActivity extends AppCompatActivity {
         return started == 0L || started < installed;
     }
 
+    private long installedAt() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).lastUpdateTime;
+        } catch (Throwable t) {
+            return 0L;
+        }
+    }
+
+    private long appliedAt() {
+        try {
+            return Settings.Global.getLong(getContentResolver(), GLOBAL_PREFIX + "applied_at", 0L);
+        } catch (Throwable ignored) {
+            return 0L;
+        }
+    }
+
+    /**
+     * Hooked apps whose process was started by an older build of this module (their start marker
+     * is older than the installed APK). Apps already restarted after this build are ignored.
+     */
+    List<String> outdatedHookedPackages() {
+        List<String> out = new ArrayList<>();
+        long installed = installedAt();
+        if (installed == 0L || appliedAt() >= installed) return out;
+        for (String pkg : getResources().getStringArray(R.array.xposed_scope)) {
+            if ("system".equals(pkg) || "android".equals(pkg)
+                    || PatchedAppRestarter.SYSTEMUI_PACKAGE.equals(pkg)
+                    || getPackageName().equals(pkg)) {
+                continue;
+            }
+            long started;
+            try {
+                started = Settings.Global.getLong(getContentResolver(),
+                        GLOBAL_PREFIX + "started_" + pkg, 0L);
+            } catch (Throwable ignored) {
+                continue;
+            }
+            if (started > 0L && started < installed) out.add(pkg);
+        }
+        return out;
+    }
+
+    /** Applies pending hook updates: restarts the app processes still running an older build. */
+    void applyHooksNow() {
+        Set<String> pkgs = new HashSet<>(outdatedHookedPackages());
+        if (systemUiOutdated()) pkgs.add(PatchedAppRestarter.SYSTEMUI_PACKAGE);
+        if (pkgs.isEmpty()) {
+            if (mRestartFab != null) mRestartFab.setVisibility(View.GONE);
+            return;
+        }
+        restartPatchedAppsNow(PatchedAppRestarter.buildPlan(pkgs.toArray(new String[0])));
+    }
+
     void refreshRestartFab() {
-        if (mRestartFab != null && (systemUiOutdated() || mRestartPending) && !isFinishing()) {
+        if (mRestartFab != null && (mRestartPending || systemUiOutdated()
+                || !outdatedHookedPackages().isEmpty()) && !isFinishing()) {
             mRestartFab.setVisibility(View.VISIBLE);
         }
     }
@@ -863,6 +923,11 @@ public class MainActivity extends AppCompatActivity {
             } catch (Throwable ignored) {
             }
             if (ok) {
+                try {
+                    Settings.Global.putLong(getContentResolver(), GLOBAL_PREFIX + "applied_at",
+                            System.currentTimeMillis());
+                } catch (Throwable ignored) {
+                }
                 runOnUiThread(() -> Toast.makeText(this,
                         getString(R.string.toast_restart_patched_apps_ok, plan.totalCount()),
                         Toast.LENGTH_SHORT).show());
@@ -1609,7 +1674,13 @@ public class MainActivity extends AppCompatActivity {
                     R.string.desc_ls_charging_info, true);
             switchPref(cat, ctx, KEY_LOCKSCREEN_AOD_CLOCK, R.string.title_ls_aod_clock,
                     R.string.desc_ls_aod_clock, false,
-                    checked -> host().applyAodClockWeight(checked));
+                    checked -> host().applyAodClock(checked,
+                            prefs().getBoolean(KEY_LOCKSCREEN_AOD_CLOCK_WALLPAPER, false)));
+            switchPref(cat, ctx, KEY_LOCKSCREEN_AOD_CLOCK_WALLPAPER,
+                    R.string.title_ls_aod_clock_wallpaper,
+                    R.string.desc_ls_aod_clock_wallpaper, false,
+                    checked -> host().applyAodClock(
+                            prefs().getBoolean(KEY_LOCKSCREEN_AOD_CLOCK, false), checked));
         }
 
         private void addRecentsSection(PreferenceScreen screen, Context ctx) {

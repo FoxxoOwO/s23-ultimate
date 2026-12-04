@@ -279,6 +279,8 @@
     <string name="desc_ls_charging_info">Během nabíjení zobrazí na zamykací obrazovce a AOD aktuální výkon, proud, napětí a teplotu.</string>
     <string name="title_ls_aod_clock">Hodiny na AOD jako na zamykací obrazovce</string>
     <string name="desc_ls_aod_clock">Použije na AOD styl hodin ze zamykací obrazovky (stejná tloušťka, jako na S24 Ultra) bez zobrazení tapety. Zapne tím i animaci jasu AOD, kterou stock používá jen s celoobrazovkovým AOD. Přepnutí restartuje službu AOD.</string>
+    <string name="title_ls_aod_clock_wallpaper">Hodiny na AOD jako na zamykací obrazovce, s tapetou</string>
+    <string name="desc_ls_aod_clock_wallpaper">Stejné tlusté hodiny, ale tapeta ze zamykací obrazovky zůstane na AOD vidět. Zapnutí tohohle přepínače ignoruje ten předchozí (hodiny jsou stejné); vypnutím se vrátí holé AOD. Přepnutí restartuje službu AOD.</string>
 
     <!-- Recents -->
     <string name="sec_recents">Nedávné</string>
