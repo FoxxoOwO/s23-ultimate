@@ -249,6 +249,7 @@
     <!-- Status & messages -->
     <string name="status_supported">Supported</string>
     <string name="status_test_device">Test device</string>
+    <string name="suffix_restart">Restart</string>
     <string name="toast_saved">Settings saved</string>
     <string name="toast_invalid_value">Enter a valid number</string>
     <string name="toast_screen_mode">Display profile: %1$s</string>

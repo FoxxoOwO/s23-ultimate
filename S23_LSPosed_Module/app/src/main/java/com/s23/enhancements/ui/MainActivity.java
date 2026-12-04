@@ -1447,7 +1447,11 @@ public class MainActivity extends AppCompatActivity {
                                                   java.util.function.Consumer<Boolean> afterSave) {
             SwitchPreferenceCompat sw = new SwitchPreferenceCompat(ctx);
             sw.setKey(key);
-            sw.setTitle(titleRes);
+            // Hooks that are installed only when the pref is already on need the target process to
+            // start again, so the title says so.
+            sw.setTitle(RESTART_TARGETS.containsKey(key)
+                    ? getString(titleRes) + " (" + getString(R.string.suffix_restart) + ")"
+                    : getString(titleRes));
             sw.setSummary(summaryRes);
             sw.setIconSpaceReserved(false);
             sw.setPersistent(false);
