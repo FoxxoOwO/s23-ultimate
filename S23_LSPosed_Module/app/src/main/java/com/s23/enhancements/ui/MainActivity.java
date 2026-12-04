@@ -230,6 +230,20 @@ public class MainActivity extends AppCompatActivity {
 
     private static final String GLOBAL_PREFIX = "s23enh_";
 
+    /** Package restarted when this pref has to be re-applied. Keys absent here apply live. */
+    private static final Map<String, String[]> RESTART_TARGETS = new LinkedHashMap<>();
+
+    static {
+        RESTART_TARGETS.put(KEY_BATTERY_INFO, new String[]{"com.android.settings"});
+        RESTART_TARGETS.put(KEY_CAMERA_SHUTTER_MUTE, new String[]{"com.sec.android.app.camera"});
+        RESTART_TARGETS.put(KEY_LOCKSCREEN_AOD_CLOCK,
+                new String[]{PatchedAppRestarter.SYSTEMUI_PACKAGE});
+        RESTART_TARGETS.put(KEY_LOCKSCREEN_AOD_CLOCK_WALLPAPER,
+                new String[]{PatchedAppRestarter.SYSTEMUI_PACKAGE});
+    }
+
+    private static final String PENDING_RESTART_KEY = GLOBAL_PREFIX + "pending_restart";
+
     /** Long-press on a Quick Settings tile opens the matching settings folder here. */
     public static final String EXTRA_FOLDER = "com.s23.enhancements.extra.FOLDER";
     public static final String FOLDER_DISPLAY = "display";
@@ -859,6 +873,7 @@ public class MainActivity extends AppCompatActivity {
     /** Applies pending hook updates: restarts the app processes still running an older build. */
     void applyHooksNow() {
         Set<String> pkgs = new HashSet<>(outdatedHookedPackages());
+        pkgs.addAll(pendingRestartPackages());
         if (systemUiOutdated()) pkgs.add(PatchedAppRestarter.SYSTEMUI_PACKAGE);
         if (pkgs.isEmpty()) {
             if (mRestartFab != null) mRestartFab.setVisibility(View.GONE);
@@ -867,9 +882,38 @@ public class MainActivity extends AppCompatActivity {
         restartPatchedAppsNow(PatchedAppRestarter.buildPlan(pkgs.toArray(new String[0])));
     }
 
+    /** Packages whose hooks only read their pref when the process starts (install-time gates). */
+    private Set<String> pendingRestartPackages() {
+        Set<String> out = new HashSet<>();
+        try {
+            String raw = Settings.Global.getString(getContentResolver(), PENDING_RESTART_KEY);
+            if (raw != null) {
+                for (String p : raw.split(",")) {
+                    if (!p.trim().isEmpty()) out.add(p.trim());
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
+    private void noteRestartTargets(String key) {
+        String[] targets = RESTART_TARGETS.get(key);
+        if (targets == null) return;
+        Set<String> pending = pendingRestartPackages();
+        if (!pending.addAll(Arrays.asList(targets))) return;
+        try {
+            Settings.Global.putString(getContentResolver(), PENDING_RESTART_KEY,
+                    String.join(",", pending));
+        } catch (Throwable ignored) {
+        }
+        markRestartPending();
+    }
+
     void refreshRestartFab() {
         if (mRestartFab != null && (mRestartPending || systemUiOutdated()
-                || !outdatedHookedPackages().isEmpty()) && !isFinishing()) {
+                || !outdatedHookedPackages().isEmpty()
+                || !pendingRestartPackages().isEmpty()) && !isFinishing()) {
             mRestartFab.setVisibility(View.VISIBLE);
         }
     }
@@ -924,6 +968,7 @@ public class MainActivity extends AppCompatActivity {
                 try {
                     Settings.Global.putLong(getContentResolver(), GLOBAL_PREFIX + "applied_at",
                             System.currentTimeMillis());
+                    Settings.Global.putString(getContentResolver(), PENDING_RESTART_KEY, "");
                 } catch (Throwable ignored) {
                 }
                 runOnUiThread(() -> Toast.makeText(this,
@@ -1412,6 +1457,7 @@ public class MainActivity extends AppCompatActivity {
                 prefs().edit().putBoolean(key, checked).apply();
                 host().mirrorToGlobal(key, checked);
                 if (host().systemUiOutdated()) host().markRestartPending();
+                host().noteRestartTargets(key);
                 syncDependencies();
                 toast(getString(R.string.toast_saved));
                 if (afterSave != null) afterSave.accept(checked);
