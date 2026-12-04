@@ -719,11 +719,9 @@ public class MainActivity extends AppCompatActivity {
         new Thread(() -> {
             try {
                 // The flags are read while the AOD service starts, so a restart is all it takes.
-                String cmd = "killall com.samsung.android.app.aodservice";
-                if (thickness || wallpaper) {
-                    cmd = "settings put system aod_show_lockscreen_wallpaper "
-                            + (wallpaper ? 1 : 0) + "; " + cmd;
-                }
+                // Always write the value: turning the wallpaper switch off must clear a stale 1.
+                String cmd = "settings put system aod_show_lockscreen_wallpaper "
+                        + (wallpaper ? 1 : 0) + "; killall com.samsung.android.app.aodservice";
                 Runtime.getRuntime().exec(new String[]{"su", "-c", cmd}).waitFor();
             } catch (Throwable ignored) {
             }
