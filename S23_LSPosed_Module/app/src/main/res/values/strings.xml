@@ -141,7 +141,11 @@
     <string name="wallet_region_eux_gb">EUX — United Kingdom (GB)</string>
     <string name="wallet_region_eux_fr">EUX — France (FR)</string>
     <string name="wallet_region_xaa_us">XAA — United States (US)</string>
-    <string name="title_adb_vpn">Wireless ADB without Wi-Fi (VPN)</string>
+        <string name="title_vulkan">Force Vulkan renderer</string>
+    <string name="desc_vulkan">Renders UI through Skia\'s Vulkan backend (debug.hwui.renderer=skiavk) instead of OpenGL ES. Restart the apps to apply; the property resets on reboot. Requires root or Shizuku.</string>
+    <string name="toast_vulkan_ok">Renderer set — restart the apps to apply</string>
+    <string name="toast_vulkan_fail">Could not set the renderer (root or Shizuku required)</string>
+<string name="title_adb_vpn">Wireless ADB without Wi-Fi (VPN)</string>
     <string name="desc_adb_vpn">Bypasses Android\'s Wi-Fi checks. Requires a system_server restart to take effect.</string>
     <string name="row_adb_tcp">Enable ADB on TCP 5555 now</string>
     <string name="desc_adb_tcp">Immediate alternative via root/Shizuku; ADB then works over VPN with no Wi-Fi. Reconnect to your VPN IP:5555.</string>
@@ -197,6 +201,18 @@
     <string name="desc_battery_info">Unlocks Battery health, Cycle count, First used date, and Manufacture date rows in Settings &gt; Battery &gt; Battery information. Values depend on private EFS nodes and may stay blank.</string>
     <string name="title_battery_pd_bypass">PD Charging Bypass</string>
     <string name="desc_battery_pd_bypass">Powers the phone directly from a compatible USB PD charger without charging the battery, even outside games. Requires WRITE_SECURE_SETTINGS / WRITE_SETTINGS (granted automatically via SystemUI hook) and SystemUI restart to activate notifications.</string>
+    <string name="title_battery_psm_refresh">Refresh Rate in Power Saving</string>
+    <string name="desc_battery_psm_refresh">Samsung caps the display at 60 Hz while Power saving mode is on. Pick 90 or 120 Hz to keep the screen smooth. The panel has no 90 Hz mode, so 90 Hz runs at 96 Hz. Applies immediately, no reboot.</string>
+        <string name="title_battery_force_doze">Force deep Doze</string>
+    <string name="desc_battery_force_doze">Enter Android deep Doze as soon as the screen turns off instead of waiting for the usual inactivity timers. Network and background work are suspended the same way Doze normally suspends them.</string>
+    <string name="row_battery_doze_exclusions">Doze exclusions</string>
+    <string name="desc_battery_doze_exclusions">Apps that stay exempt from Doze (system power-save whitelist).</string>
+    <string name="doze_exclusions_none">No app excluded</string>
+    <string name="doze_exclusions_count">%1$d app(s) excluded</string>
+<string name="row_battery_psm_refresh">Refresh rate in power saving</string>
+    <string name="psm_rate_stock">60 Hz (Samsung default)</string>
+    <string name="psm_rate_90">90 Hz (96 Hz panel mode)</string>
+    <string name="psm_rate_120">120 Hz</string>
 
     <!-- Display profiles -->
     <string name="mode_vivid">Vivid</string>
@@ -261,6 +277,8 @@
     <string name="ls_rows_3">3 rows (up to 12 widgets)</string>
     <string name="title_ls_charging_info">Charging details</string>
     <string name="desc_ls_charging_info">Shows live wattage, current, voltage, and temperature on the lock screen and AOD while charging.</string>
+    <string name="title_ls_aod_clock">AOD clock like lock screen</string>
+    <string name="desc_ls_aod_clock">Uses the lock screen clock style on the AOD (same stroke weight, like on the S24 Ultra) without showing the wallpaper. This also enables the AOD brightness animation, which stock only uses together with the full screen AOD. The AOD service restarts when toggled.</string>
 
     <!-- Recents -->
     <string name="sec_recents">Recents</string>
@@ -389,6 +407,7 @@
     <string name="sb_act_back">Back</string>
     <string name="sb_act_home">Home</string>
     <string name="sb_act_recents">Recents</string>
+    <string name="sb_act_scroll_top">Go to top</string>
 
     <!-- Notifications -->
     <string name="sec_notifications">Notifications</string>

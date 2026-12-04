@@ -141,7 +141,11 @@
     <string name="wallet_region_eux_gb">EUX — Spojené království (GB)</string>
     <string name="wallet_region_eux_fr">EUX — Francie (FR)</string>
     <string name="wallet_region_xaa_us">XAA — USA (US)</string>
-    <string name="title_adb_vpn">Bezdrátové ADB bez Wi-Fi (VPN)</string>
+        <string name="title_vulkan">Vynutit Vulkan renderer</string>
+    <string name="desc_vulkan">Vykresluje UI přes Vulkan backend Skie (debug.hwui.renderer=skiavk) místo OpenGL ES. Projeví se po restartu aplikací; vlastnost se po restartu telefonu resetuje. Vyžaduje root nebo Shizuku.</string>
+    <string name="toast_vulkan_ok">Renderer nastaven — restartuj aplikace</string>
+    <string name="toast_vulkan_fail">Renderer se nepodařilo nastavit (chybí root nebo Shizuku)</string>
+<string name="title_adb_vpn">Bezdrátové ADB bez Wi-Fi (VPN)</string>
     <string name="desc_adb_vpn">Obchází kontroly Wi-Fi v Androidu. Účinné po restartu system_serveru.</string>
     <string name="row_adb_tcp">Okamžitě zapnout ADB na TCP 5555</string>
     <string name="desc_adb_tcp">Okamžitá alternativa přes root/Shizuku; ADB pak funguje přes VPN bez Wi-Fi. Připoj se na VPN IP:5555.</string>
@@ -197,6 +201,18 @@
     <string name="desc_battery_info">Odemkne řádky Kondice baterie, Počet cyklů, Datum prvního použití a Datum výroby v Nastavení &gt; Baterie &gt; Informace o baterii. Hodnoty závisí na chráněných EFS souborech a mohou zůstat prázdné.</string>
     <string name="title_battery_pd_bypass">PD Charging Bypass</string>
     <string name="desc_battery_pd_bypass">Napájí telefon přímo z kompatibilní USB PD nabíječky bez nabíjení baterie, i mimo hry. Pro upozornění při připojení PD nabíječky je potřeba restart SystemUI.</string>
+    <string name="title_battery_psm_refresh">Obnovovací frekvence v úspoře</string>
+    <string name="desc_battery_psm_refresh">Samsung omezuje displej na 60 Hz, když je zapnutý úsporný režim. Vyberte 90 nebo 120 Hz pro plynulé zobrazení. Panel nemá 90 Hz režim, proto 90 Hz běží na 96 Hz. Projeví se hned, bez restartu.</string>
+        <string name="title_battery_force_doze">Vynutit hluboký Doze</string>
+    <string name="desc_battery_force_doze">Po vypnutí obrazovky okamžitě přejít do hlubokého Doze, bez čekání na obvyklé časovače nečinnosti. Síť a běh na pozadí se pozastaví stejně jako u běžného Doze.</string>
+    <string name="row_battery_doze_exclusions">Výjimky z Doze</string>
+    <string name="desc_battery_doze_exclusions">Aplikace, na které se Doze nevztahuje (systémový whitelist úspory energie).</string>
+    <string name="doze_exclusions_none">Žádná výjimka</string>
+    <string name="doze_exclusions_count">Výjimek: %1$d</string>
+<string name="row_battery_psm_refresh">Obnovovací frekvence v úspoře</string>
+    <string name="psm_rate_stock">60 Hz (výchozí Samsung)</string>
+    <string name="psm_rate_90">90 Hz (režim panelu 96 Hz)</string>
+    <string name="psm_rate_120">120 Hz</string>
 
     <!-- Display profiles -->
     <string name="mode_vivid">Živý</string>
@@ -261,6 +277,8 @@
     <string name="ls_rows_3">3 řádky (až 12 widgetů)</string>
     <string name="title_ls_charging_info">Podrobnosti o nabíjení</string>
     <string name="desc_ls_charging_info">Během nabíjení zobrazí na zamykací obrazovce a AOD aktuální výkon, proud, napětí a teplotu.</string>
+    <string name="title_ls_aod_clock">Hodiny na AOD jako na zamykací obrazovce</string>
+    <string name="desc_ls_aod_clock">Použije na AOD styl hodin ze zamykací obrazovky (stejná tloušťka, jako na S24 Ultra) bez zobrazení tapety. Zapne tím i animaci jasu AOD, kterou stock používá jen s celoobrazovkovým AOD. Přepnutí restartuje službu AOD.</string>
 
     <!-- Recents -->
     <string name="sec_recents">Nedávné</string>
@@ -389,6 +407,7 @@
     <string name="sb_act_back">Zpět</string>
     <string name="sb_act_home">Domů</string>
     <string name="sb_act_recents">Nedávné</string>
+    <string name="sb_act_scroll_top">Na začátek</string>
 
     <!-- Notifications -->
     <string name="sec_notifications">Oznámení</string>

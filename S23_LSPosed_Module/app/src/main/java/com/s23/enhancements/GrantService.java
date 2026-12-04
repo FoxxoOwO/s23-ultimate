@@ -57,6 +57,15 @@ public class GrantService extends IGrantService.Stub {
         return a == 0 && b == 0 ? 0 : (a != 0 ? a : b);
     }
 
+    @Override
+    public int setVulkanRenderer(boolean enable) {
+        if (!callerAllowed()) return -1;
+        if (enable) return run(new String[]{"setprop", "debug.hwui.renderer", "skiavk"});
+        // resetprop deletes the property; plain setprop can only blank it.
+        int cleared = run(new String[]{"resetprop", "-d", "debug.hwui.renderer"});
+        return cleared == 0 ? 0 : run(new String[]{"setprop", "debug.hwui.renderer", ""});
+    }
+
     /** Restart validated non-core packages from the module's hooked scope. */
     @Override
     public int restartPatchedApps(String[] forceStopPackages, String[] serviceKillPackages) {

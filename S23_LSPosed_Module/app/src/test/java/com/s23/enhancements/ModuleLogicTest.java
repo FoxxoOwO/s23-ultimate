@@ -514,6 +514,17 @@ public class ModuleLogicTest {
     }
 
     @Test
+    public void testPsmRefreshRateMapping() {
+        assertEquals(0, PsmRefreshRate.effectiveRate(0));
+        assertEquals(0, PsmRefreshRate.effectiveRate(-1));
+        assertEquals(0, PsmRefreshRate.effectiveRate(60));
+        assertEquals(96, PsmRefreshRate.effectiveRate(90));
+        assertEquals(96, PsmRefreshRate.effectiveRate(96));
+        assertEquals(120, PsmRefreshRate.effectiveRate(120));
+        assertEquals(0, PsmRefreshRate.effectiveRate(144));
+    }
+
+    @Test
     public void testPrefKeysAreUniqueAndPrefixed() throws Exception {
         Set<String> values = new HashSet<>();
         for (Field f : PrefKeys.class.getDeclaredFields()) {
@@ -522,7 +533,7 @@ public class ModuleLogicTest {
             assertTrue(f.getName(), v.startsWith("pref_"));
             assertTrue("duplicate " + v, values.add(v));
         }
-        assertEquals(82, values.size());
+        assertEquals(87, values.size());
         assertTrue(values.contains(PrefKeys.SB_LONG_PREFIX));
         assertTrue(values.contains(PrefKeys.SB_TAP_PREFIX));
     }

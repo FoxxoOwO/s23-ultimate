@@ -135,10 +135,15 @@ public class MainActivity extends AppCompatActivity {
     // Battery
     public static final String KEY_BATTERY_INFO = PrefKeys.SYSTEM_BATTERY_INFO;
     public static final String KEY_BATTERY_PD_BYPASS = PdBypassPolicy.PREF_ENABLED;
+    public static final String KEY_BATTERY_PSM_REFRESH_RATE = PrefKeys.BATTERY_PSM_REFRESH_RATE;
+    public static final String KEY_BATTERY_FORCE_DOZE = PrefKeys.BATTERY_FORCE_DOZE;
+    public static final String KEY_SYSTEM_VULKAN_RENDERER = PrefKeys.SYSTEM_VULKAN_RENDERER;
+    public static final String KEY_BATTERY_DOZE_EXCLUSIONS = PrefKeys.BATTERY_DOZE_EXCLUSIONS;
 
     // Lock screen
     public static final String KEY_LOCKSCREEN_WIDGET_ROWS = PrefKeys.LOCKSCREEN_WIDGET_ROWS;
     public static final String KEY_LOCKSCREEN_CHARGING_INFO = PrefKeys.LOCKSCREEN_CHARGING_INFO;
+    public static final String KEY_LOCKSCREEN_AOD_CLOCK = PrefKeys.AOD_CLOCK_WEIGHT;
 
     // Recents
     public static final String KEY_RECENTS_FORCE_STOP = PrefKeys.RECENTS_FORCE_STOP;
@@ -238,14 +243,15 @@ public class MainActivity extends AppCompatActivity {
             KEY_DISPLAY_OUTDOOR, KEY_DISPLAY_SCREEN_MODE, KEY_DISPLAY_SCREEN_TIMEOUT,
             KEY_DISPLAY_ACTION_TIMEOUT, KEY_DISPLAY_EAD, KEY_DISPLAY_FONTS,
             KEY_DISPLAY_ONEHAND_BLACK_BG,
-            KEY_LOCKSCREEN_CHARGING_INFO,
+            KEY_LOCKSCREEN_CHARGING_INFO, KEY_LOCKSCREEN_AOD_CLOCK,
             KEY_RECENTS_FORCE_STOP, KEY_RECENTS_RESTART, KEY_RECENTS_CLEAR_CACHE, KEY_RECENTS_SCREENSHOT,
             KEY_SYSTEM_CALL_RECORDING, KEY_SYSTEM_WIFI_PASSWORDS,
             KEY_SYSTEM_FLAG_SECURE, KEY_SYSTEM_ALL_COUNTRY_ISO, KEY_SYSTEM_SAMSUNG_WALLET_CSC, KEY_ADB_VPN,
             KEY_SYSTEM_TELEMETRY, KEY_SYSTEM_APP_INFO_DETAILS, KEY_SYSTEM_SHARE_APK,
             KEY_SYSTEM_FP_IMPROVE_ACCURACY,
             KEY_APPLOCK_ENABLED,
-            KEY_BATTERY_INFO, KEY_BATTERY_PD_BYPASS,
+            KEY_BATTERY_INFO, KEY_BATTERY_PD_BYPASS, KEY_BATTERY_FORCE_DOZE,
+            KEY_SYSTEM_VULKAN_RENDERER,
             KEY_SB_ONE_CONN_ICON, KEY_SB_BACK_BUTTON, KEY_SB_BURN_IN,
             KEY_SB_NET_SPEED, KEY_SB_NET_SPEED_AUTO_HIDE,
             KEY_SB_DOUBLE_TAP_SLEEP, KEY_SB_TAP_VIBRATE,
@@ -257,7 +263,8 @@ public class MainActivity extends AppCompatActivity {
             KEY_LOCKSCREEN_WIDGET_ROWS,
             KEY_SB_EDGE_MODE, KEY_SB_EDGE_DP, KEY_SB_ITEM_SPACING,
             KEY_SB_MAX_NOTIF_ICONS, KEY_SB_NET_SPEED_MODE, KEY_SB_TAP_VIBRATE_STRENGTH,
-            KEY_SB_PILL_WIDTH, KEY_SB_HEIGHT_DP, KEY_APPLOCK_MODE
+            KEY_SB_PILL_WIDTH, KEY_SB_HEIGHT_DP, KEY_APPLOCK_MODE,
+            KEY_BATTERY_PSM_REFRESH_RATE
     };
 
     /** Settings.Global mirror whitelist. Settings.Global is readable by EVERY app, so secrets and
@@ -266,6 +273,7 @@ public class MainActivity extends AppCompatActivity {
             SummaryBackend.PREF,
             KEY_SYSTEM_SAMSUNG_WALLET_REGION,
             KEY_APPLOCK_PACKAGES,
+            KEY_BATTERY_DOZE_EXCLUSIONS,
             KEY_SB_HIDDEN_ICONS,
             KEY_SB_TAP_BATTERY, KEY_SB_LONG_BATTERY,
             KEY_SB_TAP_CLOCK, KEY_SB_LONG_CLOCK,
@@ -652,6 +660,77 @@ public class MainActivity extends AppCompatActivity {
 
     /** Immediate alternative to the system_server hook: put adbd on TCP 5555 so ADB works over
      * VPN with no Wi-Fi. Tries root first, then the Shizuku user service. */
+    private volatile boolean mVulkanEnable;
+
+    private final ServiceConnection mVulkanConnection = new ServiceConnection() {
+        @Override
+        public void onServiceConnected(ComponentName name, IBinder service) {
+            IGrantService remote = IGrantService.Stub.asInterface(service);
+            boolean enable = mVulkanEnable;
+            new Thread(() -> {
+                boolean ok = false;
+                try {
+                    ok = remote.setVulkanRenderer(enable) == 0;
+                } catch (Throwable ignored) {
+                }
+                showVulkanResult(ok);
+                try {
+                    Shizuku.unbindUserService(grantServiceArgs(), mVulkanConnection, false);
+                } catch (Throwable ignored) {
+                }
+            }, "s23enh-vulkan").start();
+        }
+
+        @Override
+        public void onServiceDisconnected(ComponentName name) {
+        }
+    };
+
+    void applyVulkanRenderer(boolean enable) {
+        new Thread(() -> {
+            boolean ok = false;
+            try {
+                Process p = Runtime.getRuntime().exec(new String[]{"su", "-c", enable
+                        ? "setprop debug.hwui.renderer skiavk"
+                        : "resetprop -d debug.hwui.renderer 2>/dev/null || setprop debug.hwui.renderer ''"});
+                ok = p.waitFor() == 0;
+            } catch (Throwable ignored) {
+            }
+            if (ok) {
+                showVulkanResult(true);
+                return;
+            }
+            if (shizukuReady()) {
+                mVulkanEnable = enable;
+                try {
+                    Shizuku.bindUserService(grantServiceArgs(), mVulkanConnection);
+                    return;
+                } catch (Throwable ignored) {
+                }
+            }
+            showVulkanResult(false);
+        }, "s23enh-vulkan-root").start();
+    }
+
+    void applyAodClockWeight(boolean enable) {
+        new Thread(() -> {
+            try {
+                // The flags are read while the AOD service starts, so a restart is all it takes.
+                String cmd = (enable
+                        ? "settings put system aod_show_lockscreen_wallpaper 0; " : "")
+                        + "killall com.samsung.android.app.aodservice";
+                Runtime.getRuntime().exec(new String[]{"su", "-c", cmd}).waitFor();
+            } catch (Throwable ignored) {
+            }
+        }, "s23enh-aod-clock").start();
+    }
+
+    void showVulkanResult(boolean ok) {
+        runOnUiThread(() -> Toast.makeText(this,
+                ok ? R.string.toast_vulkan_ok : R.string.toast_vulkan_fail,
+                Toast.LENGTH_LONG).show());
+    }
+
     private void startAdbTcp() {
         new Thread(() -> {
             boolean ok = false;
@@ -867,7 +946,9 @@ public class MainActivity extends AppCompatActivity {
                 || KEY_SYSTEM_SAMSUNG_WALLET_CSC.equals(key)
                 || KEY_APPLOCK_ENABLED.equals(key)
                 || KEY_DISPLAY_ONEHAND_BLACK_BG.equals(key)
-                || KEY_BATTERY_PD_BYPASS.equals(key)) {
+                || KEY_BATTERY_PD_BYPASS.equals(key)
+                || KEY_BATTERY_FORCE_DOZE.equals(key)
+                || KEY_SYSTEM_VULKAN_RENDERER.equals(key)) {
             return false;
         }
         return true;
@@ -885,7 +966,8 @@ public class MainActivity extends AppCompatActivity {
     private static String defaultStringFor(String key) {
         if (SummaryBackend.PREF.equals(key)) return SummaryBackend.SAMSUNG;
         if (KEY_SYSTEM_SAMSUNG_WALLET_REGION.equals(key)) return SamsungWalletCscHook.DEFAULT_REGION;
-        if (KEY_SB_HIDDEN_ICONS.equals(key) || KEY_APPLOCK_PACKAGES.equals(key)) return "";
+        if (KEY_SB_HIDDEN_ICONS.equals(key) || KEY_APPLOCK_PACKAGES.equals(key)
+                || KEY_BATTERY_DOZE_EXCLUSIONS.equals(key)) return "";
         return StatusBarActions.ACTION_NONE;
     }
 
@@ -926,6 +1008,8 @@ public class MainActivity extends AppCompatActivity {
         private Preference mAppLockAppsRow;
         private Preference mAppLockModeRow;
         private SwitchPreferenceCompat mPdBypassSwitch;
+        private Preference mPsmRateRow;
+        private Preference mDozeExclusionsRow;
         private PreferenceScreen mRootScreen;
         private PreferenceScreen mDeviceScreen, mAiApiScreen, mCameraScreen;
         private PreferenceScreen mDisplayScreen, mNotificationsScreen, mSystemScreen;
@@ -1248,6 +1332,12 @@ public class MainActivity extends AppCompatActivity {
 
         private SwitchPreferenceCompat switchPref(PreferenceCategory cat, Context ctx,
                                                   String key, int titleRes, int summaryRes, boolean def) {
+            return switchPref(cat, ctx, key, titleRes, summaryRes, def, null);
+        }
+
+        private SwitchPreferenceCompat switchPref(PreferenceCategory cat, Context ctx,
+                                                  String key, int titleRes, int summaryRes, boolean def,
+                                                  java.util.function.Consumer<Boolean> afterSave) {
             SwitchPreferenceCompat sw = new SwitchPreferenceCompat(ctx);
             sw.setKey(key);
             sw.setTitle(titleRes);
@@ -1262,6 +1352,7 @@ public class MainActivity extends AppCompatActivity {
                 if (host().systemUiOutdated()) host().markRestartPending();
                 syncDependencies();
                 toast(getString(R.string.toast_saved));
+                if (afterSave != null) afterSave.accept(checked);
                 return true;
             });
             cat.addPreference(sw);
@@ -1447,6 +1538,20 @@ public class MainActivity extends AppCompatActivity {
                 toast(getString(R.string.toast_saved));
                 return true;
             });
+            mPsmRateRow = actionPref(cat, ctx, R.string.row_battery_psm_refresh);
+            mPsmRateRow.setOnPreferenceClickListener(p -> {
+                pickPsmRefreshRate();
+                return true;
+            });
+            switchPref(cat, ctx, KEY_BATTERY_FORCE_DOZE,
+                    R.string.title_battery_force_doze, R.string.desc_battery_force_doze, false);
+            mDozeExclusionsRow = actionPref(cat, ctx, R.string.row_battery_doze_exclusions);
+            mDozeExclusionsRow.setOnPreferenceClickListener(p -> {
+                pickDozeExclusions();
+                return true;
+            });
+            syncPsmRefreshSummary();
+            syncDozeExclusionsSummary();
             updateBattery(null);
         }
 
@@ -1503,6 +1608,9 @@ public class MainActivity extends AppCompatActivity {
             syncLockScreenSummary();
             switchPref(cat, ctx, KEY_LOCKSCREEN_CHARGING_INFO, R.string.title_ls_charging_info,
                     R.string.desc_ls_charging_info, true);
+            switchPref(cat, ctx, KEY_LOCKSCREEN_AOD_CLOCK, R.string.title_ls_aod_clock,
+                    R.string.desc_ls_aod_clock, false,
+                    checked -> host().applyAodClockWeight(checked));
         }
 
         private void addRecentsSection(PreferenceScreen screen, Context ctx) {
@@ -1651,6 +1759,16 @@ public class MainActivity extends AppCompatActivity {
             switchPref(cat, ctx, KEY_SYSTEM_SHARE_APK, R.string.title_system_share_apk, R.string.desc_system_share_apk, true);
             switchPref(cat, ctx, KEY_SYSTEM_FP_IMPROVE_ACCURACY, R.string.title_fp_improve_accuracy, R.string.desc_fp_improve_accuracy, true);
             switchPref(cat, ctx, KEY_ADB_VPN, R.string.title_adb_vpn, R.string.desc_adb_vpn, false);
+
+            SwitchPreferenceCompat vulkan = switchPref(cat, ctx, KEY_SYSTEM_VULKAN_RENDERER,
+                    R.string.title_vulkan, R.string.desc_vulkan, false);
+            vulkan.setOnPreferenceChangeListener((pref, newVal) -> {
+                boolean checked = Boolean.TRUE.equals(newVal);
+                prefs().edit().putBoolean(KEY_SYSTEM_VULKAN_RENDERER, checked).apply();
+                host().mirrorToGlobal(KEY_SYSTEM_VULKAN_RENDERER, checked);
+                host().applyVulkanRenderer(checked);
+                return true;
+            });
 
             Preference adbTcp = actionPref(cat, ctx, R.string.row_adb_tcp);
             adbTcp.setSummary(R.string.desc_adb_tcp);
@@ -1942,6 +2060,86 @@ public class MainActivity extends AppCompatActivity {
                         syncStatusBarSummaries();
                         toast(getString(R.string.toast_saved));
                     });
+        }
+
+        private void pickPsmRefreshRate() {
+            final CharSequence[] labels = {
+                    getString(R.string.psm_rate_stock),
+                    getString(R.string.psm_rate_90),
+                    getString(R.string.psm_rate_120)
+            };
+            final int[] values = {0, 90, 120};
+            int cur = prefs().getInt(KEY_BATTERY_PSM_REFRESH_RATE, 0);
+            int checked = cur == 90 ? 1 : (cur == 120 ? 2 : 0);
+            OneUiDialog.showSingleChoice(
+                    host(),
+                    getString(R.string.title_battery_psm_refresh),
+                    labels,
+                    checked,
+                    which -> {
+                        int val = values[which];
+                        prefs().edit().putInt(KEY_BATTERY_PSM_REFRESH_RATE, val).apply();
+                        host().mirrorIntToGlobal(KEY_BATTERY_PSM_REFRESH_RATE, val);
+                        syncPsmRefreshSummary();
+                        toast(getString(R.string.toast_saved));
+                    });
+        }
+
+        private void syncPsmRefreshSummary() {
+            if (mPsmRateRow == null) return;
+            int v = prefs().getInt(KEY_BATTERY_PSM_REFRESH_RATE, 0);
+            mPsmRateRow.setSummary(v == 90 ? R.string.psm_rate_90
+                    : (v == 120 ? R.string.psm_rate_120 : R.string.psm_rate_stock));
+        }
+
+        private void pickDozeExclusions() {
+            List<Map.Entry<String, String>> entries = queryLaunchableApps(false);
+            if (entries.isEmpty()) {
+                toast(getString(R.string.sb_act_app_none_found));
+                return;
+            }
+            Set<String> current = new HashSet<>();
+            for (String raw : prefs().getString(KEY_BATTERY_DOZE_EXCLUSIONS, "").split(",")) {
+                String pkg = raw.trim();
+                if (!pkg.isEmpty()) current.add(pkg);
+            }
+            CharSequence[] labels = new CharSequence[entries.size()];
+            String[] pkgs = new String[entries.size()];
+            boolean[] checked = new boolean[entries.size()];
+            for (int i = 0; i < entries.size(); i++) {
+                pkgs[i] = entries.get(i).getKey();
+                labels[i] = entries.get(i).getValue();
+                checked[i] = current.contains(pkgs[i]);
+            }
+            OneUiDialog.showMultiChoice(
+                    host(),
+                    getString(R.string.row_battery_doze_exclusions),
+                    labels,
+                    checked,
+                    getString(R.string.sb_save),
+                    selected -> {
+                        List<String> chosen = new ArrayList<>();
+                        for (int i = 0; i < pkgs.length; i++) {
+                            if (selected[i]) chosen.add(pkgs[i]);
+                        }
+                        Collections.sort(chosen);
+                        String csv = String.join(",", chosen);
+                        prefs().edit().putString(KEY_BATTERY_DOZE_EXCLUSIONS, csv).apply();
+                        host().mirrorStringToGlobal(KEY_BATTERY_DOZE_EXCLUSIONS, csv);
+                        syncDozeExclusionsSummary();
+                        toast(getString(R.string.toast_saved));
+                    });
+        }
+
+        private void syncDozeExclusionsSummary() {
+            if (mDozeExclusionsRow == null) return;
+            int count = 0;
+            for (String raw : prefs().getString(KEY_BATTERY_DOZE_EXCLUSIONS, "").split(",")) {
+                if (!raw.trim().isEmpty()) count++;
+            }
+            mDozeExclusionsRow.setSummary(count == 0
+                    ? getString(R.string.doze_exclusions_none)
+                    : getString(R.string.doze_exclusions_count, count));
         }
 
         private void pickHiddenIcons() {

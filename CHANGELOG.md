@@ -2,6 +2,20 @@
 
 All notable changes to **S23 Enhancer** are documented in this file.
 
+## [Unreleased]
+
+## [3.8] - 2026-12-04
+
+### Changed
+- `versionCode 40`, `versionName "3.8"`.
+
+### Added
+- **Go to top status bar action**: new tap/long-press action that flings the focused window back to the top, so a browser page can be scrolled up without reaching for the screen. Injects the drag through `InputManagerGlobal` inside SystemUI. The same change fixes the existing **Back**, **Recents** and **Screenshot** actions, which called the removed `InputManager.getInstance()` and failed silently on Android 17.
+- **Force deep Doze + exclusions**: new Battery-folder switch (`pref_battery_force_doze`) that puts the phone into Android's deep Doze the moment the screen turns off instead of waiting for the usual inactivity timers, plus a `Doze exclusions` multi-select (`pref_battery_doze_exclusions`) that maintains the system power-save whitelist. Implemented as `ForceDozeHook` inside system_server: sets `DeviceIdleController.mForceIdle` and calls `becomeInactiveIfAppropriateLocked()`, and diffs the exclusion list against `IDeviceIdleController.addPowerSaveWhitelistApp` / `removePowerSaveWhitelistApp`. Measured on SM-S918B: deep Doze (`IDLE`) is reached ~40 s after the screen turns off instead of tens of minutes; the receiver and controller are bound from the `DeviceIdleController` constructor because ActivityManager is not running yet when `system_server` starts. Takes effect after the next device restart.
+- **Force Vulkan renderer**: new System & maintenance switch (`pref_system_vulkan_renderer`) that sets `debug.hwui.renderer=skiavk` through root or the Shizuku service (`IGrantService.setVulkanRenderer`), so HWUI draws through Skia's Vulkan backend instead of OpenGL ES. Verified on SM-S918B with `dumpsys gfxinfo … Pipeline=Skia (Vulkan)`; turning it off restores `Pipeline=Skia (OpenGL)`. Restart the apps to apply; the property resets on reboot.
+- **Refresh Rate in Power Saving**: new Battery-folder row (`pref_battery_psm_refresh_rate`) that keeps 90 or 120 Hz while Power saving mode is on. Samsung caps the panel at 60 Hz while PSM runs through `Settings.Global.pms_settings_refresh_rate_enabled`, so SystemUI clears that flag, writes `refresh_rate_mode=1` (adaptive) and sets `peak_refresh_rate` (`96.0` for the 90 Hz option, cleared for 120 Hz) — the panel has no 90 Hz mode. The same `Settings.Global` observer restores the stock values when the override is turned off or PSM ends. Because the power-saving service rewrites its 60 Hz flag on its own, the observer also re-asserts the override whenever the live settings no longer match the pref. `DisplayModeDirector` re-reads everything live, so no restart is needed. JVM test `testPsmRefreshRateMapping` covers the pref-to-panel-rate mapping.
+- **AOD clock like lock screen**: new Lock screen switch (`pref_aod_clock_weight`) that draws the Always On Display clock with the same stroke weight as the lock screen clock (the S24 Ultra look) while the AOD wallpaper stays off. The thick clock is gated by `SEC_FLOATING_FEATURE_LCD_CONFIG_AOD_FULLSCREEN` and `…AOD_BRIGHTNESS_ANIMATION`; `aod.ha6.K0` is derived from them in `aod.ha6.<clinit>`, so `AodClockWeightHook` makes `SemFloatingFeature#getInt` report `1` for both keys inside the AOD process. Side effect: this also turns on the AOD brightness animation, because stock keeps `…AOD_BRIGHTNESS_ANIMATION` off for the thin clock. `Settings.System.aod_show_lockscreen_wallpaper` is kept at `0`, so no wallpaper and no doze-brightness overlay is involved. Toggling restarts `com.samsung.android.app.aodservice`. Verified on SM-S918B: `Hooked SemFloatingFeature#getInt for AOD clock weight` and `state = AOD_WITHOUT_WALLPAPER` with the thick clock visible; measured thick-with-wallpaper-off confirms the weight follows the floating-feature flags, not the wallpaper setting.
+
 ## [3.7.1] - 2026-12-04
 
 ### Security
@@ -16,8 +30,6 @@ All notable changes to **S23 Enhancer** are documented in this file.
 - All 82 `Settings.Global` preference keys now live in `PrefKeys`; a JVM test scans the sources and fails the build if a raw `"pref_…"` literal comes back.
 - `LocalSummaryProvider#callerAllowed` and `NotesMyFilesBridge#identityStale` extracted as pure functions and covered by JVM tests (caller allowlist, 30-minute SCS identity expiry).
 - `HookEntry#hookSettings` split into eight per-feature hooks.
-
-## [Unreleased]
 
 ## [3.7] - 2026-12-04
 

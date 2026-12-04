@@ -12,12 +12,16 @@ public final class PrefKeys {
     public static final String AI_PROMPT = "pref_ai_prompt";
     public static final String AI_TEST_RESULT = "pref_ai_test_result";
     public static final String AI_URL = "pref_ai_url";
+    public static final String AOD_CLOCK_WEIGHT = "pref_aod_clock_weight";
     public static final String APP_AUTO_UPDATE = "pref_app_auto_update";
     public static final String APP_LAST_UPDATE_CHECK_MS = "pref_app_last_update_check_ms";
     public static final String APPLOCK_ENABLED = "pref_applock_enabled";
     public static final String APPLOCK_MODE = "pref_applock_mode";
     public static final String APPLOCK_PACKAGES = "pref_applock_packages";
     public static final String BATTERY_PD_BYPASS = "pref_battery_pd_bypass";
+    public static final String BATTERY_PSM_REFRESH_RATE = "pref_battery_psm_refresh_rate";
+    public static final String BATTERY_FORCE_DOZE = "pref_battery_force_doze";
+    public static final String BATTERY_DOZE_EXCLUSIONS = "pref_battery_doze_exclusions";
     public static final String CAMERA_4K120_SLOWMO = "pref_camera_4k120_slowmo";
     public static final String CAMERA_4K60_LENSES = "pref_camera_4k60_lenses";
     public static final String CAMERA_AGGRESSIVE_SKIP = "pref_camera_aggressive_skip";
@@ -86,6 +90,7 @@ public final class PrefKeys {
     public static final String SYSTEM_SAMSUNG_WALLET_REGION = "pref_system_samsung_wallet_region";
     public static final String SYSTEM_SHARE_APK = "pref_system_share_apk";
     public static final String SYSTEM_SHOW_WIFI_PASSWORDS = "pref_system_show_wifi_passwords";
+    public static final String SYSTEM_VULKAN_RENDERER = "pref_system_vulkan_renderer";
     public static final String TELEPHONY_CALL_RECORDING = "pref_telephony_call_recording";
 
     private PrefKeys() {
