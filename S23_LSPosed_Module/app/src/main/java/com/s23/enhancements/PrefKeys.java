@@ -13,6 +13,7 @@ public final class PrefKeys {
     public static final String AI_TEST_RESULT = "pref_ai_test_result";
     public static final String AI_URL = "pref_ai_url";
     public static final String AOD_CLOCK_WEIGHT = "pref_aod_clock_weight";
+    public static final String AOD_CLOCK_WALLPAPER = "pref_aod_clock_wallpaper";
     public static final String APP_AUTO_UPDATE = "pref_app_auto_update";
     public static final String APP_LAST_UPDATE_CHECK_MS = "pref_app_last_update_check_ms";
     public static final String APPLOCK_ENABLED = "pref_applock_enabled";

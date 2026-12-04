@@ -268,9 +268,14 @@ public class HookEntry extends XposedModule {
      * real app context: the "android" framework context cannot write Settings.Global.
      */
     private void reportHookStatus(String subsystem, boolean ok) {
+        withAppContext(ctx -> HookDiagnostics.report(ctx, subsystem, ok));
+    }
+
+    /** Runs the action once a real app context exists (null context is retried for ~5 s). */
+    private void withAppContext(java.util.function.Consumer<Context> action) {
         Context ctx = currentApp();
         if (ctx != null) {
-            HookDiagnostics.report(ctx, subsystem, ok);
+            action.accept(ctx);
             return;
         }
         sDiagHandler.postDelayed(new Runnable() {
@@ -279,12 +284,27 @@ public class HookEntry extends XposedModule {
             public void run() {
                 Context c = currentApp();
                 if (c != null) {
-                    HookDiagnostics.report(c, subsystem, ok);
+                    action.accept(c);
                 } else if (++tries < 10) {
                     sDiagHandler.postDelayed(this, 500);
                 }
             }
         }, 300L);
+    }
+
+    /**
+     * Stamps this process as started by the running module build, so the companion app can tell
+     * which hooked apps still run code from the previous APK (the Apply button restarts them).
+     */
+    private void publishStartMarker(String pkg) {
+        if ("system".equals(pkg) || "android".equals(pkg)) return;
+        withAppContext(ctx -> {
+            try {
+                Settings.Global.putLong(ctx.getContentResolver(),
+                        GLOBAL_PREFIX + "started_" + pkg, System.currentTimeMillis());
+            } catch (Throwable ignored) {
+            }
+        });
     }
 
     /** Reports a failure from an inner hook catch to the diagnostics channel. */
@@ -346,6 +366,7 @@ public class HookEntry extends XposedModule {
             hookCscFeatures(cl);
             hookSystemProperties(cl);
 
+            publishStartMarker(pkg);
             if ("com.sec.android.app.camera".equals(pkg)) {
                 hookCamera(cl);
                 hookCameraJpeg(cl);

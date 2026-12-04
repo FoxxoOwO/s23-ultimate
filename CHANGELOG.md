@@ -4,6 +4,10 @@ All notable changes to **S23 Enhancer** are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- **Apply button** now tracks every hooked app, not just SystemUI: each process stamps `s23enh_started_<package>` when the module loads, and the button appears whenever a running hooked app still uses an older build of the module. Tapping it restarts only those apps (plus SystemUI) through the existing restart plan, then records `s23enh_applied_at` so the button stays hidden until the next update.
+- **AOD clock** is now two switches: *AOD clock like lock screen* (thick clock, `aod_show_lockscreen_wallpaper 0`) and *AOD clock like lock screen, with wallpaper* (same clock, wallpaper stays, `aod_show_lockscreen_wallpaper 1`). Both drive the same floating-feature hook; the plain switch no longer forces the wallpaper off once the wallpaper switch is on.
+
 ### Fixed
 - **Share APK from the Home launcher** no longer fails with `SecurityException: UID 10165 does not have permission to content://…fileprovider…`: the sharing process (Settings or launcher) now gets a read grant on the prepared APK before it forwards the URI to the chooser.
 
