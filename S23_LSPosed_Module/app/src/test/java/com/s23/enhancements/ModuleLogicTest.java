@@ -445,4 +445,32 @@ public class ModuleLogicTest {
         assertFalse(script.contains("com.android.systemui"));
         assertFalse(script.contains("bad;pkg"));
     }
+
+    @Test
+    public void testPdBypassPolicy() {
+        assertFalse(PdBypassPolicy.isDirectPowerActive(0, 0));
+        assertFalse(PdBypassPolicy.isDirectPowerActive(
+                PdBypassPolicy.BATTERY_MISC_EVENT_DIRECT_POWER_MODE, 0));
+        assertFalse(PdBypassPolicy.isDirectPowerActive(0x10000, 1));
+        assertTrue(PdBypassPolicy.isDirectPowerActive(
+                PdBypassPolicy.BATTERY_MISC_EVENT_DIRECT_POWER_MODE, 1));
+        assertTrue(PdBypassPolicy.isDirectPowerActive(
+                0x10000 | PdBypassPolicy.BATTERY_MISC_EVENT_DIRECT_POWER_MODE, 2));
+
+        assertFalse(PdBypassPolicy.shouldShowNotification(false, true));
+        assertFalse(PdBypassPolicy.shouldShowNotification(true, false));
+        assertTrue(PdBypassPolicy.shouldShowNotification(true, true));
+
+        assertFalse(PdBypassPolicy.shouldReassertPassThrough(false, 0));
+        assertFalse(PdBypassPolicy.shouldReassertPassThrough(true, 1));
+        assertTrue(PdBypassPolicy.shouldReassertPassThrough(true, 0));
+
+        assertFalse(MainActivity.defaultFor(MainActivity.KEY_BATTERY_PD_BYPASS));
+        Set<String> booleans = new HashSet<>(Arrays.asList(PdBypassPolicy.PREF_ENABLED));
+        Map<String, Object> raw = new LinkedHashMap<>();
+        raw.put(PdBypassPolicy.PREF_ENABLED, true);
+        Map<String, Object> validated = SettingsImportValidator.validate(
+                raw, booleans, new HashSet<String>(), new HashSet<String>());
+        assertEquals(Boolean.TRUE, validated.get(PdBypassPolicy.PREF_ENABLED));
+    }
 }

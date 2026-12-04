@@ -195,6 +195,8 @@
 
     <string name="title_battery_info">Detailed Battery Info</string>
     <string name="desc_battery_info">Unlocks Battery health, Cycle count, First used date, and Manufacture date rows in Settings &gt; Battery &gt; Battery information. Values depend on private EFS nodes and may stay blank.</string>
+    <string name="title_battery_pd_bypass">PD Charging Bypass</string>
+    <string name="desc_battery_pd_bypass">Powers the phone directly from a compatible USB PD charger without charging the battery, even outside games. Requires WRITE_SECURE_SETTINGS / WRITE_SETTINGS (granted automatically via SystemUI hook) and SystemUI restart to activate notifications.</string>
 
     <!-- Display profiles -->
     <string name="mode_vivid">Vivid</string>
@@ -242,6 +244,14 @@
     <string name="tile_outdoor_disabled">Disabled in S23 Enhancer</string>
     <string name="tile_outdoor_on">1200 nits</string>
     <string name="tile_outdoor_off">Off</string>
+    <string name="tile_pd_bypass_label">PD Bypass</string>
+    <string name="tile_pd_bypass_active">Active</string>
+    <string name="tile_pd_bypass_ready">Ready (waiting for PD)</string>
+    <string name="tile_pd_bypass_off">Off</string>
+    <string name="notif_pd_bypass_channel">PD Charging Bypass</string>
+    <string name="notif_pd_bypass_title">PD Charging Bypass active</string>
+    <string name="notif_pd_bypass_text">Power comes directly from USB PD charger; battery is not charging.</string>
+    <string name="notif_pd_bypass_turn_off">Turn off</string>
 
     <!-- Lock Screen -->
     <string name="sec_lockscreen">Lock Screen</string>

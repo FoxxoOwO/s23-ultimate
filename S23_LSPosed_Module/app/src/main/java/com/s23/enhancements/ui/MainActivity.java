@@ -1,5 +1,6 @@
 package com.s23.enhancements.ui;
 
+import android.Manifest;
 import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -48,6 +49,7 @@ import com.s23.enhancements.LocalModelDownloader;
 import com.s23.enhancements.LocalSummaryProvider;
 import com.s23.enhancements.OneHandedModeHook;
 import com.s23.enhancements.PatchedAppRestarter;
+import com.s23.enhancements.PdBypassPolicy;
 import com.s23.enhancements.SummaryBackend;
 import com.s23.enhancements.IGrantService;
 import com.s23.enhancements.PermissionGuard;
@@ -131,6 +133,7 @@ public class MainActivity extends AppCompatActivity {
 
     // Battery
     public static final String KEY_BATTERY_INFO = "pref_system_battery_info";
+    public static final String KEY_BATTERY_PD_BYPASS = PdBypassPolicy.PREF_ENABLED;
 
     // Lock screen
     public static final String KEY_LOCKSCREEN_WIDGET_ROWS = "pref_lockscreen_widget_rows";
@@ -223,6 +226,7 @@ public class MainActivity extends AppCompatActivity {
     /** Long-press on a Quick Settings tile opens the matching settings folder here. */
     public static final String EXTRA_FOLDER = "com.s23.enhancements.extra.FOLDER";
     public static final String FOLDER_DISPLAY = "display";
+    public static final String FOLDER_SYSTEM = "system";
 
     private static final String[] ALL_KEYS = {
             KEY_CAMERA_LOG_VIDEO, KEY_CAMERA_4K60_LENSES, KEY_CAMERA_4K120_SLOWMO, KEY_CAMERA_FRONT_4K60,
@@ -240,7 +244,7 @@ public class MainActivity extends AppCompatActivity {
             KEY_SYSTEM_TELEMETRY, KEY_SYSTEM_APP_INFO_DETAILS, KEY_SYSTEM_SHARE_APK,
             KEY_SYSTEM_FP_IMPROVE_ACCURACY,
             KEY_APPLOCK_ENABLED,
-            KEY_BATTERY_INFO,
+            KEY_BATTERY_INFO, KEY_BATTERY_PD_BYPASS,
             KEY_SB_ONE_CONN_ICON, KEY_SB_BACK_BUTTON, KEY_SB_BURN_IN,
             KEY_SB_NET_SPEED, KEY_SB_NET_SPEED_AUTO_HIDE,
             KEY_SB_DOUBLE_TAP_SLEEP, KEY_SB_TAP_VIBRATE,
@@ -372,6 +376,19 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private static final int REQ_SHIZUKU = 1001;
+    private static final int REQ_POST_NOTIFICATIONS = 402;
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_POST_NOTIFICATIONS
+                && grantResults.length > 0
+                && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            PdBypassController.showOrCancelNotification(this,
+                    PdBypassController.isEnabled(this)
+                            && PdBypassController.isDirectPowerActiveNow(this));
+        }
+    }
 
     private final Shizuku.OnRequestPermissionResultListener mShizukuPermissionListener =
             (requestCode, grantResult) -> {
@@ -848,7 +865,8 @@ public class MainActivity extends AppCompatActivity {
                 || KEY_NOTIF_GROUPS_ONE_TAP.equals(key)
                 || KEY_SYSTEM_SAMSUNG_WALLET_CSC.equals(key)
                 || KEY_APPLOCK_ENABLED.equals(key)
-                || KEY_DISPLAY_ONEHAND_BLACK_BG.equals(key)) {
+                || KEY_DISPLAY_ONEHAND_BLACK_BG.equals(key)
+                || KEY_BATTERY_PD_BYPASS.equals(key)) {
             return false;
         }
         return true;
@@ -906,6 +924,7 @@ public class MainActivity extends AppCompatActivity {
         private SwitchPreferenceCompat mAppLockSwitch;
         private Preference mAppLockAppsRow;
         private Preference mAppLockModeRow;
+        private SwitchPreferenceCompat mPdBypassSwitch;
         private PreferenceScreen mRootScreen;
         private PreferenceScreen mDeviceScreen, mAiApiScreen, mCameraScreen;
         private PreferenceScreen mDisplayScreen, mNotificationsScreen, mSystemScreen;
@@ -1105,6 +1124,9 @@ public class MainActivity extends AppCompatActivity {
             syncVibrateStrengthSummary();
             syncWalletRegionSummary();
             syncAppLockSummaries();
+            if (mPdBypassSwitch != null) {
+                mPdBypassSwitch.setChecked(PdBypassController.isEnabled(host()));
+            }
             syncDependencies();
             host().refreshRestartFab();
         }
@@ -1407,6 +1429,23 @@ public class MainActivity extends AppCompatActivity {
             mBattTechRow = infoPref(cat, ctx, R.string.batt_tech);
             mBattProtectRow = infoPref(cat, ctx, R.string.batt_protect);
             switchPref(cat, ctx, KEY_BATTERY_INFO, R.string.title_battery_info, R.string.desc_battery_info, true);
+            mPdBypassSwitch = switchPref(cat, ctx, KEY_BATTERY_PD_BYPASS,
+                    R.string.title_battery_pd_bypass, R.string.desc_battery_pd_bypass, false);
+            mPdBypassSwitch.setOnPreferenceChangeListener((pref, newVal) -> {
+                boolean checked = Boolean.TRUE.equals(newVal);
+                if (checked && Build.VERSION.SDK_INT >= 33
+                        && host().checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                        != PackageManager.PERMISSION_GRANTED) {
+                    host().requestPermissions(
+                            new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                            REQ_POST_NOTIFICATIONS);
+                }
+                PdBypassController.setEnabled(host(), checked);
+                if (checked && host().systemUiOutdated()) host().markRestartPending();
+                syncDependencies();
+                toast(getString(R.string.toast_saved));
+                return true;
+            });
             updateBattery(null);
         }
 

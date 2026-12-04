@@ -195,6 +195,8 @@
 
     <string name="title_battery_info">Podrobné informace o baterii</string>
     <string name="desc_battery_info">Odemkne řádky Kondice baterie, Počet cyklů, Datum prvního použití a Datum výroby v Nastavení &gt; Baterie &gt; Informace o baterii. Hodnoty závisí na chráněných EFS souborech a mohou zůstat prázdné.</string>
+    <string name="title_battery_pd_bypass">PD Charging Bypass</string>
+    <string name="desc_battery_pd_bypass">Napájí telefon přímo z kompatibilní USB PD nabíječky bez nabíjení baterie, i mimo hry. Pro upozornění při připojení PD nabíječky je potřeba restart SystemUI.</string>
 
     <!-- Display profiles -->
     <string name="mode_vivid">Živý</string>
@@ -242,6 +244,14 @@
     <string name="tile_outdoor_disabled">Vypnuto v S23 Enhancer</string>
     <string name="tile_outdoor_on">1200 nitů</string>
     <string name="tile_outdoor_off">Vypnuto</string>
+    <string name="tile_pd_bypass_label">PD Bypass</string>
+    <string name="tile_pd_bypass_active">Aktivní</string>
+    <string name="tile_pd_bypass_ready">Připraveno (čeká na PD)</string>
+    <string name="tile_pd_bypass_off">Vypnuto</string>
+    <string name="notif_pd_bypass_channel">PD Charging Bypass</string>
+    <string name="notif_pd_bypass_title">PD Charging Bypass je zapnutý</string>
+    <string name="notif_pd_bypass_text">Telefon se napájí přímo z USB PD nabíječky a baterie se nenabíjí.</string>
+    <string name="notif_pd_bypass_turn_off">Vypnout</string>
 
     <!-- Lock Screen -->
     <string name="sec_lockscreen">Zamykací obrazovka</string>

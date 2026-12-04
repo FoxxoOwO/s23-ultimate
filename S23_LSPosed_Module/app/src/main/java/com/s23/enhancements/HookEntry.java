@@ -368,6 +368,7 @@ public class HookEntry extends XposedModule {
                     StatusBarHeightHook.install(this, cl);
                     StatusBarHeightHook.installLive(this, cl);
                     AppLockHook.install(this, cl);
+                    PdBypassHook.install(this, cl);
                     reportHookStatus("systemui", true);
                 } else {
                     Log.i(TAG, "Skipping SystemUI hooks in secondary process: " + mProcessName);

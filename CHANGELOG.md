@@ -2,6 +2,13 @@
 
 All notable changes to **S23 Enhancer** are documented in this file.
 
+## [3.7] - 2026-12-04
+
+### Added
+- **PD Charging Bypass**: global Pause USB PD Charging toggle (`PdBypassHook`, `PdBypassPolicy`, `PdBypassController`) that powers the phone directly from a compatible USB PD charger without charging the battery—even outside games—by keeping `Settings.System.pass_through` active and re-asserting it if reset.
+- **PD Bypass Quick Settings tile**: new `PdBypassTileService` (*PD Bypass*) showing live status (*Active* / *Ready (waiting for PD)* / *Off*) and long-press navigation to System settings.
+- **Active bypass notification**: high-importance status notification (`PdBypassReceiver`) when a compatible PD charger enters Direct Power Mode (`BATTERY_MISC_EVENT_DIRECT_POWER_MODE`), with a quick **Turn off** action button.
+
 ## [3.6] - 2026-12-02
 
 ### Added

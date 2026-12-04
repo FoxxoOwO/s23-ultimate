@@ -1,5 +1,6 @@
 -keep class com.s23.enhancements.HookEntry { *; }
 -keep class com.s23.enhancements.AppLockHook { *; }
+-keep class com.s23.enhancements.PdBypassHook { *; }
 -keep class com.s23.enhancements.OneHandedModeHook { *; }
 -keep class com.s23.enhancements.SystemUiHooks { *; }
 -keep class com.s23.enhancements.ChargingInfoHooks { *; }
@@ -8,6 +9,8 @@
 -keep class com.s23.enhancements.ui.MainActivity { *; }
 -keep class com.s23.enhancements.ui.MainActivity$SettingsFragment { *; }
 -keep class com.s23.enhancements.ui.AppLockActivity { *; }
+-keep class com.s23.enhancements.ui.PdBypassTileService { *; }
+-keep class com.s23.enhancements.ui.PdBypassReceiver { *; }
 -keep class com.s23.enhancements.ui.OutdoorModeTileService { *; }
 -keep class com.s23.enhancements.UpdateInstallReceiver { *; }
 -keep class com.s23.enhancements.GrantService { *; }

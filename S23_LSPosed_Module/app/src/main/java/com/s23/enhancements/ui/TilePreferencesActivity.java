@@ -38,6 +38,11 @@ public final class TilePreferencesActivity extends Activity {
             target.putExtra(MainActivity.EXTRA_FOLDER, MainActivity.FOLDER_DISPLAY);
             target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                     | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        } else if (name.endsWith("PdBypassTileService")) {
+            target = new Intent(this, MainActivity.class);
+            target.putExtra(MainActivity.EXTRA_FOLDER, MainActivity.FOLDER_SYSTEM);
+            target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         } else if (name.endsWith("WirelessAdbTileService")) {
             // Some skins expose a dedicated screen, others only the Developer options root.
             target = new Intent("android.settings.WIRELESS_DEBUGGING_SETTINGS");
