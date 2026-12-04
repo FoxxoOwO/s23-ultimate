@@ -1,5 +1,7 @@
 package com.s23.enhancements;
 
+import android.content.Context;
+import android.os.Binder;
 import android.util.Log;
 
 import java.io.BufferedReader;
@@ -9,10 +11,36 @@ import java.io.InputStreamReader;
 public class GrantService extends IGrantService.Stub {
 
     private static final String TAG = "S23Enhancer";
+    private static final String SELF_PACKAGE = "com.s23.enhancements";
+
+    /** Shizuku forwards the caller's UID to user services; accept only our own package. */
+    private static boolean callerAllowed() {
+        int uid = Binder.getCallingUid();
+        if (uid == android.os.Process.myUid()) return true;
+        try {
+            Class<?> at = Class.forName("android.app.ActivityThread");
+            Object thread = at.getMethod("currentActivityThread").invoke(null);
+            java.lang.reflect.Method getSystemContext = at.getDeclaredMethod("getSystemContext");
+            getSystemContext.setAccessible(true);
+            Context ctx = (Context) getSystemContext.invoke(thread);
+            if (ctx != null) {
+                String[] packages = ctx.getPackageManager().getPackagesForUid(uid);
+                if (packages != null) {
+                    for (String pkg : packages) {
+                        if (SELF_PACKAGE.equals(pkg)) return true;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        Log.w(TAG, "Blocked AIDL caller uid=" + uid);
+        return false;
+    }
 
     /** Typed operations only: there is intentionally no way to pass an arbitrary command. */
     @Override
     public int grantPermissions() {
+        if (!callerAllowed()) return -1;
         // Fixed package: this service is only ever bound by this module's own companion app.
         String pkg = "com.s23.enhancements";
         int a = run(new String[]{"pm", "grant", pkg, "android.permission.WRITE_SECURE_SETTINGS"});
@@ -23,6 +51,7 @@ public class GrantService extends IGrantService.Stub {
     /** Fixed operations only - no caller-supplied command strings. */
     @Override
     public int configureAdbTcp(boolean enable) {
+        if (!callerAllowed()) return -1;
         int a = run(new String[]{"setprop", "service.adb.tcp.port", enable ? "5555" : "0"});
         int b = run(new String[]{"setprop", "ctl.restart", "adbd"});
         return a == 0 && b == 0 ? 0 : (a != 0 ? a : b);
@@ -31,6 +60,7 @@ public class GrantService extends IGrantService.Stub {
     /** Restart validated non-core packages from the module's hooked scope. */
     @Override
     public int restartPatchedApps(String[] forceStopPackages, String[] serviceKillPackages) {
+        if (!callerAllowed()) return -1;
         boolean attempted = false;
         boolean anyOk = false;
         if (forceStopPackages != null) {

@@ -11,6 +11,7 @@
 -keep class com.s23.enhancements.ui.AppLockActivity { *; }
 -keep class com.s23.enhancements.ui.PdBypassTileService { *; }
 -keep class com.s23.enhancements.ui.PdBypassReceiver { *; }
+-keep class com.s23.enhancements.ui.PdBypassDisableReceiver { *; }
 -keep class com.s23.enhancements.ui.OutdoorModeTileService { *; }
 -keep class com.s23.enhancements.UpdateInstallReceiver { *; }
 -keep class com.s23.enhancements.GrantService { *; }

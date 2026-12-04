@@ -15,9 +15,7 @@ public final class PdBypassReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         if (context == null || intent == null) return;
         String action = intent.getAction();
-        if (PdBypassPolicy.ACTION_DISABLE.equals(action)) {
-            PdBypassController.setEnabled(context, false);
-        } else if (PdBypassPolicy.ACTION_STATE_CHANGED.equals(action)) {
+        if (PdBypassPolicy.ACTION_STATE_CHANGED.equals(action)) {
             boolean active = intent.getBooleanExtra(PdBypassPolicy.EXTRA_BYPASS_ACTIVE, false);
             PdBypassController.showOrCancelNotification(
                     context, active && PdBypassController.isEnabled(context));

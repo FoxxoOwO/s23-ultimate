@@ -910,6 +910,67 @@ Implementováno a otestováno:
 - Ověřeno na zařízení (Vivaldi): v popupu je `Vivaldi / New tab / New private tab / Scan QR code / Select / Remove / Uninstall / Widgets / Share APK`. Funkční kliknutí nebylo ověřeno, protože se mezitím zařízení odpojilo z ADB (port 5555 i ostatní známé porty přestaly odpovídat). Implementace používá provider `share_apk`, který je v detailu aplikace ověřený.
 - Build + 11 testů + lint prošly.
 
+## 42. README – čitelnost funkcí (2026-12-04)
+- Původní jedna obrovská tabulka `Feature | Preference Keys` rozdělena na šest srozumitelných sekcí s ikonami: Camera, Display & Lock Screen, Status Bar, Notifications & Summaries, System & Security, ADB/Tiles/Sharing. Každý řádek = lidský popis + klíče v `monospace` pro automation.
+- Doplněny chybějící funkce: App Lock, PD bypass, Samsung Wallet CSC, černé pozadí v jedné ruce, výška stavové lišty, restart všech hookovaných aplikací.
+- Instalační scope rozepsán do tabulky skupin; poznámka o rebootu rozlišuje system_server hook (VPN ADB) a živou výšku lišty / okamžitou TCP 5555 akci.
+
+## 41. Oprava dvou Required nálezů z re-analýzy (2026-12-04)
+- `GrantService`: každá AIDL metoda (`grantPermissions`, `configureAdbTcp`, `restartPatchedApps`) teď volá `callerAllowed()`, která porovnává `Binder.getCallingUid()` s UID balíčku `com.s23.enhancements` (přes `ActivityThread.getSystemContext()` → `PackageManager.getPackagesForUid`). Přímé volání v procesu aplikace je také povoleno. Cizí volající dostane `-1` a log `Blocked AIDL caller uid=…`. Poznámka: Shizuku user service běží jako shell/root, ale Binder forwarding by měl nést UID volající aplikace (podle Shizuku-API issue #8); pokud by v nějakém prostředí nesl UID shellu, Shizuku fallback by se zablokoval – primární root cesta zůstává funkční.
+- `PdBypassReceiver`: nebezpečná akce `PD_BYPASS_DISABLE` přesunuta do nového `PdBypassDisableReceiver`, který má v manifestu `android:permission="com.s23.enhancements.permission.PD_BYPASS_CONTROL"` (nová `signature` permission + `uses-permission`). PendingIntent v notifikaci cílí na nový receiver;vlastní signature aplikace ji opravňuje. Původní `PdBypassReceiver` už zpracovává jen `PD_BYPASS_STATE` (spoofnutí maximálně ovlivní notifikaci/tile). Přidán keep rule v proguard.
+- Ověřeno: `dumpsys package` ukazuje `prot=signature` a `granted=true`; broadcast `am broadcast -a com.s23.enhancements.PD_BYPASS_DISABLE` z adb shell se zablokoval (žádný log z aplikace). Build + 19 testů + lint prošly, APK nainstalováno.
+
+## 40. Re-analýza projektu po v3.7 (2026-12-04)
+Stav: HEAD `a7a9e42 chore(release): 3.7`, pracovní strom čistý kromě NOTES.md. 42 Java souborů, **14 772 řádků** (největší: MainActivity 2744, HookEntry 2211, SystemUiHooks 1587, RecentsMenuHooks 890, NotesMyFilesBridge 598, AppUpdater 493, AppInfoShareHook 485, StatusBarActions 483, LocalSummaryProvider 478, AppLockHook 380). Build + 19 JVM testů + lintRelease prošly.
+
+### Nové funkce od minulé analýzy (v3.5–3.7)
+- v3.5: Samsung Wallet CSC spoof (`SamsungWalletCscHook`, regiony EUX/CZ, DE, GB, FR, XAA/US), share APK z detailu aplikace a launcheru, Wireless ADB bez Wi-Fi, status bar height, Bixby POC odstraněn (`BixbySummaryBridge` je jen `completedTask()` + mazání starých klíčů).
+- v3.6: App Lock (`AppLockHook`/`AppLockPolicy`/`AppLockActivity`, BiometricPrompt, nonce přes explicitní broadcast do SystemUI, re-lock mód until screen off / on leave), černé pozadí v jedné ruce (`OneHandedModeHook`), „restartovat všechny hookované appky" (`PatchedAppRestarter` + `IGrantService.restartPatchedApps`).
+- v3.7: PD Charging Bypass (`PdBypassHook`/`Policy`/`Controller`/`Receiver`/tile), globální `Settings.System.pass_through`, notifikace s akcí „Turn off".
+
+### Nálezy (podle závažnosti)
+**Required**
+1. `GrantService` AIDL metody (`grantPermissions`, `configureAdbTcp`, `restartPatchedApps`) **nekontrolují `Binder.getCallingUid()`**. Shizuku user service může bindnout libovolná aplikace s Shizuku oprávněním; ta pak může udělit WRITE_SECURE_SETTINGS našemu balíčku, přepnout adbd na 5555 nebo `am force-stop` libovolného balíčku (validace názvu existuje, ale neomezení na náš scope). Oprava: na začátku každé metody `if (Binder.getCallingUid() != Process.myUid()) return -1;` (u Shizuku volání přichází s UID volající aplikace).
+2. `PdBypassReceiver` je v manifestu `exported="true"` bez permission. Kdokoliv může poslat `com.s23.enhancements.PD_BYPASS_DISABLE` a vypnout bypass, nebo spoofnout `PD_BYPASS_STATE` a ovládat notifikaci/tile. Oprava: deklarovat signature-level permission a dát ji na receiver (PendingIntent z naší aplikace ji splní), případně validovat `getCallingPackage` přes `PendingIntent` extra.
+
+**Optional**
+3. `com.osp.app.signin` je v `scope.list` i v `arrays.xml`, ale `HookEntry` pro něj nemá žádný hook – modul se zbytečně injektuje do Samsung Accountu (větší attack surface, overhead). Odebrat ze scope.
+4. `com.sec.android.app.camera:QrTileService` dostává kompletní camera hooky (vidět v logu zařízení). `HookEntry` filtruje sekundární procesy jen pro SystemUI. Doporučení: obecný filtr sekundárních procesů (`mProcessName != null && !pkg.equals(mProcessName)` → přeskočit hooky) albo explicitně pro camera.
+5. `README.md` feature tabulka neobsahuje App Lock, PD Bypass, Samsung Wallet CSC, One-handed black background ani status bar height; architektura neuvádí nové hooky. Dokumentační drift.
+6. `proguard-rules.pro` má keep jen pro část nových tříd (`AppLockHook`, `PdBypassHook`, `OneHandedModeHook`, …), chybí např. `SamsungWalletCscHook`, `AdbVpnHook`, `StatusBarHeightHook`, `AppInfoShareHook`, `LauncherShareHook`, `NotesMyFilesBridge`, `NotificationSummaryBridge`, `LocalSummaryProvider`. R8 je zatím zachová jako reachable z `HookEntry`, ale explicitní keep je bezpečnější.
+7. `AppLockHook.isForegroundTask()` Reflexe na `isVisible`/`isFocused` může na Samsung buildu selhat → fallback `true` (může vést k častějším promptům). Nejde o chybu, ale o místo, kde se project spoléhá na AOSP pole.
+8. `PdBypassHook` záměrně opětovně zapisuje `pass_through=1` při změně (cooldown 500 ms) – pokud systém hodnotu aktivně resetuje, vznikne „přetahování". Známé riziko, ne chyba.
+
+**Pozitivní zjištění**
+- Samsung Account token není přímo dostupný (provider kontroluje signaturu volajícího proti serveru) – modul ho správně získává přes hook v Notes a drží v paměti provideru s allowlistou.
+- App Lock unlock broadcast má `setPackage("com.android.systemui")`, jednorázový nonce a 1,5 s debounce; nastavení je chráněno BiometricPromptem.
+- `PatchedAppRestarter.buildRootShellScript()` i AIDL varianta validují názvy balíčků a vylučují `system`, `android`, `phone`, self.
+- `BixbySummaryBridge` už neposílá uživatelský text do `Settings.Global` – původní POC vyčištěn.
+- Status bar height funguje za běhu přes `SystemBarUtils` + `refreshStatusBarHeight()`; v system_server je hook pro insets po rebootu.
+
+## 39. Podrobný rozbor Samsung Account (2026-12-04)
+### Samotná aplikace (zařízení)
+- Balíček `com.osp.app.signin`, verze **15.7.01.4** (versionCode 1570104100), UID 10126, APK `/system/priv-app/SamsungAccount/SamsungAccount.apk` (48,8 MB, 3 DEX). Na účtu je `com.osp.app.signin` typ účtu `teres4n@email.cz` a B2B authenticator (`B2bAuthenticatorService`, výchozí `enabled` podle resource).
+- Úložiště tokenů: Room DB `com.samsung.android.samsungaccount.authentication.data.accesstoken.AccessTokenDataBase` + `AccessTokenDao` + entita `AccessTokenData` s poli `clientId`, `accessToken`, `accessTokenExpiresIn`, `accessTokenIssueTime`, `refreshToken`, `refreshTokenExpiresIn`, `scope`. Migrace přes `AccessTokenMigration`.
+- API povrch (z manifestu / DEX):
+  - `OspAuthenticationService` a `B2bAuthenticatorService` – standardní `android.accounts.AccountAuthenticator`, exportované.
+  - `AccountManagerProvider`, autorita `com.samsung.android.samsungaccount.accountmanagerprovider`, chráněná permission `com.samsung.android.samsungaccount.permission.ACCOUNT_MANAGER` (v manifestu `protectionLevel=normal`, ale uvnitř `call()` dělá `SignatureCheckUtil.b()` / `B2bSignatureCheckUtil.a()` podle `getCallingPackage()` a accountType – takže pro cizí balíček bez registrované signatury vrací `result_code=1` a hlášku „The signature of this application is not registered with the server."). Provider má metody přes `AccountMethodExecutorFactory` / `B2cAccountMethodExecutor` / `B2bAccountMethodExecutor`.
+  - `OpenContentProvider` (`com.msc.openprovider.openContentProvider`) s read permission `com.msc.openprovider.OpenContentProvider.READ_CONTENT`; `OspContentProvider` (`com.osp.contentprovider.ospcontentprovider`) s `com.osp.contentprovider.OSPContentProvider.READ_CONTENT`, `exported=false`.
+  - `SemsAidlService`, `SupportPassManagerService`, `SignatureCheckProvider`, `SamsungPasskeyProvider` (ten chráněný `SAMSUNG_PASSKEY`).
+- Závěr: **přímé čtení tokenu z naší aplikace není možné** – AccountManagerProvider i OSP provider kontrolují signaturu volajícího proti seznamu z serveru. Proto modul token získává nepřímo přes hookovaný proces Samsung Notes, který je Samsung-signed a má oprávnění.
+
+### Tok identity v našem modulu
+1. **Zachycení v Notes** (`NotesMyFilesBridge.installNotes()`): hook `com.samsung.android.support.senl.nt.base.common.ai.scs.SCSTools.makeAppInfo(RequestType, boolean)`. Pouze pokud výsledek má `RequestType == CLOUD` a neprázdný `getAccessToken()`, skeleton reflection přečte `apiKey`, `signingKey`, `appId`, `accessToken`, `userId`, `serverUrl`, `accountType`, `streaming` a uloží JSON přes `storeIdentity()` do provideru. Nikdy se neloguje hodnota tokenu, jen appId/accountType.
+2. **Úložiště** (`LocalSummaryProvider`): pole `mScsJson` / `mScsAt` v paměti procesu aplikace; metody `put_scs` / `get_scs`. `callerAllowed()` povoluje `system_server`, vlastní UID, My Files, Notes, Bixby agenta, Settings (a launcher jen pro `share_apk`). Starý řádek `s23enh_notes_scs_appinfo` v `Settings.Global` se při zápisu i čtení maže (byl world-readable).
+3. **Obnovení** (`maybeRefreshToken()`): My Files kontroluje, zda je identity null nebo starší 30 min, a zda proces Notes běží (`getRunningAppProcesses()` obsahuje `com.samsung.android.app.notes`) – nikdy ho nespouští. Pak pošle broadcast `com.s23.enhancements.REFRESH_SCS` s `setPackage("com.samsung.android.app.notes")`. Notes má v `MemoApplication.onCreate` registrovaný receiver (API 33+ `RECEIVER_NOT_EXPORTED`) a zavolá `refreshTokenInNotes()`: znovu `makeAppInfo(CLOUD,false)`, případně fallback přes `RequestToSamsungAccountManager.Companion.getAccessToken()` + `getApiServerUrl()`. Výsledek aktualizuje `accessToken`/`serverUrl` v provideru.
+4. **Použití**: v My Files hook `AppInfo$Builder#build` nastaví všechny pole z JSON, vynutí `RequestType.CLOUD`, accountType default `B2B`; v `NotificationSummaryBridge` default `B2C`. `AuthHeader.generateHeaderMap` přepíše `package-name` na Notes. Protože Notes credentials mají oprávnění pro `SUMMARIZATION` ne `EXTRACTION` (server 1025), `Extractor.extract()` se deleguje na `Summarizer.summarize(..., MORE_BRIEFLY, ARTICLE)` a výsledek se zabalí do hotového SCS `Task`.
+5. **Selhání**: token expiruje, Notes neběží → refresh se neprovede; SCS ONDEVICE bez credentials → 2603/2602/2200; EXTRACTION s Notes identity → 1025; provider process zabit → paměť ztracena, dokud Notes znovu nezavolá makeAppInfo.
+
+### Bezpečnostní zhodnocení
+- Token je v paměti našeho procesu, ne v souboru ani v `Settings.Global`; allowlist provideru omezuje čtení. Je to výrazně lepší než původní stav, ale stále jde o živý credenciál sdílený mezi procesy – při kompromitaci Notes/My Files/Settings ho lze přečíst přes `get_scs`.
+- `put_scs` přijímá libovolný JSON od povolených volajících (není ověřena signatura tokenu ani čas vydání), takže špatně hookovaná aplikace by mohla identity přepsat. Provozně to ale vyžaduje LSPosed hook v jedné z těchto aplikací.
+- Refresh broadcast je `RECEIVER_NOT_EXPORTED` a `setPackage`, takže ho nemůže poslat cizí aplikace.
+
 ## 38. Výška stavové lišty + oprava sdílení APK (2026-12-01)
 - Uživatel hlásil `APK prepare failed` v launcheru; mezitím si to sám opravil v `AppInfoShareHook.share()` přesunem přípravy APK na background vlákno (`s23enh-apk-share`) a `Handler` pro UI – vidět v pracovním stromě. Moji rozpracovanou `ShareApkActivity` jsem zrušil, aby se nezdvojovalo řešení.
 - Nová preference `pref_sb_height_dp` (int, default -1 = systémová) v sekci *Notifications & status bar*, dialog `OneUiDialog.showSlider` 16–64 dp, summary se synchronizuje v `syncStatusBarSummaries()`, ukládání mirroruje do `s23enh_pref_sb_height_dp` a označuje restart SystemUI.

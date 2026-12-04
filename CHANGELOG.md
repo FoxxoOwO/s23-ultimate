@@ -2,6 +2,12 @@
 
 All notable changes to **S23 Enhancer** are documented in this file.
 
+## [Unreleased]
+
+### Security
+- Shizuku `IGrantService` methods now verify the caller UID and reject calls from other packages.
+- PD bypass notification's **Turn off** action moved to a receiver protected by a signature-level permission, so third-party apps can no longer disable the bypass via broadcast.
+
 ## [3.7] - 2026-12-04
 
 ### Added

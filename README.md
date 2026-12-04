@@ -4,7 +4,7 @@ Also check out [Galaxy AI Offline Speech-to-Text & Diarization Module](https://g
 
 LSPosed module + companion app built with native **SESL9 (Samsung One UI 9)** components for the **Galaxy S23 Ultra** (SM-S918B, One UI 9 / Android 16–17).
 
-The module unlocks features that Samsung has software-locked on the S23 and adds SystemUI / Status Bar customizations. It also offers configurable notification and My Files summaries, ADB Quick Settings tiles, and APK sharing from Settings and Samsung Home. Each feature can be individually toggled or configured inside the companion app without requiring a device reboot.
+The module unlocks features Samsung software-locks on the S23 and adds SystemUI / status bar customizations. It also includes app lock, PD charging bypass, configurable summaries, ADB tiles and APK sharing. Everything is toggled individually in the companion app; most changes apply without a device reboot.
 
 > **Do NOT reboot the device** if you are using tethered root (KernelSU / volatile jailbreak) — rebooting will result in losing root access. After toggling a setting, either `force-stop` the target app or tap **Restart SystemUI** directly in the app.
 
@@ -25,20 +25,46 @@ The module unlocks features that Samsung has software-locked on the S23 and adds
 
 ## Features
 
-| Area | Features & Preference Keys |
-| :--- | :--- |
-| **Camera** | Log Video (`pref_camera_log_video`), 4K60 lens switching (`pref_camera_4k60_lenses`), 4K120 Slow Motion (`pref_camera_4k120_slowmo`), 100% JPEG quality (`pref_camera_jpeg_100`), Shutter sound mute toggle (`pref_camera_shutter_mute`), Skip post-processing for stills (`pref_camera_skip_postproc`, also exposed as a **Skip post-processing** switch inside the Camera app settings) |
-| **Display** | Outdoor Mode toggle (`pref_display_outdoor_mode` + Quick Settings tile), Display color profiles (`pref_display_screen_mode`: AMOLED Cinema / Photo / Basic), Extended screen timeouts (`pref_display_screen_timeout`: 30 min / 1 hr / Never), Action timeout (`pref_display_action_timeout`), Adaptive Color Tone (`pref_display_adaptive_color_tone`), Unlock custom fonts (`pref_display_unlock_fonts`) |
-| **Lock Screen** | Multi-row lock screen widget grid (`pref_lockscreen_widget_rows`: Samsung's default 1 row / 4 slots, 2 rows / up to 8 widgets, or 3 rows / up to 12 widgets), Live charging details on lock screen & AOD (`pref_lockscreen_charging_info`: `W · mA · V · °C`) |
-| **Recents** | Configurable Recents task menu items (`pref_recents_force_stop`, `pref_recents_restart`, `pref_recents_clear_cache`, `pref_recents_screenshot`) |
-| **Status Bar** | Screen edge spacing (`pref_sb_edge_space_mode`, `pref_sb_edge_space_dp`), Item spacing (`pref_sb_item_spacing`), Max notification icons `1–10` (`pref_sb_max_notif_icons`), Hidden status icons via `icon_blacklist` (`pref_sb_hidden_icons`), Hide battery percentage in the pill (`pref_sb_hide_battery_pct`) with adjustable pill width (`pref_sb_battery_pill_width`, applied on the next SystemUI restart), One connection icon (`pref_sb_one_connection_icon`), Status bar Back button (`pref_sb_back_button`), Screen burn-in pixel shift (`pref_sb_burn_in_protect`), Network speed meter (`pref_sb_net_speed`, `pref_sb_net_speed_mode`, `pref_sb_net_speed_auto_hide`) |
-| **Status Bar Taps** | Double-tap empty space to sleep (`pref_sb_double_tap_sleep`), Tap vibration + strength (`pref_sb_tap_vibrate`, `pref_sb_tap_vibrate_strength`), Customizable tap & long-press actions (including Camera and Open any app) with live Test button (`pref_sb_tap_*` / `pref_sb_long_*` for Battery, Clock, Front camera hole, Wi-Fi, Mobile signal) |
-| **Notifications** | Open notifications fully (`pref_notif_auto_expand`), Expand groups with one tap (`pref_notif_expand_groups_one_tap`), Keep silent notifications small (`pref_notif_keep_silent_small`), Optional notification summaries with Samsung, on-device Local model, or AI API backend; notification summary and prioritization hooks are experimental and opt-in |
-| **System & Updates** | Native call recording (`pref_telephony_call_recording`), Show Wi-Fi passwords (`pref_system_show_wifi_passwords`), Bypass `FLAG_SECURE` (`pref_system_disable_flag_secure`), Disable telemetry (`pref_system_disable_telemetry`), App info package & install date (`pref_system_app_info_details`), Improve fingerprint accuracy (`pref_system_fp_improve_accuracy`), Detailed battery info (`pref_system_battery_info`), Live Battery card, Restart SystemUI button, GitHub Releases auto-updater (`pref_app_auto_update`), English & Czech localization |
-| **ADB & Sharing** | ADB and Wireless ADB Quick Settings tiles; optional Wireless ADB without Wi-Fi for VPN connections; long-press tiles to open their settings; share an installed APK from Android app details or Samsung Home's app-icon menu |
-| **Summaries (Experimental)** | Selectable Samsung, Local model (MediaPipe 200M), or AI API backend for My Files summaries; optional cloud summaries through Samsung Notes. AI API settings and credentials stay local to the companion app. |
+Each feature has its own switch in the companion app. Preference keys are shown in `monospace` for anyone configuring backups or automation.
 
-For a detailed breakdown of hooks, discovered One UI boundaries, and non-portable features (Quick Share to iPhone, Now brief/nudge, corner gesture), refer to [NOTES.md](NOTES.md). See [CHANGELOG.md](CHANGELOG.md) for release history and experimental feature details.
+### 📷 Camera
+- **Log Video** — enable the hidden high-bitrate video mode (`pref_camera_log_video`).
+- **4K60 / 4K120** — unlock 4K60 on more lenses and 4K120 slow motion (`pref_camera_4k60_lenses`, `pref_camera_4k120_slowmo`, `pref_camera_front_4k60`).
+- **100% JPEG quality** — full-quality stills (`pref_camera_jpeg_100`).
+- **Silent shutter** — mute the camera sound (`pref_camera_shutter_mute`).
+- **Skip post-processing** — a switch inside the Camera app itself; aggressive DRAFT_RECOVERY saving is off by default (`pref_camera_skip_postproc`, `pref_camera_aggressive_skip`).
+
+### 🖥️ Display & Lock Screen
+- **Outdoor Mode** — force the brightness boost, with a Quick Settings tile (`pref_display_outdoor_mode`).
+- **Display profiles & timeouts** — AMOLED Cinema/Photo, longer screen and action timeouts, Adaptive Color Tone, custom fonts (`pref_display_screen_mode`, `pref_display_screen_timeout`, `pref_display_action_timeout`, `pref_display_adaptive_color_tone`, `pref_display_unlock_fonts`).
+- **One-handed mode** — optional solid-black background around the reduced screen (`pref_display_onehand_black_bg`).
+- **Lock screen widgets** — 1, 2 or 3 rows (up to 12 widgets) instead of Samsung's single row (`pref_lockscreen_widget_rows`).
+- **Live charging details** — watts, milliamps, volts and temperature on the lock screen and AOD (`pref_lockscreen_charging_info`).
+
+### 📊 Status Bar
+- **Layout** — edge spacing, item spacing, 1–10 notification icons, hidden icons, battery pill width and adjustable bar height (`pref_sb_edge_space_mode`, `pref_sb_edge_space_dp`, `pref_sb_item_spacing`, `pref_sb_max_notif_icons`, `pref_sb_hidden_icons`, `pref_sb_battery_pill_width`, `pref_sb_height_dp`).
+- **Behavior** — back button, burn-in pixel shift, network speed meter, single connection icon (`pref_sb_back_button`, `pref_sb_burn_in_protect`, `pref_sb_net_speed`, `pref_sb_one_connection_icon`).
+- **Taps** — double-tap to sleep, tap vibration with strength, and configurable tap/long-press actions with a live test button (`pref_sb_double_tap_sleep`, `pref_sb_tap_vibrate`, `pref_sb_tap_*`, `pref_sb_long_*`).
+
+### 🔔 Notifications & Summaries
+- **Notification behavior** — expand fully, expand groups with one tap, keep silent notifications small, force priority processing (`pref_notif_auto_expand`, `pref_notif_expand_groups_one_tap`, `pref_notif_keep_silent_small`, `pref_noti_priority`).
+- **Summary backends** — choose Samsung cloud, local on-device model (MediaPipe 200M, English) or AI API; My Files and notification summaries are opt-in (`pref_summary_backend`).
+- **Samsung Notes bridge** — optional cloud summaries that reuse Notes' SCS identity; no credentials are stored in world-readable settings (`pref_myfiles_cloud_summary`).
+- **AI API** — Gemini/OpenAI-compatible endpoint, key and system prompt stay in the companion app; a self-test shows the result or error (`AiApiClient.KEY_*`).
+
+### 🔐 System & Security
+- **App Lock** — lock chosen apps behind biometrics / device PIN, with *until screen off* or *until leaving app* re-lock modes (`pref_applock_enabled`, `pref_applock_mode`, `pref_applock_packages`).
+- **Samsung Wallet on unsupported CSC** — spoof sales code / region only inside Wallet, Pay Framework and Samsung Pass (`pref_system_samsung_wallet_csc`, `pref_system_samsung_wallet_region`).
+- **PD charging bypass** — keep `pass_through` active outside games, with a tile and an active-bypass notification (`pref_battery_pd_bypass`).
+- **Tweaks** — native call recording, show Wi-Fi passwords, bypass `FLAG_SECURE`, disable telemetry, fingerprint accuracy, app info details and battery card (`pref_telephony_call_recording`, `pref_system_show_wifi_passwords`, `pref_system_disable_flag_secure`, `pref_system_disable_telemetry`, `pref_system_fp_improve_accuracy`, `pref_system_app_info_details`, `pref_system_battery_info`).
+- **Maintenance** — restart SystemUI, restart all patched apps, GitHub Releases auto-updater, English & Czech UI (`pref_app_auto_update`).
+
+### 🔌 ADB, Tiles & Sharing
+- **Quick Settings tiles** — ADB, Wireless ADB, Outdoor Mode and PD Bypass. Long-press a tile to open its settings.
+- **Wireless ADB without Wi-Fi** — keep ADB reachable over VPN by bypassing Android's Wi-Fi checks (`pref_adb_vpn`, plus the immediate TCP 5555 action).
+- **Share APK** — long-press any app icon in Samsung Home or open Android's app details to send that app's APK through the share sheet.
+
+For the hook-level breakdown, One UI 9 boundaries and experimental/dead-end notes, see [NOTES.md](NOTES.md). Release history is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Architecture
 
@@ -48,13 +74,16 @@ App (One UI)  ──►  SharedPreferences  ──►  mirror to Settings.Global
    ├── AppUpdater (GitHub Releases -> PackageInstaller)
    ├── LocalSummaryProvider (local / AI API summary backends)
    └── Restart SystemUI ──►  HookEntry (LSPosed, main SystemUI process filtered)
-                             ├── system_server      (FLAG_SECURE, telemetry, ADB, notification summaries)
+                             ├── system_server      (FLAG_SECURE, telemetry, ADB, status-bar insets, notification summaries)
                              ├── Camera             (Log, 4K60, 4K120, JPEG, shutter)
                              ├── Settings           (display, timeouts, fonts, battery, Wi-Fi passwords, app info, APK sharing)
-                             ├── SystemUI           (outdoor mode, lock screen widgets & charging details, StatusBar layout/icons/taps, notifications, Quick Settings tiles)
-                             ├── AODService / DressRoom (lock screen ComplicationWidget multi-row grid & AOD charging details)
+                             ├── SystemUI           (App Lock, PD bypass, status-bar height/taps, outdoor mode,
+                              │                      lock screen widgets, charging details, notifications, QS tiles)
+                             ├── AODService / DressRoom (lock screen widget grid & charging details)
                              ├── One UI Home (Launcher) (Recents menu, APK sharing)
-                             ├── My Files / Samsung Notes (experimental summaries)
+                             ├── Wallet / Pass      (CSC region spoof, only inside those apps)
+                              ├── EasyOneHand        (black background in one-handed mode)
+                              ├── My Files / Notes   (experimental summaries via SCS identity)
                              └── Phone/InCallUI     (call recording)
 ```
 
@@ -89,10 +118,18 @@ The APK is signed with `debug.keystore` (password: `android`, alias: `debug`). F
    adb shell pm grant com.s23.enhancements android.permission.WRITE_SECURE_SETTINGS
    adb shell appops set com.s23.enhancements WRITE_SETTINGS allow
    ```
-3. Enable the module in LSPosed and configure its scope:
-   `system`, `android`, `com.sec.android.app.camera`, `com.android.settings`, `com.android.systemui`, `com.samsung.android.incallui`, `com.samsung.android.dialer`, `com.samsung.android.app.telephonyui`, `com.android.phone`, `com.samsung.android.app.aodservice`, `com.samsung.android.app.dressroom`, `com.sec.android.app.launcher`.
-   For experimental cloud summaries, also include Samsung Notes (`com.samsung.android.app.notes`) and My Files (`com.sec.android.app.myfiles`).
-4. After changing SystemUI / Status Bar options, tap **Restart SystemUI** in the System section (no device reboot needed). The Wireless ADB without Wi-Fi hook takes effect after `system_server` is restarted.
+3. Enable the module in LSPosed. Recommended scope:
+
+   | Group | Packages |
+   | :--- | :--- |
+   | Core | `system`, `android`, `com.android.systemui`, `com.android.settings` |
+   | Camera & phone | `com.sec.android.app.camera`, `com.samsung.android.incallui`, `com.samsung.android.dialer`, `com.samsung.android.app.telephonyui`, `com.android.phone` |
+   | Lock screen & Home | `com.samsung.android.app.aodservice`, `com.samsung.android.app.dressroom`, `com.sec.android.app.launcher`, `com.sec.android.easyonehand` |
+   | Wallet & Bixby | `com.samsung.android.spay`, `com.samsung.android.spayfw`, `com.samsung.android.spaymini`, `com.samsung.android.samsungpass`, `com.samsung.android.bixby.agent` |
+   | Summaries (optional) | `com.samsung.android.app.notes`, `com.sec.android.app.myfiles`, `com.osp.app.signin` |
+
+   The full list is also in `app/src/main/resources/META-INF/xposed/scope.list`. Skip the optional groups if you do not use those features.
+4. SystemUI / status-bar changes apply after **Restart SystemUI** in the System section – no device reboot needed. The status-bar height also refreshes live when you change the slider. The *Wireless ADB without Wi-Fi* hook in `system_server` takes effect after a reboot; the **Enable ADB on TCP 5555 now** action applies immediately.
 5. **Automatic Updates:** The app checks `FoxxoOwO/s23-ultimate` GitHub Releases on launch (at most once every 6 hours, toggleable) or manually via **Check for updates**, and installs new `.apk` releases via Android `PackageInstaller`.
 
 ## License
