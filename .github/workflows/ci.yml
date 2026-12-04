@@ -89,7 +89,7 @@ jobs:
       - name: Install Android SDK platform 37
         run: |
           SDKM=$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/cmdline-tools/*/bin/sdkmanager | head -1)
-          yes | "$SDKM" --install "platforms;android-37"
+          yes | "$SDKM" --install "platforms;android-37.0"
 
       - name: Fetch libxposed API 102 (compileOnly build dependency)
         run: |
