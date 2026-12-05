@@ -74,7 +74,6 @@ public final class GboardRambler {
                 "TMP=/data/local/tmp/s23enh_gboard_ovr.xml",
                 "NEW=/data/local/tmp/s23enh_gboard_new.xml",
                 "ENT=/data/local/tmp/s23enh_gboard_entries.xml",
-                "am force-stop " + PACKAGE,
                 "[ -d \"$PREFS\" ] || exit 3",
                 "cat > \"$ENT\" <<'S23ENTRIES'",
                 entries().trim(),
@@ -89,6 +88,7 @@ public final class GboardRambler {
                         + " cat \"$ENT\"; echo '</map>'; } > \"$NEW\""
                         : "if grep -q 'name=' \"$TMP\"; then"
                         + " { cat \"$TMP\"; echo '</map>'; } > \"$NEW\"; else rm -f \"$OVR\" \"$NEW\"; exit 0; fi",
+                "am force-stop " + PACKAGE,
                 "if [ -e \"$OVR\" ]; then cat \"$NEW\" > \"$OVR\"",
                 "else cat \"$NEW\" > \"$OVR\"; chown $(stat -c %u:%g \"$PREFS\") \"$OVR\"",
                 "  chmod 660 \"$OVR\"; chcon $(ls -Zd \"$PREFS\" | awk '{print $1}') \"$OVR\"; fi",

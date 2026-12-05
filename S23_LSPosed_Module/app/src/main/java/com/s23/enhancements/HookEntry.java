@@ -615,9 +615,9 @@ public class HookEntry extends XposedModule {
         mCamShutterMute = isPref(PREF_CAM_SHUTTER_MUTE, true);
         mCam4k120SlowMo = isPref(PREF_CAM_4K120_SLOWMO, true);
         mCamFront4k60 = isPref(PREF_CAM_FRONT_4K60, true);
-        mCam24Fps = isPref(PrefKeys.CAMERA_24FPS, true);
-        mCamUltraFlash = isPref(PrefKeys.CAMERA_ULTRAWIDE_FLASH, true);
-        mCamZoomRocker = isPref(PrefKeys.CAMERA_VIDEO_ZOOM_ROCKER, true);
+        mCam24Fps = isPref(PrefKeys.CAMERA_24FPS, false);
+        mCamUltraFlash = isPref(PrefKeys.CAMERA_ULTRAWIDE_FLASH, false);
+        mCamZoomRocker = isPref(PrefKeys.CAMERA_VIDEO_ZOOM_ROCKER, false);
         try {
             hookAllMethods(EnumMap.class, "put", chain -> {
                 List<Object> args = chain.getArgs();
@@ -708,9 +708,9 @@ public class HookEntry extends XposedModule {
         mCamShutterMute = isPref(PREF_CAM_SHUTTER_MUTE, true);
         mCam4k120SlowMo = isPref(PREF_CAM_4K120_SLOWMO, true);
         mCamFront4k60 = isPref(PREF_CAM_FRONT_4K60, true);
-        mCam24Fps = isPref(PrefKeys.CAMERA_24FPS, true);
-        mCamUltraFlash = isPref(PrefKeys.CAMERA_ULTRAWIDE_FLASH, true);
-        mCamZoomRocker = isPref(PrefKeys.CAMERA_VIDEO_ZOOM_ROCKER, true);
+        mCam24Fps = isPref(PrefKeys.CAMERA_24FPS, false);
+        mCamUltraFlash = isPref(PrefKeys.CAMERA_ULTRAWIDE_FLASH, false);
+        mCamZoomRocker = isPref(PrefKeys.CAMERA_VIDEO_ZOOM_ROCKER, false);
         mCamPrefsLoaded = true;
         Log.i(TAG, "Camcorder prefs loaded: logVideo=" + mCamLogVideo
                 + " jpeg100=" + mCamJpeg100 + " shutterMute=" + mCamShutterMute
