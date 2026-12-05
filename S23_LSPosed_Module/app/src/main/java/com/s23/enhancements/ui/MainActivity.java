@@ -333,6 +333,12 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
+        // The patched carrier file is baked at toggle time; regenerate it in case the CSC changed.
+        if (getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_NETWORK_MODE_UNLOCK, false)) {
+            new Thread(() -> writeNetworkModeUnlock(true), "s23enh-netmode-refresh").start();
+        }
+
         Toolbar toolbar = findViewById(R.id.toolbar);
         setSupportActionBar(toolbar);
 
@@ -825,6 +831,17 @@ public class MainActivity extends AppCompatActivity {
      */
     void applyNetworkModeUnlock(boolean enable) {
         new Thread(() -> {
+            boolean ok = writeNetworkModeUnlock(enable);
+            final boolean done = ok;
+            runOnUiThread(() -> Toast.makeText(this,
+                    done ? (enable ? R.string.toast_netmode_on : R.string.toast_netmode_off)
+                            : R.string.toast_netmode_fail, Toast.LENGTH_LONG).show());
+        }, "s23enh-netmode").start();
+    }
+
+    /** Writes (or removes) the carrier feature patch and its mount entry. Safe to call again. */
+    private boolean writeNetworkModeUnlock(boolean enable) {
+        {
             boolean ok = false;
             try {
                 String base = readProp("mdc.system.path");
@@ -853,11 +870,8 @@ public class MainActivity extends AppCompatActivity {
                 }
             } catch (Throwable ignored) {
             }
-            final boolean done = ok;
-            runOnUiThread(() -> Toast.makeText(this,
-                    done ? (enable ? R.string.toast_netmode_on : R.string.toast_netmode_off)
-                            : R.string.toast_netmode_fail, Toast.LENGTH_LONG).show());
-        }, "s23enh-netmode").start();
+            return ok;
+        }
     }
 
     /** Root shell in the global mount namespace; a bind mount from the app namespace stays invisible. */
@@ -1058,7 +1072,9 @@ public class MainActivity extends AppCompatActivity {
                     getString(R.string.confirm_zygote_title),
                     getString(R.string.confirm_zygote_msg),
                     getString(R.string.action_restart),
-                    () -> {
+                    () -> restartZygoteNow(() -> {
+                        // Only drop the queues once the restart was actually accepted, otherwise
+                        // a failed request would silently lose every pending target.
                         try {
                             Settings.Global.putInt(getContentResolver(), PENDING_ZYGOTE_KEY, 0);
                             // The zygote restart also restarts every app, so clear both queues.
@@ -1067,8 +1083,7 @@ public class MainActivity extends AppCompatActivity {
                         }
                         clearRestartPending();
                         if (mRestartFab != null) mRestartFab.setVisibility(View.GONE);
-                        restartZygoteNow();
-                    });
+                    }));
             return;
         }
         Set<String> pkgs = new HashSet<>(outdatedHookedPackages());
@@ -1129,15 +1144,17 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void restartZygoteNow() {
+    private void restartZygoteNow(Runnable onStarted) {
         Toast.makeText(this, R.string.toast_zygote_restarting, Toast.LENGTH_LONG).show();
         new Thread(() -> {
+            boolean ok = false;
             try {
                 Process p = Runtime.getRuntime().exec(new String[]{
                         "su", "-c", "setprop ctl.restart zygote"});
-                p.waitFor();
+                ok = p.waitFor() == 0;
             } catch (Throwable ignored) {
             }
+            if (ok) runOnUiThread(onStarted);
         }, "s23enh-restart-zygote").start();
     }
 
@@ -1907,9 +1924,9 @@ public class MainActivity extends AppCompatActivity {
             switchPref(cat, ctx, KEY_CAMERA_SHUTTER_MUTE, R.string.title_camera_shutter_mute, R.string.desc_camera_shutter_mute, true);
             switchPref(cat, ctx, KEY_CAMERA_SKIP_POSTPROC, R.string.title_camera_skip_postproc, R.string.desc_camera_skip_postproc, false);
             switchPref(cat, ctx, KEY_CAMERA_AGGRESSIVE_SKIP, R.string.title_camera_aggressive_skip, R.string.desc_camera_aggressive_skip, false);
-            switchPref(cat, ctx, KEY_CAMERA_24FPS, R.string.title_camera_24fps, R.string.desc_camera_24fps, true);
-            switchPref(cat, ctx, KEY_CAMERA_ULTRAWIDE_FLASH, R.string.title_camera_ultrawide_flash, R.string.desc_camera_ultrawide_flash, true);
-            switchPref(cat, ctx, KEY_CAMERA_VIDEO_ZOOM_ROCKER, R.string.title_camera_zoom_rocker, R.string.desc_camera_zoom_rocker, true);
+            switchPref(cat, ctx, KEY_CAMERA_24FPS, R.string.title_camera_24fps, R.string.desc_camera_24fps, false);
+            switchPref(cat, ctx, KEY_CAMERA_ULTRAWIDE_FLASH, R.string.title_camera_ultrawide_flash, R.string.desc_camera_ultrawide_flash, false);
+            switchPref(cat, ctx, KEY_CAMERA_VIDEO_ZOOM_ROCKER, R.string.title_camera_zoom_rocker, R.string.desc_camera_zoom_rocker, false);
         }
 
         private void addDisplaySection(PreferenceScreen screen, Context ctx) {
