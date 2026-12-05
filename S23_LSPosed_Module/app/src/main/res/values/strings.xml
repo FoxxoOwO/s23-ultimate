@@ -153,6 +153,11 @@
     <string name="toast_vulkan_fail">Could not set the renderer (root or Shizuku required)</string>
     <string name="title_hotspot_6ghz">Mobile Hotspot 6 GHz band</string>
     <string name="desc_hotspot_6ghz">Makes Mobile Hotspot offer the 6 GHz band (WPA3). Samsung only offers it for a few CSC countries; this sets the vendor.wifiap.6gbandcountry override and restarts zygote with ro.product_ship temporarily false, which system_server reads once, then puts the prop back. Needs KernelSU resetprop; the band appears after the Apply.</string>
+    <string name="title_network_mode_unlock">LTE only and 5G only in Network mode</string>
+    <string name="desc_network_mode_unlock">Adds the entries LTE only and 5G only to Settings &gt; Connections &gt; Mobile networks &gt; Network mode. Samsung only lists them when the carrier feature file of the SIM asks for it, so this patches that file and mounts it over the stock one. The framework reads it while it starts, so the entries appear after the restart. The patch stays after a reboot through a KernelSU module.</string>
+    <string name="toast_netmode_on">Carrier features patched, restart zygote with Apply to see the new entries</string>
+    <string name="toast_netmode_off">Carrier feature patch removed, restart zygote with Apply to hide the entries</string>
+    <string name="toast_netmode_fail">Could not patch the carrier feature file (root needed)</string>
     <string name="title_gboard_rambler">Gboard Rambler dictation</string>
     <string name="desc_gboard_rambler">Unlocks Rambler in Gboard voice typing (Gemini dictation that drops filler words and takes spoken edits), which Google sends only to Pixel 10 and 11. It writes the Gboard flag overrides through root and restarts Gboard, which starts using them right away. Pick it in Gboard settings > Voice typing > Dictation type > Rambler.</string>
     <string name="toast_rambler_on">Rambler flags written, Gboard restarted</string>

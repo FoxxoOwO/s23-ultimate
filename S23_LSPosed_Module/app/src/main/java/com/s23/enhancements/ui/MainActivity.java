@@ -36,6 +36,7 @@ import androidx.preference.PreferenceScreen;
 import androidx.preference.SwitchPreferenceCompat;
 
 import com.google.android.material.appbar.CollapsingToolbarLayout;
+import com.s23.enhancements.CcFeatureUnlock;
 import com.s23.enhancements.PrefKeys;
 import com.s23.enhancements.RestartRequirements;
 import com.s23.enhancements.AdbVpnHook;
@@ -65,6 +66,7 @@ import com.s23.enhancements.ui.oneui.OneUiDialog;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
@@ -127,6 +129,7 @@ public class MainActivity extends AppCompatActivity {
     public static final String KEY_SYSTEM_FLAG_SECURE = PrefKeys.SYSTEM_DISABLE_FLAG_SECURE;
     public static final String KEY_SYSTEM_ALL_COUNTRY_ISO = PrefKeys.CSC_ALL_COUNTRY_ISO;
     public static final String KEY_WIFI_HOTSPOT_6GHZ = PrefKeys.WIFI_HOTSPOT_6GHZ;
+    public static final String KEY_NETWORK_MODE_UNLOCK = PrefKeys.NETWORK_MODE_UNLOCK;
     public static final String KEY_SYSTEM_SAMSUNG_WALLET_CSC = SamsungWalletCscHook.PREF_ENABLED;
     public static final String KEY_SYSTEM_SAMSUNG_WALLET_REGION = SamsungWalletCscHook.PREF_REGION;
     public static final String KEY_ADB_VPN = AdbVpnHook.PREF;
@@ -266,6 +269,7 @@ public class MainActivity extends AppCompatActivity {
             KEY_RECENTS_FORCE_STOP, KEY_RECENTS_RESTART, KEY_RECENTS_CLEAR_CACHE, KEY_RECENTS_SCREENSHOT,
             KEY_SYSTEM_CALL_RECORDING, KEY_SYSTEM_WIFI_PASSWORDS,
             KEY_SYSTEM_FLAG_SECURE, KEY_SYSTEM_ALL_COUNTRY_ISO, KEY_WIFI_HOTSPOT_6GHZ,
+            KEY_NETWORK_MODE_UNLOCK,
             KEY_SYSTEM_SAMSUNG_WALLET_CSC, KEY_ADB_VPN,
             KEY_SYSTEM_TELEMETRY, KEY_SYSTEM_APP_INFO_DETAILS, KEY_SYSTEM_SHARE_APK,
             KEY_SYSTEM_FP_IMPROVE_ACCURACY,
@@ -799,6 +803,99 @@ public class MainActivity extends AppCompatActivity {
             } catch (Throwable ignored) {
             }
         }, "s23enh-hotspot6g").start();
+    }
+
+    private static final String CC_MODULE_DIR = "/data/adb/modules/s23enh_ccunlock";
+
+    private static final String CC_MODULE_PROP = "id=s23enh_ccunlock\n"
+            + "name=S23 Network mode unlock\n"
+            + "version=1.0\n"
+            + "versionCode=1\n"
+            + "author=s23 enhancements\n"
+            + "description=Adds LTE only and 5G only to the Network mode list\n";
+
+    private static final String CC_MOUNT_SCRIPT = "#!/system/bin/sh\n"
+            + "P=$(getprop mdc.system.path)/customer_carrier_feature.json\n"
+            + "[ -f " + CC_MODULE_DIR + "/ccf.json ] && "
+            + "mount --bind " + CC_MODULE_DIR + "/ccf.json \"$P\"\n";
+
+    /**
+     * Unlocks "LTE only" and "5G only" in Settings > Connections > Mobile networks > Network mode by
+     * patching the carrier feature file. The framework reads that file once, so the entries appear
+     * after the zygote restart queued by the pending flag. The patched copy also goes into a
+     * KernelSU module so the bind survives a reboot.
+     */
+    void applyNetworkModeUnlock(boolean enable) {
+        new Thread(() -> {
+            boolean ok = false;
+            try {
+                String base = readProp("mdc.system.path");
+                if (base == null || base.isEmpty()) base = "/optics/configs/carriers/single/TPA/conf/system";
+                String target = base + "/customer_carrier_feature.json";
+                if (enable) {
+                    byte[] stock = readRootFile(target);
+                    if (stock == null) throw new IOException("cannot read " + target);
+                    String plain = new String(CcFeatureUnlock.decode(stock), "UTF-8");
+                    byte[] patched = CcFeatureUnlock.encode(
+                            CcFeatureUnlock.patch(plain).getBytes("UTF-8"));
+                    ok = runPrivileged("mkdir -p " + CC_MODULE_DIR)
+                            && writeRootFile(CC_MODULE_DIR + "/ccf.json", patched)
+                            && writeRootFile(CC_MODULE_DIR + "/module.prop",
+                                    CC_MODULE_PROP.getBytes("UTF-8"))
+                            && writeRootFile(CC_MODULE_DIR + "/post-fs-data.sh",
+                                    CC_MOUNT_SCRIPT.getBytes("UTF-8"))
+                            && runPrivilegedMount("chmod 755 " + CC_MODULE_DIR + "/post-fs-data.sh; chmod 644 "
+                                    + CC_MODULE_DIR + "/ccf.json; chcon u:object_r:vendor_configs_file:s0 "
+                                    + CC_MODULE_DIR + "/ccf.json; mount --bind " + CC_MODULE_DIR
+                                    + "/ccf.json " + target);
+                } else {
+                    ok = runPrivilegedMount("umount " + target + " || umount -l " + target
+                            + "; rm -rf " + CC_MODULE_DIR
+                            + "; ! mount | grep -q " + target);
+                }
+            } catch (Throwable ignored) {
+            }
+            final boolean done = ok;
+            runOnUiThread(() -> Toast.makeText(this,
+                    done ? (enable ? R.string.toast_netmode_on : R.string.toast_netmode_off)
+                            : R.string.toast_netmode_fail, Toast.LENGTH_LONG).show());
+        }, "s23enh-netmode").start();
+    }
+
+    /** Root shell in the global mount namespace; a bind mount from the app namespace stays invisible. */
+    private static boolean runPrivilegedMount(String command) {
+        try {
+            return Runtime.getRuntime().exec(new String[]{"su", "-M", "-c", command}).waitFor() == 0;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static byte[] readRootFile(String path) {
+        try {
+            Process p = Runtime.getRuntime().exec(new String[]{"su", "-c", "cat " + path});
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            try (InputStream in = p.getInputStream()) {
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            }
+            return p.waitFor() == 0 && out.size() > 0 ? out.toByteArray() : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static boolean writeRootFile(String path, byte[] data) {
+        try {
+            Process p = Runtime.getRuntime().exec(new String[]{"su", "-c", "cat > " + path});
+            try (OutputStream in = p.getOutputStream()) {
+                in.write(data);
+            }
+            return p.waitFor() == 0;
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     private static String readProp(String name) {
@@ -2017,6 +2114,16 @@ public class MainActivity extends AppCompatActivity {
                 prefs().edit().putBoolean(KEY_WIFI_HOTSPOT_6GHZ, checked).apply();
                 host().mirrorToGlobal(KEY_WIFI_HOTSPOT_6GHZ, checked);
                 host().applyHotspot6Ghz(checked);
+                return true;
+            });
+
+            SwitchPreferenceCompat netMode = switchPref(cat, ctx, KEY_NETWORK_MODE_UNLOCK,
+                    R.string.title_network_mode_unlock, R.string.desc_network_mode_unlock, false);
+            netMode.setOnPreferenceChangeListener((pref, newVal) -> {
+                boolean checked = Boolean.TRUE.equals(newVal);
+                prefs().edit().putBoolean(KEY_NETWORK_MODE_UNLOCK, checked).apply();
+                host().mirrorToGlobal(KEY_NETWORK_MODE_UNLOCK, checked);
+                host().applyNetworkModeUnlock(checked);
                 return true;
             });
 
