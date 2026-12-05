@@ -809,25 +809,11 @@ public class MainActivity extends AppCompatActivity {
         }, "s23enh-hotspot6g").start();
     }
 
-    private static final String CC_MODULE_DIR = "/data/adb/modules/s23enh_ccunlock";
-
-    private static final String CC_MODULE_PROP = "id=s23enh_ccunlock\n"
-            + "name=S23 Network mode unlock\n"
-            + "version=1.0\n"
-            + "versionCode=1\n"
-            + "author=s23 enhancements\n"
-            + "description=Adds LTE only and 5G only to the Network mode list\n";
-
-    private static final String CC_MOUNT_SCRIPT = "#!/system/bin/sh\n"
-            + "P=$(getprop mdc.system.path)/customer_carrier_feature.json\n"
-            + "[ -f " + CC_MODULE_DIR + "/ccf.json ] && "
-            + "mount --bind " + CC_MODULE_DIR + "/ccf.json \"$P\"\n";
-
     /**
-     * Unlocks "LTE only" and "5G only" in Settings > Connections > Mobile networks > Network mode by
-     * patching the carrier feature file. The framework reads that file once, so the entries appear
-     * after the zygote restart queued by the pending flag. The patched copy also goes into a
-     * KernelSU module so the bind survives a reboot.
+     * Unlocks "LTE only" and "5G only" in Settings > Connections > Mobile networks > Network mode.
+     * The patched carrier file is bind-mounted over the CSC file (no KernelSU module: the module's
+     * hook re-mounts it in every hooked process after a reboot) and the CSC getter is patched too,
+     * so the entries appear as soon as the apps listed in RestartRequirements restart.
      */
     void applyNetworkModeUnlock(boolean enable) {
         new Thread(() -> {
@@ -839,39 +825,29 @@ public class MainActivity extends AppCompatActivity {
         }, "s23enh-netmode").start();
     }
 
-    /** Writes (or removes) the carrier feature patch and its mount entry. Safe to call again. */
+    /** Writes (or removes) the carrier feature patch and its mount. Safe to call again. */
     private boolean writeNetworkModeUnlock(boolean enable) {
-        {
-            boolean ok = false;
-            try {
-                String base = readProp("mdc.system.path");
-                if (base == null || base.isEmpty()) base = "/optics/configs/carriers/single/TPA/conf/system";
-                String target = base + "/customer_carrier_feature.json";
-                if (enable) {
-                    byte[] stock = readRootFile(target);
-                    if (stock == null) throw new IOException("cannot read " + target);
-                    String plain = new String(CcFeatureUnlock.decode(stock), "UTF-8");
-                    byte[] patched = CcFeatureUnlock.encode(
-                            CcFeatureUnlock.patch(plain).getBytes("UTF-8"));
-                    ok = runPrivileged("mkdir -p " + CC_MODULE_DIR)
-                            && writeRootFile(CC_MODULE_DIR + "/ccf.json", patched)
-                            && writeRootFile(CC_MODULE_DIR + "/module.prop",
-                                    CC_MODULE_PROP.getBytes("UTF-8"))
-                            && writeRootFile(CC_MODULE_DIR + "/post-fs-data.sh",
-                                    CC_MOUNT_SCRIPT.getBytes("UTF-8"))
-                            && runPrivilegedMount("chmod 755 " + CC_MODULE_DIR + "/post-fs-data.sh; chmod 644 "
-                                    + CC_MODULE_DIR + "/ccf.json; chcon u:object_r:vendor_configs_file:s0 "
-                                    + CC_MODULE_DIR + "/ccf.json; mount --bind " + CC_MODULE_DIR
-                                    + "/ccf.json " + target);
-                } else {
-                    ok = runPrivilegedMount("umount " + target + " || umount -l " + target
-                            + "; rm -rf " + CC_MODULE_DIR
-                            + "; ! mount | grep -q " + target);
-                }
-            } catch (Throwable ignored) {
+        boolean ok = false;
+        try {
+            String target = CcFeatureUnlock.targetPath();
+            if (enable) {
+                byte[] stock = readRootFile(target);
+                if (stock == null) throw new IOException("cannot read " + target);
+                String plain = new String(CcFeatureUnlock.decode(stock), "UTF-8");
+                byte[] patched = CcFeatureUnlock.encode(
+                        CcFeatureUnlock.patch(plain).getBytes("UTF-8"));
+                ok = writeRootFile(CcFeatureUnlock.PATCH_FILE, patched)
+                        && runPrivilegedMount("chmod 644 " + CcFeatureUnlock.PATCH_FILE
+                                + "; chcon u:object_r:vendor_configs_file:s0 " + CcFeatureUnlock.PATCH_FILE
+                                + "; mount --bind " + CcFeatureUnlock.PATCH_FILE + " " + target);
+            } else {
+                ok = runPrivilegedMount("umount " + target + " || umount -l " + target
+                        + "; rm -f " + CcFeatureUnlock.PATCH_FILE
+                        + "; ! mount | grep -q " + target);
             }
-            return ok;
+        } catch (Throwable ignored) {
         }
+        return ok;
     }
 
     /** Root shell in the global mount namespace; a bind mount from the app namespace stays invisible. */

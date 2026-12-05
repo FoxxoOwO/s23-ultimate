@@ -592,8 +592,10 @@ public class ModuleLogicTest {
         byte[] enc = CcFeatureUnlock.encode(json.getBytes("UTF-8"));
         assertEquals('\u002f', (char) (enc[0] & 0xff));
         assertEquals(json, new String(CcFeatureUnlock.decode(enc), "UTF-8"));
-        assertEquals(RestartRequirements.Kind.ZYGOTE,
-                RestartRequirements.forKey(PrefKeys.NETWORK_MODE_UNLOCK).kind);
+        RestartRequirements.Target netMode =
+                RestartRequirements.forKey(PrefKeys.NETWORK_MODE_UNLOCK);
+        assertEquals(RestartRequirements.Kind.PACKAGES, netMode.kind);
+        assertTrue(netMode.packages.contains("com.android.settings"));
     }
 
     /** Walks up from the Gradle test working directory to the {@code src/main/java} tree. */
