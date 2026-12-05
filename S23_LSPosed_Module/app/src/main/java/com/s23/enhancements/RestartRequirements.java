@@ -123,8 +123,7 @@ public final class RestartRequirements {
         // SemFloatingFeature flags are read while the framework is preloaded, so every forked
         // process inherits the value the flag had at boot.
         zygote(PrefKeys.AOD_CLOCK_WEIGHT, PrefKeys.AOD_CLOCK_WALLPAPER,
-                PrefKeys.WIFI_HOTSPOT_6GHZ);
-    }
+                PrefKeys.WIFI_HOTSPOT_6GHZ, PrefKeys.NETWORK_MODE_UNLOCK);    }
 
     public static Target forKey(String key) {
         Target target = MAP.get(key);

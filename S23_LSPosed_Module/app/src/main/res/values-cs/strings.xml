@@ -153,6 +153,11 @@
     <string name="toast_vulkan_fail">Renderer se nepodařilo nastavit (chybí root nebo Shizuku)</string>
     <string name="title_hotspot_6ghz">6 GHz pásmo v mobilním hotspotu</string>
     <string name="desc_hotspot_6ghz">Nechá nabídnout 6 GHz pásmo (WPA3) v mobilním hotspotu. Samsung ho nabízí jen pro pár CSC zemí; přepínač nastaví vendor.wifiap.6gbandcountry a restartuje zygote s dočasně vypnutým ro.product_ship, který system_server přečte jednou, pak ho vrátí zpět. Vyžaduje KernelSU resetprop; pásmo se objeví po Apply.</string>
+    <string name="title_network_mode_unlock">LTE only a 5G only v režimu sítě</string>
+    <string name="desc_network_mode_unlock">Přidá položky „LTE only“ a „5G only“ do Nastavení &gt; Připojení &gt; Mobilní sítě &gt; Režim sítě. Samsung je nabízí jen tehdy, když o ně požádá carrier feature soubor SIM, takže ho přepínač upraví a namountuje přes stock. Framework ho čte při startu, takže položky přibudou až po restartu. Úprava zůstane i po restartu telefonu díky KernelSU modulu.</string>
+    <string name="toast_netmode_on">Carrier features upraveny, po restartu zygote přes Apply přibudou nové položky</string>
+    <string name="toast_netmode_off">Úprava carrier features odstraněna, po restartu zygote položky zmizí</string>
+    <string name="toast_netmode_fail">Carrier feature soubor nešlo upravit (je potřeba root)</string>
     <string name="title_gboard_rambler">Gboard diktování Rambler</string>
     <string name="desc_gboard_rambler">Odemkne v Gboardu hlasové psaní Rambler (diktování Gemini, které vynechává výplňová slova a přijímá mluvené opravy); Google ho posílá jen na Pixel 10 a 11. Přepínač zapíše přes root vlastní přepisy příznaků Gboardu a restartuje ho, takže je začne používat hned. Vyber ho v Gboard → Nastavení → Hlasové psaní → Typ diktování → Rambler.</string>
     <string name="toast_rambler_on">Příznaky Rambleru zapsány, Gboard restartován</string>

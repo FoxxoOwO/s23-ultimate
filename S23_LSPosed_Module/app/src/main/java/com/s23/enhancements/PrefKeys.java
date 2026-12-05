@@ -36,6 +36,7 @@ public final class PrefKeys {
     public static final String CAMERA_VIDEO_ZOOM_ROCKER = "pref_camera_video_zoom_rocker";
     public static final String CSC_ALL_COUNTRY_ISO = "pref_csc_all_country_iso";
     public static final String WIFI_HOTSPOT_6GHZ = "pref_wifi_hotspot_6ghz";
+    public static final String NETWORK_MODE_UNLOCK = "pref_network_mode_unlock";
     public static final String DISPLAY_ACTION_TIMEOUT = "pref_display_action_timeout";
     public static final String DISPLAY_ADAPTIVE_COLOR_TONE = "pref_display_adaptive_color_tone";
     public static final String DISPLAY_ONEHAND_BLACK_BG = "pref_display_onehand_black_bg";

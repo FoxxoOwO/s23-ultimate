@@ -533,7 +533,7 @@ public class ModuleLogicTest {
             assertTrue(f.getName(), v.startsWith("pref_"));
             assertTrue("duplicate " + v, values.add(v));
         }
-        assertEquals(93, values.size());
+        assertEquals(94, values.size());
         assertTrue(values.contains(PrefKeys.SB_LONG_PREFIX));
         assertTrue(values.contains(PrefKeys.SB_TAP_PREFIX));
     }
@@ -584,6 +584,16 @@ public class ModuleLogicTest {
                 .contains("com.sec.android.app.camera"));
         assertEquals(RestartRequirements.Kind.LIVE,
                 RestartRequirements.forKey(PrefKeys.SB_HEIGHT_DP).kind);
+    }
+
+    @Test
+    public void ccFeatureUnlockRoundTripsTheOmcEncoding() throws Exception {
+        String json = "{\"customer\":[{\"feature\":{\"CarrierFeature_RIL_SupportVolte\":\"TRUE\"}}]}";
+        byte[] enc = CcFeatureUnlock.encode(json.getBytes("UTF-8"));
+        assertEquals('\u002f', (char) (enc[0] & 0xff));
+        assertEquals(json, new String(CcFeatureUnlock.decode(enc), "UTF-8"));
+        assertEquals(RestartRequirements.Kind.ZYGOTE,
+                RestartRequirements.forKey(PrefKeys.NETWORK_MODE_UNLOCK).kind);
     }
 
     /** Walks up from the Gradle test working directory to the {@code src/main/java} tree. */
