@@ -2,7 +2,10 @@
 
 All notable changes to **S23 Enhancer** are documented in this file.
 
-## [Unreleased]
+## [4.0] - 2026-12-05
+
+### Changed
+- `versionCode 42`, `versionName "4.0"`.
 
 ### Added
 - LTE only and 5G only in Samsung's Network mode list: the switch patches the carrier feature file (`customer_carrier_feature.json`) the way the tweaks module does and re-mounts it from the hooked Settings/Telephony processes after a reboot (no KernelSU module), so the entries stay unlocked after a reboot.
