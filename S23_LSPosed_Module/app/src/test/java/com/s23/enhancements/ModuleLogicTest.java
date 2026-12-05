@@ -562,6 +562,30 @@ public class ModuleLogicTest {
         assertTrue("raw pref literals: " + offenders, offenders.isEmpty());
     }
 
+    @Test
+    public void testEveryPreferenceHasRestartRequirement() throws Exception {
+        Set<String> declared = new HashSet<>();
+        for (Field f : PrefKeys.class.getDeclaredFields()) {
+            if (!Modifier.isStatic(f.getModifiers()) || f.getType() != String.class) continue;
+            declared.add((String) f.get(null));
+        }
+        List<String> missing = new ArrayList<>();
+        for (String key : declared) {
+            if (!RestartRequirements.allKeys().contains(key)) missing.add(key);
+        }
+        assertTrue("missing restart requirements: " + missing, missing.isEmpty());
+        assertEquals(RestartRequirements.Kind.ZYGOTE,
+                RestartRequirements.forKey(PrefKeys.AOD_CLOCK_WALLPAPER).kind);
+        assertEquals(RestartRequirements.Kind.LIVE,
+                RestartRequirements.forKey(PrefKeys.ADB_VPN).kind);
+        assertEquals(RestartRequirements.Kind.PACKAGES,
+                RestartRequirements.forKey(PrefKeys.CAMERA_LOG_VIDEO).kind);
+        assertTrue(RestartRequirements.forKey(PrefKeys.CAMERA_LOG_VIDEO).packages
+                .contains("com.sec.android.app.camera"));
+        assertEquals(RestartRequirements.Kind.LIVE,
+                RestartRequirements.forKey(PrefKeys.SB_HEIGHT_DP).kind);
+    }
+
     /** Walks up from the Gradle test working directory to the {@code src/main/java} tree. */
     private static File locateSourceRoot() {
         File dir = new File(System.getProperty("user.dir"));
