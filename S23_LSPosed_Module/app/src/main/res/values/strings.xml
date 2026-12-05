@@ -279,9 +279,9 @@
     <string name="title_ls_charging_info">Charging details</string>
     <string name="desc_ls_charging_info">Shows live wattage, current, voltage, and temperature on the lock screen and AOD while charging.</string>
     <string name="title_ls_aod_clock">AOD clock like lock screen</string>
-    <string name="desc_ls_aod_clock">Uses the lock screen clock style on the AOD (same stroke weight, like on the S24 Ultra) without showing the wallpaper. This also enables the AOD brightness animation, which stock only uses together with the full screen AOD. Samsung reads the support flag at boot, so the change appears only after a phone restart.</string>
+    <string name="desc_ls_aod_clock">Uses the lock screen clock style on the AOD (same stroke weight, like on the S24 Ultra) without showing the wallpaper. This also enables the AOD brightness animation, which stock only uses together with the full screen AOD. Samsung reads the support flag while the framework boots, so the change appears only after Apply restarts it.</string>
     <string name="title_ls_aod_clock_wallpaper">AOD clock like lock screen, with wallpaper</string>
-    <string name="desc_ls_aod_clock_wallpaper">Same thick clock, but the lock screen wallpaper stays visible on the AOD. Turning this on ignores the switch above (both give the same clock); turning it off restores the plain AOD. Samsung reads the wallpaper support flag once at boot, so the wallpaper itself appears only after a phone restart.</string>
+    <string name="desc_ls_aod_clock_wallpaper">Same thick clock, but the lock screen wallpaper stays visible on the AOD. Turning this on ignores the switch above (both give the same clock); turning it off restores the plain AOD. Samsung reads the wallpaper support flag while the framework boots, so the wallpaper appears only after Apply restarts it.</string>
 
     <!-- Recents -->
     <string name="sec_recents">Recents</string>
@@ -427,6 +427,9 @@
     <string name="confirm_restart_systemui_msg">Only restarts SystemUI (the phone does not reboot). The screen will flash briefly. The restart needs root access for S23 Enhancer — grant it in Magisk/KernelSU when asked.</string>
     <string name="action_restart">Restart</string>
     <string name="toast_restarting_systemui">Restarting SystemUI…</string>
+    <string name="confirm_zygote_title">Restart zygote?</string>
+    <string name="confirm_zygote_msg">This setting is read by system_server, so zygote must be restarted. All hooked apps will be killed and restarted, and the wireless ADB connection may drop and change port. Continue?</string>
+    <string name="toast_zygote_restarting">Restarting zygote…</string>
     <string name="row_restart_patched_apps">Restart all patched apps</string>
     <string name="val_restart_patched_apps">Restart all hooked apps and SystemUI to apply changes</string>
     <string name="confirm_restart_patched_apps_msg">Restarts %1$d patched apps and services (Camera, Settings, Launcher, One-handed mode, SystemUI, etc.) without rebooting the phone. System server and Phone are not restarted.\n\nRequires root or Shizuku.</string>

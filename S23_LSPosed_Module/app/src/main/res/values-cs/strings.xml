@@ -279,9 +279,9 @@
     <string name="title_ls_charging_info">Podrobnosti o nabíjení</string>
     <string name="desc_ls_charging_info">Během nabíjení zobrazí na zamykací obrazovce a AOD aktuální výkon, proud, napětí a teplotu.</string>
     <string name="title_ls_aod_clock">Hodiny na AOD jako na zamykací obrazovce</string>
-    <string name="desc_ls_aod_clock">Použije na AOD styl hodin ze zamykací obrazovky (stejná tloušťka, jako na S24 Ultra) bez zobrazení tapety. Zapne tím i animaci jasu AOD, kterou stock používá jen s celoobrazovkovým AOD. Samsung načítá příznak při startu, takže změna se projeví až po restartu telefonu.</string>
+    <string name="desc_ls_aod_clock">Použije na AOD styl hodin ze zamykací obrazovky (stejná tloušťka, jako na S24 Ultra) bez zobrazení tapety. Zapne tím i animaci jasu AOD, kterou stock používá jen s celoobrazovkovým AOD. Samsung načítá příznak při startu frameworku, takže změna se projeví až po restartu přes tlačítko Aplikovat.</string>
     <string name="title_ls_aod_clock_wallpaper">Hodiny na AOD jako na zamykací obrazovce, s tapetou</string>
-    <string name="desc_ls_aod_clock_wallpaper">Stejné tlusté hodiny, ale tapeta ze zamykací obrazovky zůstane na AOD vidět. Zapnutí tohohle přepínače ignoruje ten předchozí (hodiny jsou stejné); vypnutím se vrátí holé AOD. Samsung si ten příznak přečte jen při startu, takže tapeta se objeví až po restartu telefonu.</string>
+    <string name="desc_ls_aod_clock_wallpaper">Stejné tlusté hodiny, ale tapeta ze zamykací obrazovky zůstane na AOD vidět. Zapnutí tohohle přepínače ignoruje ten předchozí (hodiny jsou stejné); vypnutím se vrátí holé AOD. Samsung si ten příznak přečte jen při startu frameworku, takže tapeta se objeví až po restartu přes tlačítko Aplikovat.</string>
 
     <!-- Recents -->
     <string name="sec_recents">Nedávné</string>
@@ -427,6 +427,9 @@
     <string name="confirm_restart_systemui_msg">Restartuje pouze SystemUI (telefon se nerestartuje). Obrazovka krátce problikne. Restart vyžaduje root oprávnění pro S23 Enhancer — povolte ho v Magisk/KernelSU.</string>
     <string name="action_restart">Restartovat</string>
     <string name="toast_restarting_systemui">Restartuji SystemUI…</string>
+    <string name="confirm_zygote_title">Restartovat zygote?</string>
+    <string name="confirm_zygote_msg">Toto nastavení čte system_server, proto je nutné restartovat zygote. Všechny hookované aplikace budou ukončeny a znovu spuštěny a bezdrátové ADB spojení se může odpojit a změnit port. Pokračovat?</string>
+    <string name="toast_zygote_restarting">Restartuji zygote…</string>
     <string name="row_restart_patched_apps">Restartovat všechny patchované aplikace</string>
     <string name="val_restart_patched_apps">Restartuje všechny ovlivněné aplikace a SystemUI pro projevení změn</string>
     <string name="confirm_restart_patched_apps_msg">Restartuje %1$d patchovaných aplikací a služeb (Fotoaparát, Nastavení, Launcher, Ovládání jednou rukou, SystemUI aj.) bez restartu telefonu. Systémový server ani Telefon se nerestartují.\n\nVyžaduje root nebo Shizuku.</string>

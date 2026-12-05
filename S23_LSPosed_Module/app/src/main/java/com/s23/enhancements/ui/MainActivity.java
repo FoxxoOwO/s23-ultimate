@@ -37,6 +37,7 @@ import androidx.preference.SwitchPreferenceCompat;
 
 import com.google.android.material.appbar.CollapsingToolbarLayout;
 import com.s23.enhancements.PrefKeys;
+import com.s23.enhancements.RestartRequirements;
 import com.s23.enhancements.AdbVpnHook;
 import com.s23.enhancements.AppInfoShareHook;
 import com.s23.enhancements.AppLockPolicy;
@@ -73,6 +74,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -230,24 +232,13 @@ public class MainActivity extends AppCompatActivity {
 
     private static final String GLOBAL_PREFIX = "s23enh_";
 
-    /** Package restarted when this pref has to be re-applied. Keys absent here apply live. */
-    private static final Map<String, String[]> RESTART_TARGETS = new LinkedHashMap<>();
-
-    /** Keys that only take effect after a full phone restart (read once by the framework). */
-    private static final java.util.Set<String> PHONE_RESTART_KEYS =
-            new java.util.HashSet<>(java.util.Arrays.asList(
-                    KEY_LOCKSCREEN_AOD_CLOCK, KEY_LOCKSCREEN_AOD_CLOCK_WALLPAPER));
-
-    static {
-        RESTART_TARGETS.put(KEY_BATTERY_INFO, new String[]{"com.android.settings"});
-        RESTART_TARGETS.put(KEY_CAMERA_SHUTTER_MUTE, new String[]{"com.sec.android.app.camera"});
-        RESTART_TARGETS.put(KEY_LOCKSCREEN_AOD_CLOCK,
-                new String[]{PatchedAppRestarter.SYSTEMUI_PACKAGE});
-        RESTART_TARGETS.put(KEY_LOCKSCREEN_AOD_CLOCK_WALLPAPER,
-                new String[]{PatchedAppRestarter.SYSTEMUI_PACKAGE});
+    /** Every mirrored preference is explicitly classified in RestartRequirements. */
+    private static boolean isZygoteKey(String key) {
+        return RestartRequirements.forKey(key).kind == RestartRequirements.Kind.ZYGOTE;
     }
 
     private static final String PENDING_RESTART_KEY = GLOBAL_PREFIX + "pending_restart";
+    private static final String PENDING_ZYGOTE_KEY = GLOBAL_PREFIX + "pending_zygote";
 
     /** Long-press on a Quick Settings tile opens the matching settings folder here. */
     public static final String EXTRA_FOLDER = "com.s23.enhancements.extra.FOLDER";
@@ -877,6 +868,24 @@ public class MainActivity extends AppCompatActivity {
 
     /** Applies pending hook updates: restarts the app processes still running an older build. */
     void applyHooksNow() {
+        if (Settings.Global.getInt(getContentResolver(), PENDING_ZYGOTE_KEY, 0) != 0) {
+            OneUiDialog.showConfirm(this,
+                    getString(R.string.confirm_zygote_title),
+                    getString(R.string.confirm_zygote_msg),
+                    getString(R.string.action_restart),
+                    () -> {
+                        try {
+                            Settings.Global.putInt(getContentResolver(), PENDING_ZYGOTE_KEY, 0);
+                            // The zygote restart also restarts every app, so clear both queues.
+                            Settings.Global.putString(getContentResolver(), PENDING_RESTART_KEY, "");
+                        } catch (Throwable ignored) {
+                        }
+                        clearRestartPending();
+                        if (mRestartFab != null) mRestartFab.setVisibility(View.GONE);
+                        restartZygoteNow();
+                    });
+            return;
+        }
         Set<String> pkgs = new HashSet<>(outdatedHookedPackages());
         pkgs.addAll(pendingRestartPackages());
         if (systemUiOutdated()) pkgs.add(PatchedAppRestarter.SYSTEMUI_PACKAGE);
@@ -902,11 +911,22 @@ public class MainActivity extends AppCompatActivity {
         return out;
     }
 
+    /** Marks every process that must be restarted because {@code key} changed. LIVE keys need
+     * nothing; ZYGOTE keys are preloaded with the framework, so the whole framework has to start
+     * again and the switch carries the (Restart) suffix. */
     private void noteRestartTargets(String key) {
-        String[] targets = RESTART_TARGETS.get(key);
-        if (targets == null) return;
+        RestartRequirements.Target target = RestartRequirements.forKey(key);
+        if (target.kind == RestartRequirements.Kind.LIVE) return;
+        if (target.kind == RestartRequirements.Kind.ZYGOTE) {
+            try {
+                Settings.Global.putInt(getContentResolver(), PENDING_ZYGOTE_KEY, 1);
+            } catch (Throwable ignored) {
+            }
+            markRestartPending();
+            return;
+        }
         Set<String> pending = pendingRestartPackages();
-        if (!pending.addAll(Arrays.asList(targets))) return;
+        if (!pending.addAll(target.packages)) return;
         try {
             Settings.Global.putString(getContentResolver(), PENDING_RESTART_KEY,
                     String.join(",", pending));
@@ -916,11 +936,24 @@ public class MainActivity extends AppCompatActivity {
     }
 
     void refreshRestartFab() {
-        if (mRestartFab != null && (mRestartPending || systemUiOutdated()
+        boolean zygote = Settings.Global.getInt(getContentResolver(), PENDING_ZYGOTE_KEY, 0) != 0;
+        if (mRestartFab != null && (mRestartPending || zygote || systemUiOutdated()
                 || !outdatedHookedPackages().isEmpty()
                 || !pendingRestartPackages().isEmpty()) && !isFinishing()) {
             mRestartFab.setVisibility(View.VISIBLE);
         }
+    }
+
+    private void restartZygoteNow() {
+        Toast.makeText(this, R.string.toast_zygote_restarting, Toast.LENGTH_LONG).show();
+        new Thread(() -> {
+            try {
+                Process p = Runtime.getRuntime().exec(new String[]{
+                        "su", "-c", "setprop ctl.restart zygote"});
+                p.waitFor();
+            } catch (Throwable ignored) {
+            }
+        }, "s23enh-restart-zygote").start();
     }
 
     private boolean mRestartPending;
@@ -1003,21 +1036,29 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void mirrorToGlobal(String key, boolean value) {
+        int before = Settings.Global.getInt(getContentResolver(), GLOBAL_PREFIX + key,
+                Integer.MIN_VALUE);
         if (!SettingsMirror.putBoolean(this, key, value)) {
             warnMirrorFailure();
         }
+        if (before != Integer.MIN_VALUE && before != (value ? 1 : 0)) noteRestartTargets(key);
     }
 
     private void mirrorIntToGlobal(String key, int value) {
+        int before = Settings.Global.getInt(getContentResolver(), GLOBAL_PREFIX + key,
+                Integer.MIN_VALUE);
         if (!SettingsMirror.putInt(this, key, value)) {
             warnMirrorFailure();
         }
+        if (before != Integer.MIN_VALUE && before != value) noteRestartTargets(key);
     }
 
     private void mirrorStringToGlobal(String key, String value) {
+        String before = Settings.Global.getString(getContentResolver(), GLOBAL_PREFIX + key);
         if (!SettingsMirror.putString(this, key, value)) {
             warnMirrorFailure();
         }
+        if (before != null && !before.equals(value)) noteRestartTargets(key);
     }
 
     private void syncAllPrefsToGlobal() {
@@ -1454,7 +1495,7 @@ public class MainActivity extends AppCompatActivity {
             sw.setKey(key);
             // Only keys that need a full phone restart say so in the title; app restarts are
             // handled by the Apply button.
-            sw.setTitle(PHONE_RESTART_KEYS.contains(key)
+            sw.setTitle(isZygoteKey(key)
                     ? getString(titleRes) + " (" + getString(R.string.suffix_restart) + ")"
                     : getString(titleRes));
             sw.setSummary(summaryRes);
@@ -1466,7 +1507,6 @@ public class MainActivity extends AppCompatActivity {
                 prefs().edit().putBoolean(key, checked).apply();
                 host().mirrorToGlobal(key, checked);
                 if (host().systemUiOutdated()) host().markRestartPending();
-                host().noteRestartTargets(key);
                 syncDependencies();
                 toast(getString(R.string.toast_saved));
                 if (afterSave != null) afterSave.accept(checked);
