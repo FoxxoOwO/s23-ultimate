@@ -145,6 +145,13 @@
     <string name="desc_vulkan">Vykresluje UI přes Vulkan backend Skie (debug.hwui.renderer=skiavk) místo OpenGL ES. Projeví se po restartu aplikací; vlastnost se po restartu telefonu resetuje. Vyžaduje root nebo Shizuku.</string>
     <string name="toast_vulkan_ok">Renderer nastaven — restartuj aplikace</string>
     <string name="toast_vulkan_fail">Renderer se nepodařilo nastavit (chybí root nebo Shizuku)</string>
+    <string name="title_gboard_rambler">Gboard diktování Rambler</string>
+    <string name="desc_gboard_rambler">Odemkne v Gboardu hlasové psaní Rambler (diktování Gemini, které vynechává výplňová slova a přijímá mluvené opravy); Google ho posílá jen na Pixel 10 a 11. Přepínač zapíše přes root vlastní přepisy příznaků Gboardu a restartuje ho, takže je začne používat hned. Vyber ho v Gboard → Nastavení → Hlasové psaní → Typ diktování → Rambler.</string>
+    <string name="toast_rambler_on">Příznaky Rambleru zapsány, Gboard restartován</string>
+    <string name="toast_rambler_off">Příznaky Rambleru odstraněny, Gboard restartován</string>
+    <string name="toast_rambler_fail">Příznaky Gboardu se nepodařilo zapsat (chybí root)</string>
+    <string name="toast_rambler_unknown">Soubor s příznaky Gboardu má neznámou strukturu; nechán beze změny</string>
+    <string name="toast_rambler_locked">Úložiště Gboardu je zamčené; otevři Gboard a zkus to znovu</string>
 <string name="title_adb_vpn">Bezdrátové ADB bez Wi-Fi (VPN)</string>
     <string name="desc_adb_vpn">Obchází kontroly Wi-Fi v Androidu. Účinné po restartu system_serveru.</string>
     <string name="row_adb_tcp">Okamžitě zapnout ADB na TCP 5555</string>

@@ -87,6 +87,7 @@ public final class PrefKeys {
     public static final String SYSTEM_DISABLE_FLAG_SECURE = "pref_system_disable_flag_secure";
     public static final String SYSTEM_DISABLE_TELEMETRY = "pref_system_disable_telemetry";
     public static final String SYSTEM_FP_IMPROVE_ACCURACY = "pref_system_fp_improve_accuracy";
+    public static final String SYSTEM_GBOARD_RAMBLER = "pref_system_gboard_rambler";
     public static final String SYSTEM_SAMSUNG_WALLET_CSC = "pref_system_samsung_wallet_csc";
     public static final String SYSTEM_SAMSUNG_WALLET_REGION = "pref_system_samsung_wallet_region";
     public static final String SYSTEM_SHARE_APK = "pref_system_share_apk";

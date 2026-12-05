@@ -43,6 +43,7 @@ import com.s23.enhancements.AppInfoShareHook;
 import com.s23.enhancements.AppLockPolicy;
 import com.s23.enhancements.AppUpdater;
 import com.s23.enhancements.BixbySummaryBridge;
+import com.s23.enhancements.GboardRambler;
 import com.s23.enhancements.GrantService;
 import com.s23.enhancements.NotesMyFilesBridge;
 import com.s23.enhancements.AiApiClient;
@@ -140,6 +141,7 @@ public class MainActivity extends AppCompatActivity {
     public static final String KEY_BATTERY_PSM_REFRESH_RATE = PrefKeys.BATTERY_PSM_REFRESH_RATE;
     public static final String KEY_BATTERY_FORCE_DOZE = PrefKeys.BATTERY_FORCE_DOZE;
     public static final String KEY_SYSTEM_VULKAN_RENDERER = PrefKeys.SYSTEM_VULKAN_RENDERER;
+    public static final String KEY_SYSTEM_GBOARD_RAMBLER = PrefKeys.SYSTEM_GBOARD_RAMBLER;
     public static final String KEY_BATTERY_DOZE_EXCLUSIONS = PrefKeys.BATTERY_DOZE_EXCLUSIONS;
 
     // Lock screen
@@ -263,7 +265,7 @@ public class MainActivity extends AppCompatActivity {
             KEY_SYSTEM_FP_IMPROVE_ACCURACY,
             KEY_APPLOCK_ENABLED,
             KEY_BATTERY_INFO, KEY_BATTERY_PD_BYPASS, KEY_BATTERY_FORCE_DOZE,
-            KEY_SYSTEM_VULKAN_RENDERER,
+            KEY_SYSTEM_VULKAN_RENDERER, KEY_SYSTEM_GBOARD_RAMBLER,
             KEY_SB_ONE_CONN_ICON, KEY_SB_BACK_BUTTON, KEY_SB_BURN_IN,
             KEY_SB_NET_SPEED, KEY_SB_NET_SPEED_AUTO_HIDE,
             KEY_SB_DOUBLE_TAP_SLEEP, KEY_SB_TAP_VIBRATE,
@@ -736,6 +738,27 @@ public class MainActivity extends AppCompatActivity {
             } catch (Throwable ignored) {
             }
         }, "s23enh-aod-clock").start();
+    }
+
+    /** Writes Gboard's own flag-override store through root; Gboard is restarted right away. */
+    void applyGboardRambler(boolean enable) {
+        new Thread(() -> {
+            int code = -1;
+            try {
+                Process p = Runtime.getRuntime().exec(new String[]{"su", "-c", "sh -s"});
+                try (OutputStream in = p.getOutputStream()) {
+                    in.write(GboardRambler.script(enable).getBytes("UTF-8"));
+                }
+                code = p.waitFor();
+            } catch (Throwable ignored) {
+            }
+            final int result = code;
+            runOnUiThread(() -> Toast.makeText(this,
+                    result == 0 ? (enable ? R.string.toast_rambler_on : R.string.toast_rambler_off)
+                            : result == 3 ? R.string.toast_rambler_locked
+                            : result == 4 ? R.string.toast_rambler_unknown : R.string.toast_rambler_fail,
+                    Toast.LENGTH_LONG).show());
+        }, "s23enh-gboard-rambler").start();
     }
 
     void showVulkanResult(boolean ok) {
@@ -1930,6 +1953,16 @@ public class MainActivity extends AppCompatActivity {
                 prefs().edit().putBoolean(KEY_SYSTEM_VULKAN_RENDERER, checked).apply();
                 host().mirrorToGlobal(KEY_SYSTEM_VULKAN_RENDERER, checked);
                 host().applyVulkanRenderer(checked);
+                return true;
+            });
+
+            SwitchPreferenceCompat rambler = switchPref(cat, ctx, KEY_SYSTEM_GBOARD_RAMBLER,
+                    R.string.title_gboard_rambler, R.string.desc_gboard_rambler, false);
+            rambler.setOnPreferenceChangeListener((pref, newVal) -> {
+                boolean checked = Boolean.TRUE.equals(newVal);
+                prefs().edit().putBoolean(KEY_SYSTEM_GBOARD_RAMBLER, checked).apply();
+                host().mirrorToGlobal(KEY_SYSTEM_GBOARD_RAMBLER, checked);
+                host().applyGboardRambler(checked);
                 return true;
             });
 

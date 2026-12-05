@@ -4,6 +4,9 @@ All notable changes to **S23 Enhancer** are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- Gboard Rambler dictation switch (`pref_system_gboard_rambler`): writes Gboard's own flag-override file through root (the Pixel 10/11 flag set from PixelBoard's `GboardRambler1803StockPolicy`) and force-stops Gboard, which starts using the overrides right away. Pick it in Gboard settings > Voice typing > Dictation type > Rambler.
+
 ### Changed
 - Every switch and picker is now classified in `RestartRequirements` (single source of truth) as *live*, *needs these app processes restarted*, or *needs a zygote restart*. Changing a value marks its targets as pending, so the Apply button appears for the union of everything flipped since the last Apply and restarts exactly those processes. The initial mirroring of all preferences on app start does not mark anything, because a value is only marked when it actually changed.
 - The two *AOD clock* switches moved from "phone restart" to a **zygote restart**: the `SemFloatingFeature` flags they drive are read while the framework is preloaded, so no app restart can apply them, but restarting zygote can. Tapping Apply with such a switch pending asks for confirmation first, then restarts zygote (the phone UI restarts, wireless ADB may drop). Their descriptions say so.

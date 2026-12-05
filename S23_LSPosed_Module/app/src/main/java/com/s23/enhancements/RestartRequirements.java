@@ -92,6 +92,7 @@ public final class RestartRequirements {
                 PrefKeys.SB_TAP_VIBRATE_STRENGTH, PrefKeys.SB_TAP_WIFI,
                 PrefKeys.SUMMARY_BACKEND,
                 PrefKeys.SYSTEM_DISABLE_FLAG_SECURE, PrefKeys.SYSTEM_DISABLE_TELEMETRY,
+                PrefKeys.SYSTEM_GBOARD_RAMBLER,
                 PrefKeys.SYSTEM_SHARE_APK, PrefKeys.SYSTEM_VULKAN_RENDERER);
 
         // Process-start reads.

@@ -145,6 +145,13 @@
     <string name="desc_vulkan">Renders UI through Skia\'s Vulkan backend (debug.hwui.renderer=skiavk) instead of OpenGL ES. Restart the apps to apply; the property resets on reboot. Requires root or Shizuku.</string>
     <string name="toast_vulkan_ok">Renderer set — restart the apps to apply</string>
     <string name="toast_vulkan_fail">Could not set the renderer (root or Shizuku required)</string>
+    <string name="title_gboard_rambler">Gboard Rambler dictation</string>
+    <string name="desc_gboard_rambler">Unlocks Rambler in Gboard voice typing (Gemini dictation that drops filler words and takes spoken edits), which Google sends only to Pixel 10 and 11. It writes the Gboard flag overrides through root and restarts Gboard, which starts using them right away. Pick it in Gboard settings > Voice typing > Dictation type > Rambler.</string>
+    <string name="toast_rambler_on">Rambler flags written, Gboard restarted</string>
+    <string name="toast_rambler_off">Rambler flags removed, Gboard restarted</string>
+    <string name="toast_rambler_fail">Could not write the Gboard flags (root needed)</string>
+    <string name="toast_rambler_unknown">Gboard flag file has an unknown layout; left it alone</string>
+    <string name="toast_rambler_locked">Gboard storage is locked; open Gboard and try again</string>
 <string name="title_adb_vpn">Wireless ADB without Wi-Fi (VPN)</string>
     <string name="desc_adb_vpn">Bypasses Android\'s Wi-Fi checks. Requires a system_server restart to take effect.</string>
     <string name="row_adb_tcp">Enable ADB on TCP 5555 now</string>
