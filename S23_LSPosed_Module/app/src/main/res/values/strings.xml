@@ -23,6 +23,12 @@
     <string name="desc_camera_shutter_mute">Allows muting the camera shutter sound even in regions enforced by CSC lock. Adds the Shutter sound toggle in Camera settings.</string>
     <string name="desc_camera_jpeg_100">Saves JPEG photos at 100% quality and disables extra recompression.</string>
     <string name="title_camera_skip_postproc">Skip Post-processing</string>
+    <string name="title_camera_24fps">24 fps Video</string>
+    <string name="desc_camera_24fps">Adds 24 fps to the resolution picker in the normal Video mode (and front camera), not only in Pro Video. The 24 fps map entries already exist on this firmware; this just exposes them.</string>
+    <string name="title_camera_ultrawide_flash">Flash on 0.6x lens</string>
+    <string name="desc_camera_ultrawide_flash">Allows the flash (torch) while the 0.6x ultra-wide lens is active in video modes, where Samsung normally disables it. Photo mode already supports flash on the wide lens.</string>
+    <string name="title_camera_zoom_rocker">Video zoom rocker</string>
+    <string name="desc_camera_zoom_rocker">Shows the on-screen zoom slider (rocker) while recording video, so zoom can be adjusted without the lens buttons.</string>
     <string name="desc_camera_skip_postproc">Unlocks the Skip post-processing switch inside Camera Settings (stills only; video is not affected). When disabled here, the switch is hidden and post-processing is untouched.</string>
     <string name="folder_back">← Back</string>
     <string name="folder_device">Device &amp; permissions</string>
@@ -145,6 +151,8 @@
     <string name="desc_vulkan">Renders UI through Skia\'s Vulkan backend (debug.hwui.renderer=skiavk) instead of OpenGL ES. Restart the apps to apply; the property resets on reboot. Requires root or Shizuku.</string>
     <string name="toast_vulkan_ok">Renderer set — restart the apps to apply</string>
     <string name="toast_vulkan_fail">Could not set the renderer (root or Shizuku required)</string>
+    <string name="title_hotspot_6ghz">Mobile Hotspot 6 GHz band</string>
+    <string name="desc_hotspot_6ghz">Makes Mobile Hotspot offer the 6 GHz band (WPA3). Samsung only offers it for a few CSC countries; this sets the vendor.wifiap.6gbandcountry override and restarts zygote with ro.product_ship temporarily false, which system_server reads once, then puts the prop back. Needs KernelSU resetprop; the band appears after the Apply.</string>
     <string name="title_gboard_rambler">Gboard Rambler dictation</string>
     <string name="desc_gboard_rambler">Unlocks Rambler in Gboard voice typing (Gemini dictation that drops filler words and takes spoken edits), which Google sends only to Pixel 10 and 11. It writes the Gboard flag overrides through root and restarts Gboard, which starts using them right away. Pick it in Gboard settings > Voice typing > Dictation type > Rambler.</string>
     <string name="toast_rambler_on">Rambler flags written, Gboard restarted</string>

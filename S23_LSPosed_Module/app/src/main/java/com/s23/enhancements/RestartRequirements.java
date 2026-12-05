@@ -100,7 +100,9 @@ public final class RestartRequirements {
                 PrefKeys.CAMERA_4K120_SLOWMO, PrefKeys.CAMERA_4K60_LENSES,
                 PrefKeys.CAMERA_AGGRESSIVE_SKIP, PrefKeys.CAMERA_FRONT_4K60,
                 PrefKeys.CAMERA_JPEG_100, PrefKeys.CAMERA_LOG_VIDEO,
-                PrefKeys.CAMERA_SHUTTER_MUTE, PrefKeys.CAMERA_SKIP_POSTPROC);
+                PrefKeys.CAMERA_SHUTTER_MUTE, PrefKeys.CAMERA_SKIP_POSTPROC,
+                PrefKeys.CAMERA_24FPS, PrefKeys.CAMERA_ULTRAWIDE_FLASH,
+                PrefKeys.CAMERA_VIDEO_ZOOM_ROCKER);
         appsFor(settings,
                 PrefKeys.SYSTEM_APP_INFO_DETAILS, PrefKeys.SYSTEM_BATTERY_INFO,
                 PrefKeys.SYSTEM_FP_IMPROVE_ACCURACY, PrefKeys.SYSTEM_SHOW_WIFI_PASSWORDS);
@@ -120,7 +122,8 @@ public final class RestartRequirements {
 
         // SemFloatingFeature flags are read while the framework is preloaded, so every forked
         // process inherits the value the flag had at boot.
-        zygote(PrefKeys.AOD_CLOCK_WEIGHT, PrefKeys.AOD_CLOCK_WALLPAPER);
+        zygote(PrefKeys.AOD_CLOCK_WEIGHT, PrefKeys.AOD_CLOCK_WALLPAPER,
+                PrefKeys.WIFI_HOTSPOT_6GHZ);
     }
 
     public static Target forKey(String key) {

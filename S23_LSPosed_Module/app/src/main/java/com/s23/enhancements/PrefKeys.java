@@ -31,7 +31,11 @@ public final class PrefKeys {
     public static final String CAMERA_LOG_VIDEO = "pref_camera_log_video";
     public static final String CAMERA_SHUTTER_MUTE = "pref_camera_shutter_mute";
     public static final String CAMERA_SKIP_POSTPROC = "pref_camera_skip_postproc";
+    public static final String CAMERA_24FPS = "pref_camera_24fps";
+    public static final String CAMERA_ULTRAWIDE_FLASH = "pref_camera_ultrawide_flash";
+    public static final String CAMERA_VIDEO_ZOOM_ROCKER = "pref_camera_video_zoom_rocker";
     public static final String CSC_ALL_COUNTRY_ISO = "pref_csc_all_country_iso";
+    public static final String WIFI_HOTSPOT_6GHZ = "pref_wifi_hotspot_6ghz";
     public static final String DISPLAY_ACTION_TIMEOUT = "pref_display_action_timeout";
     public static final String DISPLAY_ADAPTIVE_COLOR_TONE = "pref_display_adaptive_color_tone";
     public static final String DISPLAY_ONEHAND_BLACK_BG = "pref_display_onehand_black_bg";

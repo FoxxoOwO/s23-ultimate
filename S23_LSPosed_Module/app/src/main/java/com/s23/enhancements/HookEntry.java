@@ -111,6 +111,9 @@ public class HookEntry extends XposedModule {
     private volatile boolean mCamShutterMute = true;
     private volatile boolean mCam4k120SlowMo = true;
     private volatile boolean mCamFront4k60 = true;
+    private volatile boolean mCam24Fps = true;
+    private volatile boolean mCamUltraFlash = true;
+    private volatile boolean mCamZoomRocker = true;
     private volatile int mForcedTagCount;
     private int mCamResolutionPatchCount;
     private volatile boolean mCamPrefsLoaded;
@@ -468,6 +471,25 @@ public class HookEntry extends XposedModule {
      */
     private static final String CAM_SHUTTER_MENU_TAG = "SUPPORT_SHUTTER_SOUND_MENU";
 
+    /** 24 fps in every video mode the map already lists (stock hides the 24 fps entries
+     *  in the normal Video mode UI; the map rows themselves are present but gated). */
+    private static final String[] CAM_24FPS_TAGS = {
+        "SUPPORT_24FPS", "SUPPORT_CAMCORDER_24FPS", "SUPPORT_VIDEO_24FPS"
+    };
+
+    /** Flash (torch) usable with the 0.6x ultra-wide lens in photo and video. */
+    private static final String[] CAM_ULTRAWIDE_FLASH_TAGS = {
+        // Stock already allows flash on the wide lens in photo mode; these are the extra
+        // gates Samsung uses for the 0.6x lens in video / Pro video.
+        "SUPPORT_FLASH_IN_WIDE_LENS_VIDEO", "SUPPORT_PRO_VIDEO_WIDE_LENS_FLASH",
+        "SUPPORT_WIDE_LENS_FLASH_IN_VIDEO"
+    };
+
+    /** On-screen zoom slider (rocker) while recording video. */
+    private static final String[] CAM_ZOOM_ROCKER_TAGS = {
+        "SUPPORT_VIDEO_MODE_ZOOM_ROCKER"
+    };
+
     /** Zoom levels of the 3x and 10x tele lenses. */
     private static final String CAM_TELE_ZOOM_TAG = "BACK_TELE_CAMERA_ZOOM_LEVEL";
     private static final String CAM_SECOND_TELE_ZOOM_TAG = "BACK_SECOND_TELE_CAMERA_ZOOM_LEVEL";
@@ -519,6 +541,21 @@ public class HookEntry extends XposedModule {
             }
         }
         if (mCamShutterMute && CAM_SHUTTER_MENU_TAG.equals(tag)) return Boolean.TRUE;
+        if (mCam24Fps) {
+            for (String t : CAM_24FPS_TAGS) {
+                if (t.equals(tag)) return Boolean.TRUE;
+            }
+        }
+        if (mCamUltraFlash) {
+            for (String t : CAM_ULTRAWIDE_FLASH_TAGS) {
+                if (t.equals(tag)) return Boolean.TRUE;
+            }
+        }
+        if (mCamZoomRocker) {
+            for (String t : CAM_ZOOM_ROCKER_TAGS) {
+                if (t.equals(tag)) return Boolean.TRUE;
+            }
+        }
         return null;
     }
 
@@ -578,6 +615,9 @@ public class HookEntry extends XposedModule {
         mCamShutterMute = isPref(PREF_CAM_SHUTTER_MUTE, true);
         mCam4k120SlowMo = isPref(PREF_CAM_4K120_SLOWMO, true);
         mCamFront4k60 = isPref(PREF_CAM_FRONT_4K60, true);
+        mCam24Fps = isPref(PrefKeys.CAMERA_24FPS, true);
+        mCamUltraFlash = isPref(PrefKeys.CAMERA_ULTRAWIDE_FLASH, true);
+        mCamZoomRocker = isPref(PrefKeys.CAMERA_VIDEO_ZOOM_ROCKER, true);
         try {
             hookAllMethods(EnumMap.class, "put", chain -> {
                 List<Object> args = chain.getArgs();
@@ -668,11 +708,15 @@ public class HookEntry extends XposedModule {
         mCamShutterMute = isPref(PREF_CAM_SHUTTER_MUTE, true);
         mCam4k120SlowMo = isPref(PREF_CAM_4K120_SLOWMO, true);
         mCamFront4k60 = isPref(PREF_CAM_FRONT_4K60, true);
+        mCam24Fps = isPref(PrefKeys.CAMERA_24FPS, true);
+        mCamUltraFlash = isPref(PrefKeys.CAMERA_ULTRAWIDE_FLASH, true);
+        mCamZoomRocker = isPref(PrefKeys.CAMERA_VIDEO_ZOOM_ROCKER, true);
         mCamPrefsLoaded = true;
         Log.i(TAG, "Camcorder prefs loaded: logVideo=" + mCamLogVideo
                 + " jpeg100=" + mCamJpeg100 + " shutterMute=" + mCamShutterMute
                 + " 4k60=" + mCamLenses + " 4k120=" + mCam4k120SlowMo
-                + " front4k60=" + mCamFront4k60);
+                + " front4k60=" + mCamFront4k60 + " 24fps=" + mCam24Fps
+                + " ultraFlash=" + mCamUltraFlash + " zoomRocker=" + mCamZoomRocker);
     }
 
     /**
@@ -691,7 +735,8 @@ public class HookEntry extends XposedModule {
         boolean wantSlowMo = mCam4k120SlowMo
                 && (BACK_UHD_120.equals(tag) || FRONT_UHD_120.equals(tag) || BACK_WIDE_UHD_120.equals(tag));
         boolean wantFrontAf = mCamFront4k60 && FRONT_UHD_60.equals(tag);
-        if (!wantLenses && !wantSlowMo && !wantFrontAf) return original;
+        boolean want24 = mCam24Fps && tag != null && tag.endsWith("_24FPS");
+        if (!wantLenses && !wantSlowMo && !wantFrontAf && !want24) return original;
 
         java.util.Map src = (java.util.Map) original;
         Object modeObj = src.get(FEATURE_SUPPORTED_MODE);
@@ -700,7 +745,8 @@ public class HookEntry extends XposedModule {
                 && !"true".equals(String.valueOf(src.get(FEATURE_SEAMLESS_ZOOM)));
         boolean slowMoMissing = wantSlowMo && !mode.contains(MODE_SLOW_MOTION);
         boolean touchAfMissing = wantFrontAf && !"true".equals(String.valueOf(src.get(FEATURE_TOUCH_AF)));
-        if (!seamlessMissing && !slowMoMissing && !touchAfMissing) {
+        boolean videoModeMissing = want24 && !mode.contains("video");
+        if (!seamlessMissing && !slowMoMissing && !touchAfMissing && !videoModeMissing) {
             return original;
         }
 
@@ -718,6 +764,9 @@ public class HookEntry extends XposedModule {
         }
         if (touchAfMissing) {
             patched.put(FEATURE_TOUCH_AF, "true");
+        }
+        if (videoModeMissing) {
+            patched.put(FEATURE_SUPPORTED_MODE, "video" + (mode.isEmpty() ? "" : "," + mode));
         }
         int n = mCamResolutionPatchCount++;
         if (n < 40) {

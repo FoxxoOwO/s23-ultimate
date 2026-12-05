@@ -5,6 +5,9 @@ All notable changes to **S23 Enhancer** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- Mobile Hotspot 6 GHz switch (`pref_wifi_hotspot_6ghz`): sets `vendor.wifiap.6gbandcountry=1` plus a temporary `ro.product_ship=false` via KernelSU resetprop and queues a zygote restart (Apply asks first), which is the only state in which system_server latches Samsung's 6 GHz hotspot flag; after the restart `ro.product_ship` is restored. CSC country is never changed.
+- Three more camera switches: **24 fps Video** (`pref_camera_24fps`) re-tags every `*_24FPS` camcorder map entry with `supported-mode="video"` so 24 fps shows up in the normal Video mode (and on the front camera), **Flash on 0.6x lens** (`pref_camera_ultrawide_flash`) forces the wide-lens flash gates on, and **Video zoom rocker** (`pref_camera_video_zoom_rocker`) forces `SUPPORT_VIDEO_MODE_ZOOM_ROCKER`. All three need the Camera app restarted (Apply button).
+- Three more Camera switches: **24 fps Video** (`pref_camera_24fps`) re-enables the existing `*_24FPS` camcorder map entries in the normal Video mode (`supported-mode` gains `video`); **Flash on 0.6x lens** (`pref_camera_ultrawide_flash`) forces the wide-lens flash gates on; **Video zoom rocker** (`pref_camera_video_zoom_rocker`) forces `SUPPORT_VIDEO_MODE_ZOOM_ROCKER`. All three are process-start reads, so the Apply button restarts Camera for them.
 - Gboard Rambler dictation switch (`pref_system_gboard_rambler`): writes Gboard's own flag-override file through root (the Pixel 10/11 flag set from PixelBoard's `GboardRambler1803StockPolicy`) and force-stops Gboard, which starts using the overrides right away. Pick it in Gboard settings > Voice typing > Dictation type > Rambler.
 
 ### Changed

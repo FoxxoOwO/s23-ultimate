@@ -21,6 +21,12 @@
     <string name="title_camera_jpeg_100">100% kvalita JPEG</string>
     <string name="title_camera_shutter_mute">Ztlumení zvuku závěrky</string>
     <string name="title_camera_skip_postproc">Přeskočit post-procesing</string>
+    <string name="title_camera_24fps">Video 24 fps</string>
+    <string name="desc_camera_24fps">Přidá 24 fps do výběru rozlišení v běžném režimu Videa (i přední kamera), ne jen v Pro Videu. Záznamy 24 fps už v mapě firmwaru jsou, jen se nezobrazují.</string>
+    <string name="title_camera_ultrawide_flash">Blesk na 0,6× objektivu</string>
+    <string name="desc_camera_ultrawide_flash">Povolí blesk (svítilnu) při aktivním 0,6× širokém objektivu ve videu, kde ho Samsung normálně zakazuje. V režimu focení blesk na širokáči už funguje.</string>
+    <string name="title_camera_zoom_rocker">Zoom rocker ve videu</string>
+    <string name="desc_camera_zoom_rocker">Zobrazí na obrazovce posuvník zoomu (rocker) při natáčení videa, takže zoom jde měnit bez tlačítek objektivů.</string>
     <string name="desc_camera_skip_postproc">Odemkne přepínač Přeskočit post-procesing přímo v Nastavení fotoaparátu (pouze statické fotky; video není ovlivněno). Pokud je zde vypnuto, přepínač se skryje a do post-procesingu se nezasahuje.</string>
     <string name="folder_back">← Zpět</string>
     <string name="folder_device">Zařízení a oprávnění</string>
@@ -145,6 +151,8 @@
     <string name="desc_vulkan">Vykresluje UI přes Vulkan backend Skie (debug.hwui.renderer=skiavk) místo OpenGL ES. Projeví se po restartu aplikací; vlastnost se po restartu telefonu resetuje. Vyžaduje root nebo Shizuku.</string>
     <string name="toast_vulkan_ok">Renderer nastaven — restartuj aplikace</string>
     <string name="toast_vulkan_fail">Renderer se nepodařilo nastavit (chybí root nebo Shizuku)</string>
+    <string name="title_hotspot_6ghz">6 GHz pásmo v mobilním hotspotu</string>
+    <string name="desc_hotspot_6ghz">Nechá nabídnout 6 GHz pásmo (WPA3) v mobilním hotspotu. Samsung ho nabízí jen pro pár CSC zemí; přepínač nastaví vendor.wifiap.6gbandcountry a restartuje zygote s dočasně vypnutým ro.product_ship, který system_server přečte jednou, pak ho vrátí zpět. Vyžaduje KernelSU resetprop; pásmo se objeví po Apply.</string>
     <string name="title_gboard_rambler">Gboard diktování Rambler</string>
     <string name="desc_gboard_rambler">Odemkne v Gboardu hlasové psaní Rambler (diktování Gemini, které vynechává výplňová slova a přijímá mluvené opravy); Google ho posílá jen na Pixel 10 a 11. Přepínač zapíše přes root vlastní přepisy příznaků Gboardu a restartuje ho, takže je začne používat hned. Vyber ho v Gboard → Nastavení → Hlasové psaní → Typ diktování → Rambler.</string>
     <string name="toast_rambler_on">Příznaky Rambleru zapsány, Gboard restartován</string>
