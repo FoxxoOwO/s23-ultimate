@@ -154,7 +154,7 @@
     <string name="title_hotspot_6ghz">6 GHz pásmo v mobilním hotspotu</string>
     <string name="desc_hotspot_6ghz">Nechá nabídnout 6 GHz pásmo (WPA3) v mobilním hotspotu. Samsung ho nabízí jen pro pár CSC zemí; přepínač nastaví vendor.wifiap.6gbandcountry a restartuje zygote s dočasně vypnutým ro.product_ship, který system_server přečte jednou, pak ho vrátí zpět. Vyžaduje KernelSU resetprop; pásmo se objeví po Apply.</string>
     <string name="title_network_mode_unlock">LTE only a 5G only v režimu sítě</string>
-    <string name="desc_network_mode_unlock">Přidá položky „LTE only“ a „5G only“ do Nastavení &gt; Připojení &gt; Mobilní sítě &gt; Režim sítě. Samsung je nabízí jen tehdy, když o ně požádá carrier feature soubor SIM, takže ho přepínač upraví a namountuje přes stock. Framework ho čte při startu, takže položky přibudou až po restartu. Úprava zůstane i po restartu telefonu díky KernelSU modulu.</string>
+    <string name="desc_network_mode_unlock">Přidá položky „LTE only“ a „5G only“ do Nastavení &gt; Připojení &gt; Mobilní sítě &gt; Režim sítě. Samsung je nabízí jen tehdy, když o ně požádá carrier feature soubor SIM, takže ho přepínač upraví a namountuje přes stock. Po stisku Apply se restartují Nastavení a aplikace Telefon, aby se seznam načetl znovu; po rebootu mount obnoví sám modul v těchto procesech, takže žádný KernelSU modul není potřeba.</string>
     <string name="toast_netmode_on">Carrier features upraveny, po restartu zygote přes Apply přibudou nové položky</string>
     <string name="toast_netmode_off">Úprava carrier features odstraněna, po restartu zygote položky zmizí</string>
     <string name="toast_netmode_fail">Carrier feature soubor nešlo upravit (je potřeba root)</string>

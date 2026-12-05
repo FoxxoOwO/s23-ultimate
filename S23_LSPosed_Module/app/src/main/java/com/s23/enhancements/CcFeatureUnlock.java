@@ -18,6 +18,65 @@ import java.util.zip.GZIPOutputStream;
  * salts[i % 256], over gzip), so it has to be decoded, patched and re-encoded.
  */
 public final class CcFeatureUnlock {
+    /** Encoded carrier file written by the switch; bind-mounted over the CSC file. */
+    public static final String PATCH_FILE = "/data/adb/s23enh_ccf.json";
+
+    /** The carrier feature file of the current SIM. */
+    public static String targetPath() {
+        String base = getProp("mdc.system.path");
+        if (base.isEmpty()) base = "/optics/configs/carriers/single/TPA/conf/system";
+        return base + "/customer_carrier_feature.json";
+    }
+
+    private static String getProp(String key) {
+        try {
+            Class<?> c = Class.forName("android.os.SystemProperties");
+            Object v = c.getMethod("get", String.class, String.class).invoke(null, key, "");
+            return v instanceof String ? (String) v : "";
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    /**
+     * Mounts the patch over the carrier file when it is not mounted yet. Called from the hooked
+     * processes, so the entries survive a reboot without a KernelSU module.
+     */
+    public static void ensureMounted() {
+        String target = targetPath();
+        mount("mountpoint -q " + target + " || mount --bind " + PATCH_FILE + " " + target);
+    }
+
+    /** Unmounts the patch and drops the file. */
+    public static void unmount() {
+        String target = targetPath();
+        mount("umount " + target + " || umount -l " + target + "; rm -f " + PATCH_FILE);
+    }
+
+    private static void mount(String command) {
+        try {
+            Runtime.getRuntime().exec(new String[]{"su", "-M", "-c", command}).waitFor();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * Appends the token Samsung looks for in a carrier value, or returns {@code null} when the
+     * value already carries it.
+     */
+    static String unlockValue(String key, Object value) {
+        if (!(value instanceof String)) return null;
+        String v = (String) value;
+        if (MENU_KEY.equals(key)) {
+            if (v.contains("LTEONLY")) return null;
+            return v.isEmpty() ? "LTEONLY" : v + ",LTEONLY";
+        }
+        if (CALL_KEY.equals(key)) {
+            return v.contains("_Add5gOnly") ? null : v + "_Add5gOnly";
+        }
+        return null;
+    }
+
     static final String MENU_KEY = "CarrierFeature_Setting_CustNetworkSelMenu4";
     static final String CALL_KEY = "CarrierFeature_VoiceCall_ConfigNetworkList";
 

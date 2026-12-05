@@ -61,6 +61,8 @@ public final class RestartRequirements {
         String[] wallet = {"com.samsung.android.spay", "com.samsung.android.spayfw",
                 "com.samsung.android.spaymini", "com.samsung.android.samsungpass"};
         String[] oneHand = {"com.sec.android.easyonehand"};
+        String[] networkMode = {"com.android.settings", "com.android.phone",
+                "com.samsung.android.app.telephonyui"};
 
         // Live: read by hooks on every call or observed via Settings.ContentObserver.
         live(
@@ -119,11 +121,12 @@ public final class RestartRequirements {
         appsFor(wallet,
                 PrefKeys.SYSTEM_SAMSUNG_WALLET_CSC, PrefKeys.SYSTEM_SAMSUNG_WALLET_REGION);
         appsFor(oneHand, PrefKeys.DISPLAY_ONEHAND_BLACK_BG);
+        appsFor(networkMode, PrefKeys.NETWORK_MODE_UNLOCK);
 
         // SemFloatingFeature flags are read while the framework is preloaded, so every forked
         // process inherits the value the flag had at boot.
         zygote(PrefKeys.AOD_CLOCK_WEIGHT, PrefKeys.AOD_CLOCK_WALLPAPER,
-                PrefKeys.WIFI_HOTSPOT_6GHZ, PrefKeys.NETWORK_MODE_UNLOCK);
+                PrefKeys.WIFI_HOTSPOT_6GHZ);
     }
 
     public static Target forKey(String key) {

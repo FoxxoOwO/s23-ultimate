@@ -373,6 +373,13 @@ public class HookEntry extends XposedModule {
             hookSystemProperties(cl);
 
             publishStartMarker(pkg);
+            // The Network mode entries live in the carrier feature file; mount the patch before
+            // this process reads it (the module replaces the KernelSU module that used to do it).
+            if (isPref(PrefKeys.NETWORK_MODE_UNLOCK, false)
+                    && ("com.android.settings".equals(pkg) || "com.android.phone".equals(pkg)
+                    || "com.samsung.android.app.telephonyui".equals(pkg))) {
+                CcFeatureUnlock.ensureMounted();
+            }
             if ("com.sec.android.app.camera".equals(pkg)) {
                 hookCamera(cl);
                 hookCameraJpeg(cl);
@@ -1297,6 +1304,11 @@ public class HookEntry extends XposedModule {
                 if ("CscFeature_Common_SupportAllCountryIso".equals(key)
                         && isPref(PrefKeys.CSC_ALL_COUNTRY_ISO, true)) {
                     return "TRUE";
+                }
+                if (isPref(PrefKeys.NETWORK_MODE_UNLOCK, false)) {
+                    Object base = chain.proceed();
+                    String patched = CcFeatureUnlock.unlockValue(key, base);
+                    return patched != null ? patched : base;
                 }
                 return chain.proceed();
             });
