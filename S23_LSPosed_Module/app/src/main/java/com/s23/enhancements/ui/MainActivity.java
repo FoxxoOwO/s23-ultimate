@@ -333,9 +333,6 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
-        // A queued zygote restart (e.g. the 6 GHz hotspot override) may have latched by now.
-        restoreProductShip();
-
         Toolbar toolbar = findViewById(R.id.toolbar);
         setSupportActionBar(toolbar);
 
@@ -779,7 +776,8 @@ public class MainActivity extends AppCompatActivity {
      * {@code vendor.wifiap.6gbandcountry=1} is honoured only while system_server sees
      * {@code ro.product_ship=false} (read once, latched into 6g_Country), so both props are
      * set through KernelSU's resetprop and the zygote restart queued by the pending flag
-     * loads them; after the restart {@link #restoreProductShip()} puts ro.product_ship back.
+     * loads them. ro.product_ship has to stay false while the switch is on: every later zygote
+     * restart reads it again, and restoring it would drop the 6 GHz band back to locked.
      */
     void applyHotspot6Ghz(boolean enable) {
         new Thread(() -> {
