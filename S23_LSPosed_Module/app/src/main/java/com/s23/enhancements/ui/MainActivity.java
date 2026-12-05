@@ -105,6 +105,9 @@ public class MainActivity extends AppCompatActivity {
     public static final String KEY_CAMERA_SHUTTER_MUTE = PrefKeys.CAMERA_SHUTTER_MUTE;
     public static final String KEY_CAMERA_SKIP_POSTPROC = PrefKeys.CAMERA_SKIP_POSTPROC;
     public static final String KEY_CAMERA_AGGRESSIVE_SKIP = PrefKeys.CAMERA_AGGRESSIVE_SKIP;
+    public static final String KEY_CAMERA_24FPS = PrefKeys.CAMERA_24FPS;
+    public static final String KEY_CAMERA_ULTRAWIDE_FLASH = PrefKeys.CAMERA_ULTRAWIDE_FLASH;
+    public static final String KEY_CAMERA_VIDEO_ZOOM_ROCKER = PrefKeys.CAMERA_VIDEO_ZOOM_ROCKER;
     public static final String KEY_MYFILES_CLOUD_SUMMARY = PrefKeys.MYFILES_CLOUD_SUMMARY;
     public static final String KEY_NOTI_HIGHLIGHTS_SUMMARY = PrefKeys.NOTI_HIGHLIGHTS_SUMMARY;
     public static final String KEY_NOTI_PRIORITY = PrefKeys.NOTI_PRIORITY;
@@ -123,6 +126,7 @@ public class MainActivity extends AppCompatActivity {
     public static final String KEY_SYSTEM_WIFI_PASSWORDS = PrefKeys.SYSTEM_SHOW_WIFI_PASSWORDS;
     public static final String KEY_SYSTEM_FLAG_SECURE = PrefKeys.SYSTEM_DISABLE_FLAG_SECURE;
     public static final String KEY_SYSTEM_ALL_COUNTRY_ISO = PrefKeys.CSC_ALL_COUNTRY_ISO;
+    public static final String KEY_WIFI_HOTSPOT_6GHZ = PrefKeys.WIFI_HOTSPOT_6GHZ;
     public static final String KEY_SYSTEM_SAMSUNG_WALLET_CSC = SamsungWalletCscHook.PREF_ENABLED;
     public static final String KEY_SYSTEM_SAMSUNG_WALLET_REGION = SamsungWalletCscHook.PREF_REGION;
     public static final String KEY_ADB_VPN = AdbVpnHook.PREF;
@@ -251,6 +255,7 @@ public class MainActivity extends AppCompatActivity {
             KEY_CAMERA_LOG_VIDEO, KEY_CAMERA_4K60_LENSES, KEY_CAMERA_4K120_SLOWMO, KEY_CAMERA_FRONT_4K60,
             KEY_CAMERA_JPEG_100,
             KEY_CAMERA_SHUTTER_MUTE, KEY_CAMERA_SKIP_POSTPROC, KEY_CAMERA_AGGRESSIVE_SKIP,
+            KEY_CAMERA_24FPS, KEY_CAMERA_ULTRAWIDE_FLASH, KEY_CAMERA_VIDEO_ZOOM_ROCKER,
             KEY_MYFILES_CLOUD_SUMMARY,
             KEY_NOTI_HIGHLIGHTS_SUMMARY, KEY_NOTI_PRIORITY,
             KEY_DISPLAY_OUTDOOR, KEY_DISPLAY_SCREEN_MODE, KEY_DISPLAY_SCREEN_TIMEOUT,
@@ -260,7 +265,8 @@ public class MainActivity extends AppCompatActivity {
             KEY_LOCKSCREEN_AOD_CLOCK_WALLPAPER,
             KEY_RECENTS_FORCE_STOP, KEY_RECENTS_RESTART, KEY_RECENTS_CLEAR_CACHE, KEY_RECENTS_SCREENSHOT,
             KEY_SYSTEM_CALL_RECORDING, KEY_SYSTEM_WIFI_PASSWORDS,
-            KEY_SYSTEM_FLAG_SECURE, KEY_SYSTEM_ALL_COUNTRY_ISO, KEY_SYSTEM_SAMSUNG_WALLET_CSC, KEY_ADB_VPN,
+            KEY_SYSTEM_FLAG_SECURE, KEY_SYSTEM_ALL_COUNTRY_ISO, KEY_WIFI_HOTSPOT_6GHZ,
+            KEY_SYSTEM_SAMSUNG_WALLET_CSC, KEY_ADB_VPN,
             KEY_SYSTEM_TELEMETRY, KEY_SYSTEM_APP_INFO_DETAILS, KEY_SYSTEM_SHARE_APK,
             KEY_SYSTEM_FP_IMPROVE_ACCURACY,
             KEY_APPLOCK_ENABLED,
@@ -322,6 +328,9 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+
+        // A queued zygote restart (e.g. the 6 GHz hotspot override) may have latched by now.
+        restoreProductShip();
 
         Toolbar toolbar = findViewById(R.id.toolbar);
         setSupportActionBar(toolbar);
@@ -759,6 +768,64 @@ public class MainActivity extends AppCompatActivity {
                             : result == 4 ? R.string.toast_rambler_unknown : R.string.toast_rambler_fail,
                     Toast.LENGTH_LONG).show());
         }, "s23enh-gboard-rambler").start();
+    }
+
+    /**
+     * Offers the 6 GHz band in Mobile Hotspot the way Samsung's own override does:
+     * {@code vendor.wifiap.6gbandcountry=1} is honoured only while system_server sees
+     * {@code ro.product_ship=false} (read once, latched into 6g_Country), so both props are
+     * set through KernelSU's resetprop and the zygote restart queued by the pending flag
+     * loads them; after the restart {@link #restoreProductShip()} puts ro.product_ship back.
+     */
+    void applyHotspot6Ghz(boolean enable) {
+        new Thread(() -> {
+            try {
+                String rp = "/data/adb/ksu/bin/resetprop";
+                if (enable) {
+                    Runtime.getRuntime().exec(new String[]{"su", "-c",
+                            rp + " vendor.wifiap.6gbandcountry 1"}).waitFor();
+                    String ship = readProp("ro.product_ship");
+                    if (!"false".equals(ship)) {
+                        getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
+                                .putString("s23enh_hotspot6g_ship_backup", ship).apply();
+                        Runtime.getRuntime().exec(new String[]{"su", "-c",
+                                rp + " ro.product_ship false"}).waitFor();
+                    }
+                } else {
+                    Runtime.getRuntime().exec(new String[]{"su", "-c",
+                            rp + " -d vendor.wifiap.6gbandcountry"}).waitFor();
+                    restoreProductShip();
+                }
+            } catch (Throwable ignored) {
+            }
+        }, "s23enh-hotspot6g").start();
+    }
+
+    private static String readProp(String name) {
+        try {
+            Process p = Runtime.getRuntime().exec(new String[]{"getprop", name});
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
+                return r.readLine();
+            }
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** Puts ro.product_ship back after the zygote restart latched the 6 GHz override. */
+    void restoreProductShip() {
+        String backup = getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                .getString("s23enh_hotspot6g_ship_backup", null);
+        if (backup == null) return;
+        getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
+                .remove("s23enh_hotspot6g_ship_backup").apply();
+        new Thread(() -> {
+            try {
+                Runtime.getRuntime().exec(new String[]{"su", "-c",
+                        "/data/adb/ksu/bin/resetprop ro.product_ship " + backup}).waitFor();
+            } catch (Throwable ignored) {
+            }
+        }, "s23enh-hotspot6g-restore").start();
     }
 
     void showVulkanResult(boolean ok) {
@@ -1745,6 +1812,9 @@ public class MainActivity extends AppCompatActivity {
             switchPref(cat, ctx, KEY_CAMERA_SHUTTER_MUTE, R.string.title_camera_shutter_mute, R.string.desc_camera_shutter_mute, true);
             switchPref(cat, ctx, KEY_CAMERA_SKIP_POSTPROC, R.string.title_camera_skip_postproc, R.string.desc_camera_skip_postproc, false);
             switchPref(cat, ctx, KEY_CAMERA_AGGRESSIVE_SKIP, R.string.title_camera_aggressive_skip, R.string.desc_camera_aggressive_skip, false);
+            switchPref(cat, ctx, KEY_CAMERA_24FPS, R.string.title_camera_24fps, R.string.desc_camera_24fps, true);
+            switchPref(cat, ctx, KEY_CAMERA_ULTRAWIDE_FLASH, R.string.title_camera_ultrawide_flash, R.string.desc_camera_ultrawide_flash, true);
+            switchPref(cat, ctx, KEY_CAMERA_VIDEO_ZOOM_ROCKER, R.string.title_camera_zoom_rocker, R.string.desc_camera_zoom_rocker, true);
         }
 
         private void addDisplaySection(PreferenceScreen screen, Context ctx) {
@@ -1940,6 +2010,16 @@ public class MainActivity extends AppCompatActivity {
                 return true;
             });
             syncWalletRegionSummary();
+            SwitchPreferenceCompat hotspot6g = switchPref(cat, ctx, KEY_WIFI_HOTSPOT_6GHZ,
+                    R.string.title_hotspot_6ghz, R.string.desc_hotspot_6ghz, false);
+            hotspot6g.setOnPreferenceChangeListener((pref, newVal) -> {
+                boolean checked = Boolean.TRUE.equals(newVal);
+                prefs().edit().putBoolean(KEY_WIFI_HOTSPOT_6GHZ, checked).apply();
+                host().mirrorToGlobal(KEY_WIFI_HOTSPOT_6GHZ, checked);
+                host().applyHotspot6Ghz(checked);
+                return true;
+            });
+
             switchPref(cat, ctx, KEY_SYSTEM_TELEMETRY, R.string.title_telemetry, R.string.desc_telemetry, true);
             switchPref(cat, ctx, KEY_SYSTEM_APP_INFO_DETAILS, R.string.title_app_info_details, R.string.desc_app_info_details, true);
             switchPref(cat, ctx, KEY_SYSTEM_SHARE_APK, R.string.title_system_share_apk, R.string.desc_system_share_apk, true);
