@@ -132,6 +132,10 @@ The APK is signed with `debug.keystore` (password: `android`, alias: `debug`). F
 4. SystemUI / status-bar changes apply after **Restart SystemUI** in the System section – no device reboot needed. The status-bar height also refreshes live when you change the slider. The *Wireless ADB without Wi-Fi* hook in `system_server` takes effect after a reboot; the **Enable ADB on TCP 5555 now** action applies immediately.
 5. **Automatic Updates:** The app checks `FoxxoOwO/s23-ultimate` GitHub Releases on launch (at most once every 6 hours, toggleable) or manually via **Check for updates**, and installs new `.apk` releases via Android `PackageInstaller`.
 
+## Related projects
+
+- [s23-audio-eraser](https://github.com/FoxxoOwO/s23-audio-eraser) – brings the **Audio Eraser** from the S24 Gallery to the S23 (One UI 9) as a KernelSU module. It ships S24 video-editor libraries that the S23 firmware lacks, so it needs root and cannot be a toggle inside this module.
+
 ## License
 
 Licensed under the [GNU General Public License v3.0](LICENSE) (GPL-3.0).
