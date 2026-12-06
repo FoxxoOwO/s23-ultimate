@@ -22,8 +22,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 app:layout_scrollFlags="scroll|exitUntilCollapsed|snap"
-                app:title="@string/app_name"
-                app:subtitle="@string/app_subtitle">
+                app:title="@string/app_name">
 
                 <androidx.appcompat.widget.Toolbar
                     android:id="@+id/toolbar"
@@ -41,12 +40,49 @@
             android:layout_height="match_parent"
             app:layout_behavior="@string/appbar_scrolling_view_behavior" />
 
+        <LinearLayout
+            android:id="@+id/search_pill"
+            android:layout_width="220dp"
+            android:layout_height="46dp"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="18dp"
+            android:background="@drawable/bg_search_pill"
+            android:clickable="true"
+            android:contentDescription="@string/search_hint"
+            android:elevation="6dp"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="18dp"
+            android:paddingEnd="18dp">
+
+            <ImageView
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_search"
+                app:tint="@color/oneui_search_pill_text" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:text="@string/search_hint"
+                android:textColor="@color/oneui_search_pill_text"
+                android:textSize="15sp" />
+
+        </LinearLayout>
+
         <TextView
             android:id="@+id/fab_restart_sysui"
             android:layout_width="wrap_content"
             android:layout_height="52dp"
             android:layout_gravity="bottom|end"
-            android:layout_margin="20dp"
+            android:layout_marginStart="20dp"
+            android:layout_marginEnd="20dp"
+            android:layout_marginBottom="76dp"
             android:background="@drawable/bg_restart_fab"
             android:elevation="6dp"
             android:gravity="center"

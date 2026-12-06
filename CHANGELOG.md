@@ -2,6 +2,18 @@
 
 All notable changes to **S23 Enhancer** are documented in this file.
 
+## [4.1] - 2026-12-06
+
+### Changed
+- `versionCode 43`, `versionName "4.1"`.
+- Redesigned the companion app UI to match Samsung One UI 7 Settings: top module status hero card, circular 28dp colored category icons (including a dedicated Battery icon), single-line root rows grouped into 8 rounded cards, nested subcategories, and standard CollapsingToolbar Back navigation.
+- Preserved `RecyclerView` scroll position and `AppBarLayout` expanded/collapsed state when navigating back from subcategories.
+
+### Added
+- Quick Settings lag fix (`pref_shade_lag_fix`, ShadeSwitch): independent toggle reducing Quick Settings and media-player shade lag (media wave `stepX`, 60 fps wave cap, album-art color and QuickStar tile image caches).
+- Floating bottom Search bar in the companion app with live diacritic-insensitive search across all categories and settings.
+- About module credit (`Made by FoxxoOwO ❤️`) and clickable GitHub repository link.
+
 ## [4.0] - 2026-12-05
 
 ### Changed

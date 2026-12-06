@@ -1,6 +1,7 @@
 -keep class com.s23.enhancements.HookEntry { *; }
 -keep class com.s23.enhancements.AppLockHook { *; }
 -keep class com.s23.enhancements.PdBypassHook { *; }
+-keep class com.s23.enhancements.ShadeLagFixHook { *; }
 -keep class com.s23.enhancements.OneHandedModeHook { *; }
 -keep class com.s23.enhancements.SystemUiHooks { *; }
 -keep class com.s23.enhancements.ChargingInfoHooks { *; }

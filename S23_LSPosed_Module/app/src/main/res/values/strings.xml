@@ -31,16 +31,64 @@
     <string name="desc_camera_zoom_rocker">Shows the on-screen zoom slider (rocker) while recording video, so zoom can be adjusted without the lens buttons.</string>
     <string name="desc_camera_skip_postproc">Unlocks the Skip post-processing switch inside Camera Settings (stills only; video is not affected). When disabled here, the switch is hidden and post-processing is untouched.</string>
     <string name="folder_back">← Back</string>
-    <string name="folder_device">Device &amp; permissions</string>
-    <string name="folder_device_sum">Device info, permissions, hook diagnostics, summary backend and model files</string>
+    <string name="folder_connections">Connections</string>
+    <string name="folder_statusbar">Status bar</string>
+    <string name="folder_lockscreen">Lock screen and AOD</string>
+    <string name="folder_recents">Recents</string>
+    <string name="folder_advanced">Advanced features</string>
+    <string name="folder_backup">Restart and backup</string>
+    <string name="folder_update">Software update</string>
+    <string name="folder_device">About module</string>
+    <string name="folder_device_sum">Device info, permissions, Shizuku and hook diagnostics</string>
     <string name="folder_camera">Camera</string>
-    <string name="folder_camera_sum">Camera toggles, resolution and post-processing</string>
-    <string name="folder_display">Display &amp; lock screen</string>
+    <string name="folder_camera_sum">Video, lenses, JPEG quality and post-processing</string>
+    <string name="folder_display">Display</string>
     <string name="folder_display_sum">Screen mode, timeouts, AOD and lock screen widgets</string>
-    <string name="folder_notifications">Notifications &amp; status bar</string>
-    <string name="folder_notifications_sum">Status bar icons, taps, notification behaviour and summaries</string>
-    <string name="folder_system">System &amp; maintenance</string>
-    <string name="folder_system_sum">Battery details, system tweaks, updates and settings backup</string>
+    <string name="folder_notifications">Notifications</string>
+    <string name="folder_notifications_sum">Status bar, gestures, notifications, shade and Recents</string>
+    <string name="folder_battery">Battery</string>
+    <string name="folder_battery_sum">Live telemetry, PD Charging Bypass, refresh rate and Doze</string>
+    <string name="folder_applock">App Lock</string>
+    <string name="folder_applock_sum">Lock selected apps with biometrics or screen lock</string>
+    <string name="folder_ai">Galaxy AI &amp; Summaries</string>
+    <string name="folder_ai_sum">Notification &amp; My Files summaries, backend and API setup</string>
+    <string name="folder_system">System</string>
+    <string name="folder_system_sum">Calls, Wi-Fi &amp; CSC, privacy tweaks, restarts and backup</string>
+
+    <!-- Hero & Search -->
+    <string name="hero_status_active">LSPosed active</string>
+    <string name="hero_status_inactive">LSPosed inactive</string>
+    <string name="search_hint">Search</string>
+    <string name="search_title">Search settings</string>
+    <string name="search_no_results">No matching settings</string>
+    <string name="sec_updates">Updates</string>
+
+    <!-- Subcategories -->
+    <string name="sub_display_screen">Screen &amp; colors</string>
+    <string name="sub_display_screen_sum">Outdoor mode, profile, timeouts, fonts and one-handed mode</string>
+    <string name="sub_display_lockscreen">Lock screen &amp; AOD</string>
+    <string name="sub_display_lockscreen_sum">Widget rows, charging info and AOD clock style</string>
+    <string name="sub_notif_statusbar">Status bar</string>
+    <string name="sub_notif_statusbar_sum">Icons, spacing, battery pill width, height and network speed</string>
+    <string name="sub_notif_gestures">Status bar gestures</string>
+    <string name="sub_notif_gestures_sum">Double-tap sleep, vibration and tap / long-press actions</string>
+    <string name="sub_notif_shade">Notifications &amp; shade</string>
+    <string name="sub_notif_shade_sum">Auto-expand, silent groups and ShadeSwitch lag fix</string>
+    <string name="sub_notif_recents">Recents menu</string>
+    <string name="sub_notif_recents_sum">Extra actions in the Recents task menu</string>
+    <string name="sub_camera_video">Video &amp; lenses</string>
+    <string name="sub_camera_video_sum">Log profile, 4K60 lenses, 4K120, 24 fps, zoom rocker and flash</string>
+    <string name="sub_camera_photo">Photo &amp; processing</string>
+    <string name="sub_camera_photo_sum">100% JPEG quality, shutter sound mute and post-processing</string>
+    <string name="sec_ai_summaries">Summaries</string>
+    <string name="sec_battery_status">Battery status</string>
+    <string name="sub_system_connectivity">Calls, Wi-Fi &amp; CSC</string>
+    <string name="sub_system_connectivity_sum">Call recording, Wi-Fi passwords, 6 GHz, CSC, Wallet and ADB</string>
+    <string name="sub_system_tweaks">Privacy &amp; system tweaks</string>
+    <string name="sub_system_tweaks_sum">FLAG_SECURE, telemetry, Share APK, Vulkan and Gboard</string>
+    <string name="sub_system_maintenance">Updates, restarts &amp; backup</string>
+    <string name="sub_system_maintenance_sum">App updates, restarting patched apps and settings export/import</string>
+    <string name="sec_maintenance">Updates &amp; restarts</string>
     <string name="tile_adb_label">ADB</string>
     <string name="tile_adb_on">ADB enabled</string>
     <string name="tile_adb_off">ADB disabled</string>
@@ -440,6 +488,8 @@
     <string name="desc_notif_groups_one_tap">Expanding a notification group opens all child notifications inside it as well.</string>
     <string name="title_notif_keep_silent_small">Keep silent ones small</string>
     <string name="desc_notif_keep_silent_small">Keeps silent and low-priority notifications collapsed.</string>
+    <string name="title_shade_lag_fix">Quick Settings lag fix (ShadeSwitch)</string>
+    <string name="desc_shade_lag_fix">Reduces Quick Settings and media-player shade lag (media wave stepX, 60 fps wave cap, album-art color and QuickStar tile image caches). Applies live after one SystemUI restart.</string>
 
     <!-- Restart SystemUI & Auto-Updater -->
     <string name="row_restart_systemui">Restart SystemUI</string>
@@ -521,4 +571,9 @@
     <string name="diag_hooks_last_error">Last error: %1$s</string>
     <string name="diag_scs_missing">SCS identity (Samsung Account via Notes): missing — open Notes and run a cloud summary, then check again</string>
     <string name="diag_scs_age">SCS identity (Samsung Account via Notes): captured %1$d min ago</string>
+
+    <!-- About -->
+    <string name="about_made_by">Made by FoxxoOwO ❤️</string>
+    <string name="about_github_title">GitHub repository</string>
+    <string name="about_github_url">https://github.com/FoxxoOwO/s23-ultimate</string>
 </resources>

@@ -92,6 +92,7 @@ public final class RestartRequirements {
                 PrefKeys.SB_TAP_BATTERY, PrefKeys.SB_TAP_CAMERA_HOLE, PrefKeys.SB_TAP_CLOCK,
                 PrefKeys.SB_TAP_MOBILE, PrefKeys.SB_TAP_VIBRATE,
                 PrefKeys.SB_TAP_VIBRATE_STRENGTH, PrefKeys.SB_TAP_WIFI,
+                PrefKeys.SHADE_LAG_FIX,
                 PrefKeys.SUMMARY_BACKEND,
                 PrefKeys.SYSTEM_DISABLE_FLAG_SECURE, PrefKeys.SYSTEM_DISABLE_TELEMETRY,
                 PrefKeys.SYSTEM_GBOARD_RAMBLER,

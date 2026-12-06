@@ -404,6 +404,7 @@ public class HookEntry extends XposedModule {
                     StatusBarHeightHook.installLive(this, cl);
                     AppLockHook.install(this, cl);
                     PdBypassHook.install(this, cl);
+                    ShadeLagFixHook.install(this, cl);
                     AodClockWeightHook.install(this, cl);
                     reportHookStatus("systemui", true);
                 } else {

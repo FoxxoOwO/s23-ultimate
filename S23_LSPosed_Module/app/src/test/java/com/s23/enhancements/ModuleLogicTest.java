@@ -533,7 +533,7 @@ public class ModuleLogicTest {
             assertTrue(f.getName(), v.startsWith("pref_"));
             assertTrue("duplicate " + v, values.add(v));
         }
-        assertEquals(94, values.size());
+        assertEquals(95, values.size());
         assertTrue(values.contains(PrefKeys.SB_LONG_PREFIX));
         assertTrue(values.contains(PrefKeys.SB_TAP_PREFIX));
     }
@@ -596,6 +596,30 @@ public class ModuleLogicTest {
                 RestartRequirements.forKey(PrefKeys.NETWORK_MODE_UNLOCK);
         assertEquals(RestartRequirements.Kind.PACKAGES, netMode.kind);
         assertTrue(netMode.packages.contains("com.android.settings"));
+    }
+
+    @Test
+    public void testShadeLagFixPolicy() {
+        assertEquals(2, ShadeLagFixPolicy.effectiveStepX(2, ShadeLagFixPolicy.LEGACY_STEP_X, false));
+        assertEquals(10, ShadeLagFixPolicy.effectiveStepX(2, ShadeLagFixPolicy.LEGACY_STEP_X, true));
+        assertEquals(14, ShadeLagFixPolicy.effectiveStepX(14, ShadeLagFixPolicy.LEGACY_STEP_X, true));
+
+        assertTrue(ShadeLagFixPolicy.shouldRedrawWave(1_000_000L, 0L, 60));
+        assertTrue(ShadeLagFixPolicy.shouldRedrawWave(1_000_000L, 2_000_000L, 60));
+        assertFalse(ShadeLagFixPolicy.shouldRedrawWave(10_000_000L, 2_000_000L, 60));
+        assertTrue(ShadeLagFixPolicy.shouldRedrawWave(18_000_000L, 2_000_000L, 60));
+
+        assertTrue(ShadeLagFixPolicy.isCacheableTileUri("content", null));
+        assertFalse(ShadeLagFixPolicy.isCacheableTileUri("content", "10@"));
+        assertFalse(ShadeLagFixPolicy.isCacheableTileUri("file", null));
+
+        assertFalse(MainActivity.defaultFor(MainActivity.KEY_SHADE_LAG_FIX));
+        Set<String> booleans = new HashSet<>(Arrays.asList(ShadeLagFixPolicy.PREF_ENABLED));
+        Map<String, Object> raw = new LinkedHashMap<>();
+        raw.put(ShadeLagFixPolicy.PREF_ENABLED, true);
+        Map<String, Object> validated = SettingsImportValidator.validate(
+                raw, booleans, new HashSet<String>(), new HashSet<String>());
+        assertEquals(Boolean.TRUE, validated.get(ShadeLagFixPolicy.PREF_ENABLED));
     }
 
     /** Walks up from the Gradle test working directory to the {@code src/main/java} tree. */

@@ -29,16 +29,64 @@
     <string name="desc_camera_zoom_rocker">Zobrazí na obrazovce posuvník zoomu (rocker) při natáčení videa, takže zoom jde měnit bez tlačítek objektivů.</string>
     <string name="desc_camera_skip_postproc">Odemkne přepínač Přeskočit post-procesing přímo v Nastavení fotoaparátu (pouze statické fotky; video není ovlivněno). Pokud je zde vypnuto, přepínač se skryje a do post-procesingu se nezasahuje.</string>
     <string name="folder_back">← Zpět</string>
-    <string name="folder_device">Zařízení a oprávnění</string>
-    <string name="folder_device_sum">Informace o zařízení, oprávnění, diagnostika hooků, backend shrnutí a soubory modelů</string>
+    <string name="folder_connections">Připojení</string>
+    <string name="folder_statusbar">Stavový řádek</string>
+    <string name="folder_lockscreen">Zamykací obrazovka a AOD</string>
+    <string name="folder_recents">Nedávné</string>
+    <string name="folder_advanced">Rozšířené funkce</string>
+    <string name="folder_backup">Restart a záloha</string>
+    <string name="folder_update">Aktualizace softwaru</string>
+    <string name="folder_device">O modulu</string>
+    <string name="folder_device_sum">Informace o zařízení, oprávnění, Shizuku a diagnostika hooků</string>
     <string name="folder_camera">Fotoaparát</string>
-    <string name="folder_camera_sum">Přepínače fotoaparátu, rozlišení a post-processing</string>
-    <string name="folder_display">Displej a uzamčení</string>
-    <string name="folder_display_sum">Režim displeje, časové limity, AOD a widgety na uzamčené obrazovce</string>
-    <string name="folder_notifications">Notifikace a stavová lišta</string>
-    <string name="folder_notifications_sum">Ikony stavové lišty, klepnutí, chování notifikací a shrnutí</string>
-    <string name="folder_system">Systém a údržba</string>
-    <string name="folder_system_sum">Detail baterie, systémové úpravy, aktualizace a záloha nastavení</string>
+    <string name="folder_camera_sum">Video, objektivy, kvalita JPEG a post-processing</string>
+    <string name="folder_display">Displej</string>
+    <string name="folder_display_sum">Režim displeje, časové limity, AOD a widgety</string>
+    <string name="folder_notifications">Oznámení</string>
+    <string name="folder_notifications_sum">Stavový řádek, gesta, oznámení, roletka a Nedávné</string>
+    <string name="folder_battery">Baterie</string>
+    <string name="folder_battery_sum">Aktuální údaje, PD Bypass, obnovovací frekvence a Doze</string>
+    <string name="folder_applock">Zámek aplikací</string>
+    <string name="folder_applock_sum">Zamykání vybraných aplikací biometrikou nebo zámkem</string>
+    <string name="folder_ai">Galaxy AI a shrnutí</string>
+    <string name="folder_ai_sum">Shrnutí oznámení a souborů, backend a nastavení API</string>
+    <string name="folder_system">Systém</string>
+    <string name="folder_system_sum">Hovory, Wi-Fi a CSC, soukromí, restarty a záloha</string>
+
+    <!-- Hero a vyhledávání -->
+    <string name="hero_status_active">LSPosed aktivní</string>
+    <string name="hero_status_inactive">LSPosed neaktivní</string>
+    <string name="search_hint">Hledat</string>
+    <string name="search_title">Hledat v nastavení</string>
+    <string name="search_no_results">Žádná odpovídající nastavení</string>
+    <string name="sec_updates">Aktualizace</string>
+
+    <!-- Subcategories -->
+    <string name="sub_display_screen">Obrazovka a barvy</string>
+    <string name="sub_display_screen_sum">Venkovní režim, profil, limity, písma a ovládání jednou rukou</string>
+    <string name="sub_display_lockscreen">Zamykací obrazovka a AOD</string>
+    <string name="sub_display_lockscreen_sum">Řádky widgetů, údaje o nabíjení a styl hodin AOD</string>
+    <string name="sub_notif_statusbar">Stavový řádek</string>
+    <string name="sub_notif_statusbar_sum">Ikony, rozestupy, šířka pilulky, výška lišty a rychlost sítě</string>
+    <string name="sub_notif_gestures">Gesta na stavovém řádku</string>
+    <string name="sub_notif_gestures_sum">Dvojité poklepání, vibrace a akce klepnutí / podržení</string>
+    <string name="sub_notif_shade">Oznámení a roletka</string>
+    <string name="sub_notif_shade_sum">Rozbalování oznámení, tiché skupiny a ShadeSwitch lag fix</string>
+    <string name="sub_notif_recents">Nabídka Nedávných</string>
+    <string name="sub_notif_recents_sum">Další akce v nabídce nedávných aplikací</string>
+    <string name="sub_camera_video">Video a objektivy</string>
+    <string name="sub_camera_video_sum">Log profil, objektivy ve 4K60, 4K120, 24 fps, zoom a blesk</string>
+    <string name="sub_camera_photo">Fotky a zpracování</string>
+    <string name="sub_camera_photo_sum">100% kvalita JPEG, zvuk závěrky a post-processing</string>
+    <string name="sec_ai_summaries">Shrnutí</string>
+    <string name="sec_battery_status">Stav baterie</string>
+    <string name="sub_system_connectivity">Hovory, Wi-Fi a CSC</string>
+    <string name="sub_system_connectivity_sum">Nahrávání hovorů, hesla Wi-Fi, 6 GHz, CSC, Wallet a ADB</string>
+    <string name="sub_system_tweaks">Soukromí a systémové úpravy</string>
+    <string name="sub_system_tweaks_sum">FLAG_SECURE, telemetrie, sdílení APK, Vulkan a Gboard</string>
+    <string name="sub_system_maintenance">Aktualizace, restarty a záloha</string>
+    <string name="sub_system_maintenance_sum">Aktualizace aplikace, restart patchovaných aplikací a záloha</string>
+    <string name="sec_maintenance">Aktualizace a restarty</string>
     <string name="tile_adb_label">ADB</string>
     <string name="tile_adb_on">ADB zapnuté</string>
     <string name="tile_adb_off">ADB vypnuté</string>
@@ -440,6 +488,8 @@
     <string name="desc_notif_groups_one_tap">Rozbalení skupiny oznámení zároveň otevře všechna vnořená oznámení.</string>
     <string name="title_notif_keep_silent_small">Ponechat tichá oznámení sbalená</string>
     <string name="desc_notif_keep_silent_small">Zachová tichá oznámení a oznámení s nízkou prioritou sbalená.</string>
+    <string name="title_shade_lag_fix">Oprava sekání rychlého panelu (ShadeSwitch)</string>
+    <string name="desc_shade_lag_fix">Snižuje sekání rychlého panelu a přehrávače médií (stepX vlnky, limit 60 fps pro vlnku, cache barev alb a ikon QuickStar). Přepíná se živě po jednom restartu SystemUI.</string>
 
     <!-- Restart SystemUI & Auto-Updater -->
     <string name="row_restart_systemui">Restartovat SystemUI</string>
@@ -521,4 +571,9 @@
     <string name="diag_hooks_last_error">Poslední chyba: %1$s</string>
     <string name="diag_scs_missing">Identita SCS (Samsung Account přes Notes): chybí – otevřete Notes a spusťte cloudové shrnutí, pak zkontrolujte znovu</string>
     <string name="diag_scs_age">Identita SCS (Samsung Account přes Notes): zachycena před %1$d min</string>
+
+    <!-- O aplikaci -->
+    <string name="about_made_by">Made by FoxxoOwO ❤️</string>
+    <string name="about_github_title">GitHub repozitář</string>
+    <string name="about_github_url">https://github.com/FoxxoOwO/s23-ultimate</string>
 </resources>

@@ -95,7 +95,7 @@ public final class PdBypassController {
         nm.createNotificationChannel(channel);
 
         Intent openIntent = new Intent(ctx, MainActivity.class);
-        openIntent.putExtra(MainActivity.EXTRA_FOLDER, MainActivity.FOLDER_SYSTEM);
+        openIntent.putExtra(MainActivity.EXTRA_FOLDER, MainActivity.FOLDER_BATTERY);
         openIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent contentPi = PendingIntent.getActivity(
                 ctx, 0, openIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);

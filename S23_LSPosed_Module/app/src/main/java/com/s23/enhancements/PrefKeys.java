@@ -86,6 +86,7 @@ public final class PrefKeys {
     public static final String SB_TAP_VIBRATE = "pref_sb_tap_vibrate";
     public static final String SB_TAP_VIBRATE_STRENGTH = "pref_sb_tap_vibrate_strength";
     public static final String SB_TAP_WIFI = "pref_sb_tap_wifi";
+    public static final String SHADE_LAG_FIX = "pref_shade_lag_fix";
     public static final String SUMMARY_BACKEND = "pref_summary_backend";
     public static final String SYSTEM_APP_INFO_DETAILS = "pref_system_app_info_details";
     public static final String SYSTEM_BATTERY_INFO = "pref_system_battery_info";

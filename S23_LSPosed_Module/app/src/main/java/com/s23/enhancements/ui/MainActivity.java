@@ -18,23 +18,42 @@ import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
+import android.os.Parcelable;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.MenuItem;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.ArrayAdapter;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.ActionBar;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.Toolbar;
 import androidx.preference.Preference;
 import androidx.preference.PreferenceCategory;
 import androidx.preference.PreferenceFragmentCompat;
+import androidx.preference.PreferenceGroup;
 import androidx.preference.PreferenceScreen;
 import androidx.preference.SwitchPreferenceCompat;
+import androidx.recyclerview.widget.RecyclerView;
 
+import com.google.android.material.appbar.AppBarLayout;
 import com.google.android.material.appbar.CollapsingToolbarLayout;
 import com.s23.enhancements.CcFeatureUnlock;
 import com.s23.enhancements.PrefKeys;
@@ -54,6 +73,7 @@ import com.s23.enhancements.LocalSummaryProvider;
 import com.s23.enhancements.OneHandedModeHook;
 import com.s23.enhancements.PatchedAppRestarter;
 import com.s23.enhancements.PdBypassPolicy;
+import com.s23.enhancements.ShadeLagFixPolicy;
 import com.s23.enhancements.SummaryBackend;
 import com.s23.enhancements.IGrantService;
 import com.s23.enhancements.PermissionGuard;
@@ -62,6 +82,7 @@ import com.s23.enhancements.SamsungWalletCscHook;
 import com.s23.enhancements.SettingsImportValidator;
 import com.s23.enhancements.SettingsMirror;
 import com.s23.enhancements.StatusBarActions;
+import com.s23.enhancements.ui.oneui.OneUiCategoryIcon;
 import com.s23.enhancements.ui.oneui.OneUiDialog;
 
 import java.io.BufferedReader;
@@ -73,10 +94,13 @@ import java.io.OutputStream;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.io.File;
+import java.text.Normalizer;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -198,6 +222,7 @@ public class MainActivity extends AppCompatActivity {
     public static final String KEY_NOTIF_AUTO_EXPAND = PrefKeys.NOTIF_AUTO_EXPAND;
     public static final String KEY_NOTIF_GROUPS_ONE_TAP = PrefKeys.NOTIF_EXPAND_GROUPS_ONE_TAP;
     public static final String KEY_NOTIF_KEEP_SILENT_SMALL = PrefKeys.NOTIF_KEEP_SILENT_SMALL;
+    public static final String KEY_SHADE_LAG_FIX = ShadeLagFixPolicy.PREF_ENABLED;
 
     private static final int[] SCREEN_MODE_VALUES = {4, 3, 0, 1, 2};
     private static final long[] SCREEN_TIMEOUT_VALUES = {
@@ -253,6 +278,7 @@ public class MainActivity extends AppCompatActivity {
     public static final String EXTRA_FOLDER = "com.s23.enhancements.extra.FOLDER";
     public static final String FOLDER_DISPLAY = "display";
     public static final String FOLDER_SYSTEM = "system";
+    public static final String FOLDER_BATTERY = "battery";
 
     private static final String[] ALL_KEYS = {
             KEY_CAMERA_LOG_VIDEO, KEY_CAMERA_4K60_LENSES, KEY_CAMERA_4K120_SLOWMO, KEY_CAMERA_FRONT_4K60,
@@ -280,7 +306,8 @@ public class MainActivity extends AppCompatActivity {
             KEY_SB_NET_SPEED, KEY_SB_NET_SPEED_AUTO_HIDE,
             KEY_SB_DOUBLE_TAP_SLEEP, KEY_SB_TAP_VIBRATE,
             KEY_SB_HIDE_BATTERY_PCT,
-            KEY_NOTIF_AUTO_EXPAND, KEY_NOTIF_GROUPS_ONE_TAP, KEY_NOTIF_KEEP_SILENT_SMALL
+            KEY_NOTIF_AUTO_EXPAND, KEY_NOTIF_GROUPS_ONE_TAP, KEY_NOTIF_KEEP_SILENT_SMALL,
+            KEY_SHADE_LAG_FIX
     };
 
     private static final String[] ALL_INT_KEYS = {
@@ -327,6 +354,10 @@ public class MainActivity extends AppCompatActivity {
     };
 
     private SharedPreferences mPrefs;
+    private AppBarLayout mAppBar;
+    private CollapsingToolbarLayout mCollapsingToolbar;
+    private View mSearchPill;
+    private boolean mAppBarExpanded = true;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -357,11 +388,21 @@ public class MainActivity extends AppCompatActivity {
             });
         }
 
-        CollapsingToolbarLayout collapsing = findViewById(R.id.collapsing_toolbar);
-        if (collapsing != null) {
-            collapsing.setTitle(getString(R.string.app_name));
-            collapsing.seslSetSubtitle(getString(R.string.app_subtitle));
+        mAppBar = findViewById(R.id.app_bar);
+        if (mAppBar != null) {
+            mAppBar.addOnOffsetChangedListener((appBarLayout, verticalOffset) ->
+                    mAppBarExpanded = (verticalOffset == 0));
         }
+        mCollapsingToolbar = findViewById(R.id.collapsing_toolbar);
+        mSearchPill = findViewById(R.id.search_pill);
+        if (mSearchPill != null) {
+            mSearchPill.setOnClickListener(v -> {
+                SettingsFragment fragment = (SettingsFragment) getSupportFragmentManager()
+                        .findFragmentById(R.id.settings_container);
+                if (fragment != null) fragment.openSearchDialog();
+            });
+        }
+        updateHeader(getString(R.string.app_name), false);
 
         mPrefs = getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
         // Earlier releases mirrored AI config (including the plaintext API key) into the
@@ -397,6 +438,40 @@ public class MainActivity extends AppCompatActivity {
             Shizuku.requestPermission(REQ_SHIZUKU);
         }
         AppUpdater.checkOnStartup(this, mPrefs);
+    }
+
+    boolean isAppBarExpanded() {
+        return mAppBarExpanded;
+    }
+
+    void updateHeader(CharSequence title, boolean showBack) {
+        updateHeader(title, showBack, true);
+    }
+
+    void updateHeader(CharSequence title, boolean showBack, boolean expandAppBar) {
+        if (mCollapsingToolbar != null) {
+            mCollapsingToolbar.setTitle(title != null ? title : getString(R.string.app_name));
+            mCollapsingToolbar.seslSetSubtitle(null);
+        }
+        if (mSearchPill != null) {
+            mSearchPill.setVisibility(showBack ? View.GONE : View.VISIBLE);
+        }
+        ActionBar ab = getSupportActionBar();
+        if (ab != null) {
+            ab.setDisplayHomeAsUpEnabled(showBack);
+        }
+        if (mAppBar != null) {
+            mAppBar.setExpanded(expandAppBar, false);
+        }
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(MenuItem item) {
+        if (item.getItemId() == android.R.id.home) {
+            getOnBackPressedDispatcher().onBackPressed();
+            return true;
+        }
+        return super.onOptionsItemSelected(item);
     }
 
     @Override
@@ -1279,7 +1354,8 @@ public class MainActivity extends AppCompatActivity {
                 || KEY_DISPLAY_ONEHAND_BLACK_BG.equals(key)
                 || KEY_BATTERY_PD_BYPASS.equals(key)
                 || KEY_BATTERY_FORCE_DOZE.equals(key)
-                || KEY_SYSTEM_VULKAN_RENDERER.equals(key)) {
+                || KEY_SYSTEM_VULKAN_RENDERER.equals(key)
+                || KEY_SHADE_LAG_FIX.equals(key)) {
             return false;
         }
         return true;
@@ -1341,9 +1417,18 @@ public class MainActivity extends AppCompatActivity {
         private SwitchPreferenceCompat mPdBypassSwitch;
         private Preference mPsmRateRow;
         private Preference mDozeExclusionsRow;
+        private Preference mHeroPref;
         private PreferenceScreen mRootScreen;
-        private PreferenceScreen mDeviceScreen, mAiApiScreen, mCameraScreen;
-        private PreferenceScreen mDisplayScreen, mNotificationsScreen, mSystemScreen;
+        private PreferenceScreen mConnectionsScreen, mAiScreen, mAiApiScreen;
+        private PreferenceScreen mNotificationsScreen, mStatusBarScreen;
+        private PreferenceScreen mDisplayScreen, mBatteryScreen;
+        private PreferenceScreen mLockScreenScreen, mCameraScreen, mRecentsScreen;
+        private PreferenceScreen mAppLockScreen;
+        private PreferenceScreen mAdvancedScreen, mBackupScreen;
+        private PreferenceScreen mUpdateScreen, mDeviceScreen;
+        private final ArrayDeque<PreferenceScreen> mNavStack = new ArrayDeque<>();
+        private final Map<PreferenceScreen, Parcelable> mScrollStates = new IdentityHashMap<>();
+        private final Map<PreferenceScreen, Boolean> mAppBarExpandedStates = new IdentityHashMap<>();
         private Preference mSbVibrateStrengthRow;
 
         private final BroadcastReceiver mBatteryReceiver = new BroadcastReceiver() {
@@ -1367,9 +1452,8 @@ public class MainActivity extends AppCompatActivity {
                     new OnBackPressedCallback(true) {
                         @Override
                         public void handleOnBackPressed() {
-                            PreferenceScreen current = getPreferenceScreen();
-                            if (current != null && current != mRootScreen) {
-                                navigateTo(mRootScreen);
+                            if (!mNavStack.isEmpty()) {
+                                popScreen();
                             } else {
                                 setEnabled(false);
                                 requireActivity().onBackPressed();
@@ -1377,36 +1461,119 @@ public class MainActivity extends AppCompatActivity {
                         }
                     });
 
-            mDeviceScreen = folder(screen, ctx,
-                    R.string.folder_device, R.string.folder_device_sum);
-            addDeviceSection(mDeviceScreen, ctx);
+            // Card 0: Hero module status card (matches Samsung Account header card)
+            PreferenceCategory heroGroup = groupCard(screen, ctx);
+            mHeroPref = new Preference(ctx);
+            mHeroPref.setLayoutResource(R.layout.pref_oneui_hero);
+            mHeroPref.setPersistent(false);
+            mHeroPref.setIconSpaceReserved(false);
+            mHeroPref.setTitle(R.string.app_name);
+            refreshHeroSummary(ctx);
+            mHeroPref.setOnPreferenceClickListener(p -> {
+                pushScreen(mDeviceScreen);
+                return true;
+            });
+            heroGroup.addPreference(mHeroPref);
 
-            mAiApiScreen = folder(screen, ctx,
-                    R.string.folder_ai_api, R.string.folder_ai_api_sum);
+            // Card 1: Connections
+            PreferenceCategory connGroup = groupCard(screen, ctx);
+            mConnectionsScreen = folder(connGroup, ctx,
+                    R.string.folder_connections, 0,
+                    R.drawable.ic_cat_connections, OneUiCategoryIcon.BLUE);
+            addConnectivitySection(mConnectionsScreen, ctx);
+
+            // Card 2: AI, Notifications, Status bar
+            PreferenceCategory aiNotifGroup = groupCard(screen, ctx);
+            mAiScreen = folder(aiNotifGroup, ctx,
+                    R.string.folder_ai, 0,
+                    R.drawable.ic_cat_ai, OneUiCategoryIcon.INDIGO);
+            addAiSummarySection(mAiScreen, ctx);
+            PreferenceCategory aiApiCard = groupCard(mAiScreen, ctx);
+            mAiApiScreen = folder(aiApiCard, ctx,
+                    R.string.folder_ai_api, R.string.folder_ai_api_sum, 0, 0);
             AiApiSettings.add(mAiApiScreen, ctx, prefs());
 
-            mCameraScreen = folder(screen, ctx,
-                    R.string.folder_camera, R.string.folder_camera_sum);
-            addCameraSection(mCameraScreen, ctx);
-
-            mDisplayScreen = folder(screen, ctx,
-                    R.string.folder_display, R.string.folder_display_sum);
-            addDisplaySection(mDisplayScreen, ctx);
-            addLockScreenSection(mDisplayScreen, ctx);
-
-            mNotificationsScreen = folder(screen, ctx,
-                    R.string.folder_notifications, R.string.folder_notifications_sum);
-            addStatusBarSection(mNotificationsScreen, ctx);
-            addStatusBarTapsSection(mNotificationsScreen, ctx);
+            mNotificationsScreen = folder(aiNotifGroup, ctx,
+                    R.string.folder_notifications, 0,
+                    R.drawable.ic_cat_notifications, OneUiCategoryIcon.ORANGE);
             addNotificationsSection(mNotificationsScreen, ctx);
-            addRecentsSection(mNotificationsScreen, ctx);
 
-            mSystemScreen = folder(screen, ctx,
-                    R.string.folder_system, R.string.folder_system_sum);
-            addBatterySection(mSystemScreen, ctx);
-            addAppLockSection(mSystemScreen, ctx);
-            addSystemSection(mSystemScreen, ctx);
-            addBackupSection(mSystemScreen, ctx);
+            mStatusBarScreen = folder(aiNotifGroup, ctx,
+                    R.string.folder_statusbar, 0,
+                    R.drawable.ic_cat_statusbar, OneUiCategoryIcon.PURPLE);
+            PreferenceCategory statusBarGroup = groupCard(mStatusBarScreen, ctx);
+            PreferenceScreen statusBarSubScreen = folder(statusBarGroup, ctx,
+                    R.string.sub_notif_statusbar, R.string.sub_notif_statusbar_sum, 0, 0);
+            addStatusBarSection(statusBarSubScreen, ctx);
+            PreferenceScreen statusTapsSubScreen = folder(statusBarGroup, ctx,
+                    R.string.sub_notif_gestures, R.string.sub_notif_gestures_sum, 0, 0);
+            addStatusBarTapsSection(statusTapsSubScreen, ctx);
+
+            // Card 3: Display & Battery (Samsung One UI pairing)
+            PreferenceCategory displayBatteryGroup = groupCard(screen, ctx);
+            mDisplayScreen = folder(displayBatteryGroup, ctx,
+                    R.string.folder_display, 0,
+                    R.drawable.ic_sun, OneUiCategoryIcon.LIME);
+            addDisplaySection(mDisplayScreen, ctx);
+
+            mBatteryScreen = folder(displayBatteryGroup, ctx,
+                    R.string.folder_battery, 0,
+                    R.drawable.ic_cat_battery, OneUiCategoryIcon.GREEN);
+            addBatterySection(mBatteryScreen, ctx);
+
+            // Card 4: Lock screen, Camera & Recents
+            PreferenceCategory lockCameraGroup = groupCard(screen, ctx);
+            mLockScreenScreen = folder(lockCameraGroup, ctx,
+                    R.string.folder_lockscreen, 0,
+                    R.drawable.ic_cat_lockscreen, OneUiCategoryIcon.BLUE);
+            addLockScreenSection(mLockScreenScreen, ctx);
+
+            mCameraScreen = folder(lockCameraGroup, ctx,
+                    R.string.folder_camera, 0,
+                    R.drawable.ic_cat_camera, OneUiCategoryIcon.PINK);
+            PreferenceCategory cameraGroup = groupCard(mCameraScreen, ctx);
+            PreferenceScreen camVideoSubScreen = folder(cameraGroup, ctx,
+                    R.string.sub_camera_video, R.string.sub_camera_video_sum, 0, 0);
+            addCameraVideoSection(camVideoSubScreen, ctx);
+            PreferenceScreen camPhotoSubScreen = folder(cameraGroup, ctx,
+                    R.string.sub_camera_photo, R.string.sub_camera_photo_sum, 0, 0);
+            addCameraPhotoSection(camPhotoSubScreen, ctx);
+
+            mRecentsScreen = folder(lockCameraGroup, ctx,
+                    R.string.folder_recents, 0,
+                    R.drawable.ic_cat_recents, OneUiCategoryIcon.SKY);
+            addRecentsSection(mRecentsScreen, ctx);
+
+            // Card 5: Security (App Lock)
+            PreferenceCategory securityGroup = groupCard(screen, ctx);
+            mAppLockScreen = folder(securityGroup, ctx,
+                    R.string.folder_applock, 0,
+                    R.drawable.ic_cat_security, OneUiCategoryIcon.INDIGO);
+            addAppLockSection(mAppLockScreen, ctx);
+
+            // Card 6: Advanced features & Backup / restarts
+            PreferenceCategory advancedGroup = groupCard(screen, ctx);
+            mAdvancedScreen = folder(advancedGroup, ctx,
+                    R.string.folder_advanced, 0,
+                    R.drawable.ic_cat_system, OneUiCategoryIcon.AMBER);
+            addTweaksSection(mAdvancedScreen, ctx);
+
+            mBackupScreen = folder(advancedGroup, ctx,
+                    R.string.folder_backup, 0,
+                    R.drawable.ic_cat_backup, OneUiCategoryIcon.TEAL);
+            addRestartAndBackupSection(mBackupScreen, ctx);
+
+            // Card 7: Software update & About module (Samsung One UI bottom card)
+            PreferenceCategory bottomGroup = groupCard(screen, ctx);
+            mUpdateScreen = folder(bottomGroup, ctx,
+                    R.string.folder_update, 0,
+                    R.drawable.ic_cat_update, OneUiCategoryIcon.BLUE);
+            addUpdateSection(mUpdateScreen, ctx);
+
+            mDeviceScreen = folder(bottomGroup, ctx,
+                    R.string.folder_device, 0,
+                    R.drawable.ic_cat_device, OneUiCategoryIcon.SLATE);
+            addDeviceSection(mDeviceScreen, ctx);
 
             mExportLauncher = registerForActivityResult(
                     new ActivityResultContracts.CreateDocument("application/json"), this::exportSettings);
@@ -1417,18 +1584,35 @@ public class MainActivity extends AppCompatActivity {
             if (args != null) applyFolder(args.getString(EXTRA_FOLDER));
         }
 
-        /** Open a settings folder by key (used by the Quick Settings tile long-press). */
+        /** Open a settings folder by key (used by Quick Settings tile long-press / notifications). */
         void applyFolder(String key) {
             if (key == null) return;
+            mNavStack.clear();
+            setPreferenceScreen(mRootScreen);
+            if ("ai_api".equals(key) && mAiScreen != null && mAiApiScreen != null) {
+                mNavStack.push(mRootScreen);
+                mNavStack.push(mAiScreen);
+                setPreferenceScreen(mAiApiScreen);
+                host().updateHeader(mAiApiScreen.getTitle(), true);
+                return;
+            }
             PreferenceScreen target;
             if (MainActivity.FOLDER_DISPLAY.equals(key)) target = mDisplayScreen;
+            else if (MainActivity.FOLDER_BATTERY.equals(key)) target = mBatteryScreen;
+            else if ("applock".equals(key)) target = mAppLockScreen;
+            else if ("ai".equals(key)) target = mAiScreen;
             else if ("device".equals(key)) target = mDeviceScreen;
-            else if ("ai_api".equals(key)) target = mAiApiScreen;
             else if ("camera".equals(key)) target = mCameraScreen;
             else if ("notifications".equals(key)) target = mNotificationsScreen;
-            else if ("system".equals(key)) target = mSystemScreen;
+            else if ("connections".equals(key)) target = mConnectionsScreen;
+            else if ("statusbar".equals(key)) target = mStatusBarScreen;
+            else if ("lockscreen".equals(key)) target = mLockScreenScreen;
+            else if ("recents".equals(key)) target = mRecentsScreen;
+            else if ("backup".equals(key)) target = mBackupScreen;
+            else if ("update".equals(key)) target = mUpdateScreen;
+            else if (MainActivity.FOLDER_SYSTEM.equals(key) || "advanced".equals(key)) target = mAdvancedScreen;
             else target = null;
-            if (target != null) navigateTo(target);
+            if (target != null) pushScreen(target);
         }
 
         private ActivityResultLauncher<String> mExportLauncher;
@@ -1524,6 +1708,13 @@ public class MainActivity extends AppCompatActivity {
         public void onViewCreated(View view, Bundle savedInstanceState) {
             super.onViewCreated(view, savedInstanceState);
             if (getListView() != null) {
+                int bottomPad = Math.round(TypedValue.applyDimension(
+                        TypedValue.COMPLEX_UNIT_DIP, 88f, getResources().getDisplayMetrics()));
+                getListView().setPadding(
+                        getListView().getPaddingLeft(),
+                        getListView().getPaddingTop(),
+                        getListView().getPaddingRight(),
+                        bottomPad);
                 getListView().setClipToPadding(false);
             }
         }
@@ -1531,6 +1722,9 @@ public class MainActivity extends AppCompatActivity {
         @Override
         public void onResume() {
             super.onResume();
+            if (getActivity() != null) {
+                refreshHeroSummary(getActivity());
+            }
             registerBatteryReceiver();
             syncScreenModeFromSystem();
             syncScreenTimeoutFromSystem();
@@ -1579,14 +1773,64 @@ public class MainActivity extends AppCompatActivity {
             }
         }
 
+        private void saveCurrentScrollState() {
+            PreferenceScreen current = getPreferenceScreen();
+            if (current == null) return;
+            RecyclerView rv = getListView();
+            if (rv != null && rv.getLayoutManager() != null) {
+                mScrollStates.put(current, rv.getLayoutManager().onSaveInstanceState());
+            }
+            if (getActivity() instanceof MainActivity) {
+                mAppBarExpandedStates.put(current, host().isAppBarExpanded());
+            }
+        }
+
+        private void restoreScrollStateIfNeeded(PreferenceScreen target, boolean reverse) {
+            if (!reverse || target == null) return;
+            final Parcelable savedState = mScrollStates.get(target);
+            if (savedState == null) return;
+            final RecyclerView rv = getListView();
+            if (rv != null) {
+                rv.post(() -> {
+                    RecyclerView.LayoutManager lm = rv.getLayoutManager();
+                    if (lm != null) {
+                        lm.onRestoreInstanceState(savedState);
+                    }
+                });
+            }
+        }
+
+        private void pushScreen(PreferenceScreen target) {
+            if (target == null) return;
+            PreferenceScreen current = getPreferenceScreen();
+            if (current == target) return;
+            saveCurrentScrollState();
+            if (current != null && (mNavStack.isEmpty() || mNavStack.peek() != current)) {
+                mNavStack.push(current);
+            }
+            navigateTo(target, false);
+        }
+
+        private void popScreen() {
+            if (mNavStack.isEmpty()) return;
+            PreferenceScreen parent = mNavStack.pop();
+            navigateTo(parent, true);
+        }
+
         /** Short cross-fade with a directional slide when switching between preference screens. */
-        private void navigateTo(final PreferenceScreen target) {
+        private void navigateTo(final PreferenceScreen target, final boolean reverse) {
+            CharSequence title = target == mRootScreen
+                    ? getString(R.string.app_name)
+                    : target.getTitle();
+            Boolean savedExpanded = reverse ? mAppBarExpandedStates.get(target) : null;
+            boolean expandAppBar = !reverse || savedExpanded == null || savedExpanded;
+            host().updateHeader(title, target != mRootScreen, expandAppBar);
             View view = getView();
             if (view == null || !isAdded()) {
                 setPreferenceScreen(target);
+                restoreScrollStateIfNeeded(target, reverse);
                 return;
             }
-            boolean toRoot = (target == mRootScreen);
             float distance = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 24f,
                     getResources().getDisplayMetrics());
             view.animate().cancel();
@@ -1594,13 +1838,14 @@ public class MainActivity extends AppCompatActivity {
             view.setTranslationX(0f);
             view.animate()
                     .alpha(0f)
-                    .translationX(toRoot ? distance : -distance)
+                    .translationX(reverse ? distance : -distance)
                     .setDuration(110)
                     .withEndAction(() -> {
                         if (!isAdded()) return;
                         setPreferenceScreen(target);
+                        restoreScrollStateIfNeeded(target, reverse);
                         view.setAlpha(0f);
-                        view.setTranslationX(toRoot ? -distance : distance);
+                        view.setTranslationX(reverse ? -distance : distance);
                         view.animate()
                                 .alpha(1f)
                                 .translationX(0f)
@@ -1610,29 +1855,218 @@ public class MainActivity extends AppCompatActivity {
                     .start();
         }
 
-        private PreferenceScreen folder(PreferenceScreen parent, Context ctx,
-                                        int titleRes, int summaryRes) {
+        private PreferenceCategory groupCard(PreferenceScreen screen, Context ctx) {
+            PreferenceCategory cat = new PreferenceCategory(ctx);
+            screen.addPreference(cat);
+            return cat;
+        }
+
+        private void refreshHeroSummary(Context ctx) {
+            if (mHeroPref == null) return;
+            boolean hooksActive = !HookDiagnostics.summary(ctx)
+                    .equals(ctx.getString(R.string.diag_hooks_none));
+            String status = ctx.getString(hooksActive
+                    ? R.string.hero_status_active
+                    : R.string.hero_status_inactive);
+            mHeroPref.setSummary("v" + AppUpdater.getCurrentVersion(ctx) + " • " + status);
+        }
+
+        private PreferenceScreen folder(PreferenceGroup parent, Context ctx,
+                                        int titleRes, int summaryRes,
+                                        int iconRes, int badgeColor) {
             PreferenceScreen folder = getPreferenceManager().createPreferenceScreen(ctx);
             folder.setTitle(titleRes);
-            folder.setSummary(summaryRes);
-            folder.setIconSpaceReserved(false);
+            if (summaryRes != 0) {
+                folder.setSummary(summaryRes);
+            }
+            if (iconRes != 0) {
+                folder.setIconSpaceReserved(true);
+                folder.setIcon(OneUiCategoryIcon.create(ctx, iconRes, badgeColor));
+            } else {
+                folder.setIconSpaceReserved(false);
+            }
             folder.setOnPreferenceClickListener(p -> {
-                navigateTo(folder);
+                pushScreen(folder);
                 return true;
             });
-
-            Preference back = new Preference(ctx);
-            back.setTitle(R.string.folder_back);
-            back.setPersistent(false);
-            back.setIconSpaceReserved(false);
-            back.setOnPreferenceClickListener(p -> {
-                navigateTo(mRootScreen);
-                return true;
-            });
-            folder.addPreference(back);
-
             parent.addPreference(folder);
             return folder;
+        }
+
+        private static final class SearchEntry {
+            final String title;
+            final String summary;
+            final String breadcrumb;
+            final String normText;
+            final PreferenceScreen targetScreen;
+            final List<PreferenceScreen> ancestors;
+
+            SearchEntry(String title, String summary, String breadcrumb,
+                        PreferenceScreen targetScreen, List<PreferenceScreen> ancestors) {
+                this.title = title;
+                this.summary = summary;
+                this.breadcrumb = breadcrumb;
+                this.targetScreen = targetScreen;
+                this.ancestors = ancestors;
+                this.normText = normalizeSearch(title + " " + summary + " " + breadcrumb);
+            }
+        }
+
+        private static String normalizeSearch(String text) {
+            if (text == null) return "";
+            String decomposed = Normalizer.normalize(text, Normalizer.Form.NFD);
+            return decomposed.replaceAll("\\p{M}+", "").toLowerCase(Locale.ROOT);
+        }
+
+        private void collectSearchEntries(PreferenceGroup group, PreferenceScreen ownerScreen,
+                                          List<PreferenceScreen> parentChain, String breadcrumb,
+                                          List<SearchEntry> out) {
+            if (group == null) return;
+            for (int i = 0; i < group.getPreferenceCount(); i++) {
+                Preference p = group.getPreference(i);
+                if (p == mHeroPref) continue;
+                if (p instanceof PreferenceCategory) {
+                    collectSearchEntries((PreferenceCategory) p, ownerScreen, parentChain, breadcrumb, out);
+                    continue;
+                }
+                CharSequence rawTitle = p.getTitle();
+                String title = rawTitle == null ? "" : rawTitle.toString().trim();
+                CharSequence rawSummary = p.getSummary();
+                String summary = rawSummary == null ? "" : rawSummary.toString().trim();
+                if (p instanceof PreferenceScreen) {
+                    PreferenceScreen child = (PreferenceScreen) p;
+                    List<PreferenceScreen> childAncestors = new ArrayList<>(parentChain);
+                    if (ownerScreen != null) childAncestors.add(ownerScreen);
+                    if (!title.isEmpty()) {
+                        String crumb = breadcrumb.isEmpty() ? title : (breadcrumb + " > " + title);
+                        out.add(new SearchEntry(title, summary, crumb, child, childAncestors));
+                        collectSearchEntries(child, child, childAncestors, crumb, out);
+                    } else {
+                        collectSearchEntries(child, child, childAncestors, breadcrumb, out);
+                    }
+                    continue;
+                }
+                if (!p.isSelectable() || title.isEmpty()) continue;
+                if (ownerScreen != null) {
+                    out.add(new SearchEntry(title, summary, breadcrumb, ownerScreen, parentChain));
+                }
+            }
+        }
+
+        void openSearchDialog() {
+            if (!isAdded() || mRootScreen == null) return;
+            Context ctx = requireContext();
+            List<SearchEntry> allEntries = new ArrayList<>();
+            collectSearchEntries(mRootScreen, mRootScreen, Collections.emptyList(), "", allEntries);
+
+            List<SearchEntry> visibleEntries = new ArrayList<>(allEntries);
+            float density = ctx.getResources().getDisplayMetrics().density;
+            int padH = Math.round(20f * density);
+            int padTop = Math.round(12f * density);
+            int padBot = Math.round(8f * density);
+
+            LinearLayout container = new LinearLayout(ctx);
+            container.setOrientation(LinearLayout.VERTICAL);
+            container.setPadding(padH, padTop, padH, padBot);
+
+            EditText input = new EditText(ctx);
+            input.setHint(R.string.search_hint);
+            input.setSingleLine(true);
+            container.addView(input, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            int listHeight = Math.round(320f * density);
+            ListView listView = new ListView(ctx);
+            LinearLayout.LayoutParams listLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, listHeight);
+            listLp.topMargin = Math.round(8f * density);
+            container.addView(listView, listLp);
+
+            TextView emptyView = new TextView(ctx);
+            emptyView.setText(R.string.search_no_results);
+            emptyView.setGravity(Gravity.CENTER);
+            emptyView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+            int emptyPad = Math.round(24f * density);
+            emptyView.setPadding(emptyPad, emptyPad, emptyPad, emptyPad);
+            emptyView.setVisibility(View.GONE);
+            container.addView(emptyView, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, listHeight));
+            listView.setEmptyView(emptyView);
+
+            ArrayAdapter<SearchEntry> adapter = new ArrayAdapter<SearchEntry>(
+                    ctx, android.R.layout.simple_list_item_2, android.R.id.text1, visibleEntries) {
+                @Override
+                public View getView(int position, View convertView, ViewGroup parent) {
+                    View row = super.getView(position, convertView, parent);
+                    SearchEntry item = getItem(position);
+                    TextView t1 = row.findViewById(android.R.id.text1);
+                    TextView t2 = row.findViewById(android.R.id.text2);
+                    if (item != null) {
+                        t1.setText(item.title);
+                        t1.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+                        t2.setText(item.breadcrumb);
+                        t2.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+                    }
+                    return row;
+                }
+            };
+            listView.setAdapter(adapter);
+
+            input.addTextChangedListener(new TextWatcher() {
+                @Override
+                public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+                }
+
+                @Override
+                public void onTextChanged(CharSequence s, int start, int before, int count) {
+                    String q = normalizeSearch(s == null ? "" : s.toString().trim());
+                    visibleEntries.clear();
+                    if (q.isEmpty()) {
+                        visibleEntries.addAll(allEntries);
+                    } else {
+                        for (SearchEntry entry : allEntries) {
+                            if (entry.normText.contains(q)) {
+                                visibleEntries.add(entry);
+                            }
+                        }
+                    }
+                    adapter.notifyDataSetChanged();
+                }
+
+                @Override
+                public void afterTextChanged(Editable s) {
+                }
+            });
+
+            AlertDialog dialog = new AlertDialog.Builder(ctx)
+                    .setTitle(R.string.search_title)
+                    .setView(container)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .create();
+
+            listView.setOnItemClickListener((parent, view, position, id) -> {
+                SearchEntry picked = adapter.getItem(position);
+                dialog.dismiss();
+                if (picked != null && picked.targetScreen != null) {
+                    saveCurrentScrollState();
+                    mNavStack.clear();
+                    for (PreferenceScreen ancestor : picked.ancestors) {
+                        mNavStack.push(ancestor);
+                    }
+                    navigateTo(picked.targetScreen, false);
+                }
+            });
+
+            dialog.show();
+            input.requestFocus();
+            Window window = dialog.getWindow();
+            if (window != null) {
+                window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+            }
+            InputMethodManager imm = (InputMethodManager) ctx.getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null) {
+                imm.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT);
+            }
         }
 
         private PreferenceCategory category(PreferenceScreen screen, Context ctx, int titleRes) {
@@ -1737,7 +2171,8 @@ public class MainActivity extends AppCompatActivity {
             device.setIconSpaceReserved(false);
             cat.addPreference(device);
 
-            Preference perm = actionPref(cat, ctx, R.string.perm_title);
+            PreferenceCategory toolsCat = groupCard(screen, ctx);
+            Preference perm = actionPref(toolsCat, ctx, R.string.perm_title);
             perm.setSummary(permissionStatusSummary(ctx));
             perm.setOnPreferenceClickListener(p -> {
                 host().showPermissionDialog();
@@ -1745,7 +2180,7 @@ public class MainActivity extends AppCompatActivity {
                 return true;
             });
 
-            Preference diag = actionPref(cat, ctx, R.string.diag_hooks_title);
+            Preference diag = actionPref(toolsCat, ctx, R.string.diag_hooks_title);
             diag.setSummary(HookDiagnostics.summary(ctx));
             diag.setOnPreferenceClickListener(p -> {
                 OneUiDialog.showConfirm(
@@ -1757,6 +2192,24 @@ public class MainActivity extends AppCompatActivity {
                 p.setSummary(HookDiagnostics.summary(ctx));
                 return true;
             });
+
+            PreferenceCategory aboutCat = groupCard(screen, ctx);
+            infoPref(aboutCat, ctx, R.string.about_made_by);
+
+            Preference github = actionPref(aboutCat, ctx, R.string.about_github_title);
+            github.setSummary(R.string.about_github_url);
+            github.setOnPreferenceClickListener(p -> {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW,
+                            Uri.parse(getString(R.string.about_github_url))));
+                } catch (Throwable ignored) {
+                }
+                return true;
+            });
+        }
+
+        private void addAiSummarySection(PreferenceScreen screen, Context ctx) {
+            PreferenceCategory cat = category(screen, ctx, R.string.sec_ai_summaries);
 
             switchPref(cat, ctx, KEY_MYFILES_CLOUD_SUMMARY,
                     R.string.title_myfiles_cloud_summary,
@@ -1842,19 +2295,21 @@ public class MainActivity extends AppCompatActivity {
         }
 
         private void addBatterySection(PreferenceScreen screen, Context ctx) {
+            PreferenceCategory infoCat = category(screen, ctx, R.string.sec_battery_status);
+            mBattLevelRow = infoPref(infoCat, ctx, R.string.batt_level);
+            mBattStatusRow = infoPref(infoCat, ctx, R.string.batt_status);
+            mBattSourceRow = infoPref(infoCat, ctx, R.string.batt_source);
+            mBattRemainingRow = infoPref(infoCat, ctx, R.string.batt_remaining);
+            mBattHealthRow = infoPref(infoCat, ctx, R.string.batt_health);
+            mBattTempRow = infoPref(infoCat, ctx, R.string.batt_temp);
+            mBattVoltageRow = infoPref(infoCat, ctx, R.string.batt_voltage);
+            mBattCurrentRow = infoPref(infoCat, ctx, R.string.batt_current);
+            mBattPowerRow = infoPref(infoCat, ctx, R.string.batt_power);
+            mBattChargeRow = infoPref(infoCat, ctx, R.string.batt_charge);
+            mBattTechRow = infoPref(infoCat, ctx, R.string.batt_tech);
+            mBattProtectRow = infoPref(infoCat, ctx, R.string.batt_protect);
+
             PreferenceCategory cat = category(screen, ctx, R.string.sec_battery);
-            mBattLevelRow = infoPref(cat, ctx, R.string.batt_level);
-            mBattStatusRow = infoPref(cat, ctx, R.string.batt_status);
-            mBattSourceRow = infoPref(cat, ctx, R.string.batt_source);
-            mBattRemainingRow = infoPref(cat, ctx, R.string.batt_remaining);
-            mBattHealthRow = infoPref(cat, ctx, R.string.batt_health);
-            mBattTempRow = infoPref(cat, ctx, R.string.batt_temp);
-            mBattVoltageRow = infoPref(cat, ctx, R.string.batt_voltage);
-            mBattCurrentRow = infoPref(cat, ctx, R.string.batt_current);
-            mBattPowerRow = infoPref(cat, ctx, R.string.batt_power);
-            mBattChargeRow = infoPref(cat, ctx, R.string.batt_charge);
-            mBattTechRow = infoPref(cat, ctx, R.string.batt_tech);
-            mBattProtectRow = infoPref(cat, ctx, R.string.batt_protect);
             switchPref(cat, ctx, KEY_BATTERY_INFO, R.string.title_battery_info, R.string.desc_battery_info, true);
             mPdBypassSwitch = switchPref(cat, ctx, KEY_BATTERY_PD_BYPASS,
                     R.string.title_battery_pd_bypass, R.string.desc_battery_pd_bypass, false);
@@ -1890,19 +2345,23 @@ public class MainActivity extends AppCompatActivity {
             updateBattery(null);
         }
 
-        private void addCameraSection(PreferenceScreen screen, Context ctx) {
-            PreferenceCategory cat = category(screen, ctx, R.string.sec_camera);
+        private void addCameraVideoSection(PreferenceScreen screen, Context ctx) {
+            PreferenceCategory cat = category(screen, ctx, R.string.sub_camera_video);
             switchPref(cat, ctx, KEY_CAMERA_LOG_VIDEO, R.string.title_camera_log_video, R.string.desc_camera_log_video, true);
             switchPref(cat, ctx, KEY_CAMERA_4K60_LENSES, R.string.title_camera_4k60_lenses, R.string.desc_camera_4k60_lenses, true);
             switchPref(cat, ctx, KEY_CAMERA_4K120_SLOWMO, R.string.title_camera_4k120_slowmo, R.string.desc_camera_4k120_slowmo, true);
             switchPref(cat, ctx, KEY_CAMERA_FRONT_4K60, R.string.title_camera_front_4k60, R.string.desc_camera_front_4k60, true);
+            switchPref(cat, ctx, KEY_CAMERA_24FPS, R.string.title_camera_24fps, R.string.desc_camera_24fps, false);
+            switchPref(cat, ctx, KEY_CAMERA_ULTRAWIDE_FLASH, R.string.title_camera_ultrawide_flash, R.string.desc_camera_ultrawide_flash, false);
+            switchPref(cat, ctx, KEY_CAMERA_VIDEO_ZOOM_ROCKER, R.string.title_camera_zoom_rocker, R.string.desc_camera_zoom_rocker, false);
+        }
+
+        private void addCameraPhotoSection(PreferenceScreen screen, Context ctx) {
+            PreferenceCategory cat = category(screen, ctx, R.string.sub_camera_photo);
             switchPref(cat, ctx, KEY_CAMERA_JPEG_100, R.string.title_camera_jpeg_100, R.string.desc_camera_jpeg_100, true);
             switchPref(cat, ctx, KEY_CAMERA_SHUTTER_MUTE, R.string.title_camera_shutter_mute, R.string.desc_camera_shutter_mute, true);
             switchPref(cat, ctx, KEY_CAMERA_SKIP_POSTPROC, R.string.title_camera_skip_postproc, R.string.desc_camera_skip_postproc, false);
             switchPref(cat, ctx, KEY_CAMERA_AGGRESSIVE_SKIP, R.string.title_camera_aggressive_skip, R.string.desc_camera_aggressive_skip, false);
-            switchPref(cat, ctx, KEY_CAMERA_24FPS, R.string.title_camera_24fps, R.string.desc_camera_24fps, false);
-            switchPref(cat, ctx, KEY_CAMERA_ULTRAWIDE_FLASH, R.string.title_camera_ultrawide_flash, R.string.desc_camera_ultrawide_flash, false);
-            switchPref(cat, ctx, KEY_CAMERA_VIDEO_ZOOM_ROCKER, R.string.title_camera_zoom_rocker, R.string.desc_camera_zoom_rocker, false);
         }
 
         private void addDisplaySection(PreferenceScreen screen, Context ctx) {
@@ -2083,13 +2542,13 @@ public class MainActivity extends AppCompatActivity {
             switchPref(cat, ctx, KEY_NOTIF_AUTO_EXPAND, R.string.title_notif_auto_expand, R.string.desc_notif_auto_expand, false);
             switchPref(cat, ctx, KEY_NOTIF_GROUPS_ONE_TAP, R.string.title_notif_groups_one_tap, R.string.desc_notif_groups_one_tap, false);
             switchPref(cat, ctx, KEY_NOTIF_KEEP_SILENT_SMALL, R.string.title_notif_keep_silent_small, R.string.desc_notif_keep_silent_small, true);
+            switchPref(cat, ctx, KEY_SHADE_LAG_FIX, R.string.title_shade_lag_fix, R.string.desc_shade_lag_fix, false);
         }
 
-        private void addSystemSection(PreferenceScreen screen, Context ctx) {
-            PreferenceCategory cat = category(screen, ctx, R.string.sec_system);
+        private void addConnectivitySection(PreferenceScreen screen, Context ctx) {
+            PreferenceCategory cat = category(screen, ctx, R.string.sub_system_connectivity);
             switchPref(cat, ctx, KEY_SYSTEM_CALL_RECORDING, R.string.title_call_recording, R.string.desc_call_recording, true);
             switchPref(cat, ctx, KEY_SYSTEM_WIFI_PASSWORDS, R.string.title_wifi_passwords, R.string.desc_wifi_passwords, true);
-            switchPref(cat, ctx, KEY_SYSTEM_FLAG_SECURE, R.string.title_flag_secure, R.string.desc_flag_secure, true);
             switchPref(cat, ctx, KEY_SYSTEM_ALL_COUNTRY_ISO, R.string.title_all_country_iso, R.string.desc_all_country_iso, true);
             switchPref(cat, ctx, KEY_SYSTEM_SAMSUNG_WALLET_CSC, R.string.title_samsung_wallet_csc, R.string.desc_samsung_wallet_csc, false);
             mWalletRegionRow = actionPref(cat, ctx, R.string.row_samsung_wallet_region);
@@ -2118,11 +2577,23 @@ public class MainActivity extends AppCompatActivity {
                 return true;
             });
 
+            switchPref(cat, ctx, KEY_ADB_VPN, R.string.title_adb_vpn, R.string.desc_adb_vpn, false);
+
+            Preference adbTcp = actionPref(cat, ctx, R.string.row_adb_tcp);
+            adbTcp.setSummary(R.string.desc_adb_tcp);
+            adbTcp.setOnPreferenceClickListener(p -> {
+                host().startAdbTcp();
+                return true;
+            });
+        }
+
+        private void addTweaksSection(PreferenceScreen screen, Context ctx) {
+            PreferenceCategory cat = category(screen, ctx, R.string.sub_system_tweaks);
+            switchPref(cat, ctx, KEY_SYSTEM_FLAG_SECURE, R.string.title_flag_secure, R.string.desc_flag_secure, true);
             switchPref(cat, ctx, KEY_SYSTEM_TELEMETRY, R.string.title_telemetry, R.string.desc_telemetry, true);
             switchPref(cat, ctx, KEY_SYSTEM_APP_INFO_DETAILS, R.string.title_app_info_details, R.string.desc_app_info_details, true);
             switchPref(cat, ctx, KEY_SYSTEM_SHARE_APK, R.string.title_system_share_apk, R.string.desc_system_share_apk, true);
             switchPref(cat, ctx, KEY_SYSTEM_FP_IMPROVE_ACCURACY, R.string.title_fp_improve_accuracy, R.string.desc_fp_improve_accuracy, true);
-            switchPref(cat, ctx, KEY_ADB_VPN, R.string.title_adb_vpn, R.string.desc_adb_vpn, false);
 
             SwitchPreferenceCompat vulkan = switchPref(cat, ctx, KEY_SYSTEM_VULKAN_RENDERER,
                     R.string.title_vulkan, R.string.desc_vulkan, false);
@@ -2143,14 +2614,10 @@ public class MainActivity extends AppCompatActivity {
                 host().applyGboardRambler(checked);
                 return true;
             });
+        }
 
-            Preference adbTcp = actionPref(cat, ctx, R.string.row_adb_tcp);
-            adbTcp.setSummary(R.string.desc_adb_tcp);
-            adbTcp.setOnPreferenceClickListener(p -> {
-                host().startAdbTcp();
-                return true;
-            });
-
+        private void addUpdateSection(PreferenceScreen screen, Context ctx) {
+            PreferenceCategory cat = category(screen, ctx, R.string.sec_updates);
             switchPref(cat, ctx, KEY_AUTO_UPDATE, R.string.title_auto_update, R.string.desc_auto_update, true);
 
             Preference checkUpdates = actionPref(cat, ctx, R.string.row_check_updates);
@@ -2159,7 +2626,10 @@ public class MainActivity extends AppCompatActivity {
                 AppUpdater.checkNow(host(), prefs());
                 return true;
             });
+        }
 
+        private void addRestartAndBackupSection(PreferenceScreen screen, Context ctx) {
+            PreferenceCategory cat = category(screen, ctx, R.string.sec_maintenance);
             Preference restartSysUi = actionPref(cat, ctx, R.string.row_restart_systemui);
             restartSysUi.setSummary(R.string.val_restart_systemui);
             restartSysUi.setOnPreferenceClickListener(p -> {
@@ -2185,6 +2655,8 @@ public class MainActivity extends AppCompatActivity {
                         () -> host().restartPatchedAppsNow(plan));
                 return true;
             });
+
+            addBackupSection(screen, ctx);
 
             Preference footer = new Preference(ctx);
             footer.setSummary(R.string.footer_note);
