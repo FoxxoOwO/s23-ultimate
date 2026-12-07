@@ -22,5 +22,10 @@
         <item>com.osp.app.signin</item>
         <item>com.samsung.android.app.notes</item>
         <item>com.sec.android.easyonehand</item>
+        <item>com.sec.android.app.samsungapps</item>
+        <item>com.android.vending</item>
+        <item>com.android.server.telecom</item>
+        <item>com.samsung.android.app.sharelive</item>
+        <item>com.google.android.gms</item>
     </string-array>
 </resources>

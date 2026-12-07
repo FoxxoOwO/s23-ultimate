@@ -533,7 +533,7 @@ public class ModuleLogicTest {
             assertTrue(f.getName(), v.startsWith("pref_"));
             assertTrue("duplicate " + v, values.add(v));
         }
-        assertEquals(95, values.size());
+        assertEquals(101, values.size());
         assertTrue(values.contains(PrefKeys.SB_LONG_PREFIX));
         assertTrue(values.contains(PrefKeys.SB_TAP_PREFIX));
     }
@@ -620,6 +620,29 @@ public class ModuleLogicTest {
         Map<String, Object> validated = SettingsImportValidator.validate(
                 raw, booleans, new HashSet<String>(), new HashSet<String>());
         assertEquals(Boolean.TRUE, validated.get(ShadeLagFixPolicy.PREF_ENABLED));
+    }
+
+    @Test
+    public void testAutoUpdateBlockPolicy() {
+        String csv = " com.whatsapp , com.spotify.music , , ";
+        // Disabled -> never blocks.
+        assertFalse(AutoUpdateBlockPolicy.shouldBlock(false, csv, "com.android.vending", "com.whatsapp", false));
+        // Foreground store -> allows manual user-initiated updates.
+        assertFalse(AutoUpdateBlockPolicy.shouldBlock(true, csv, "com.android.vending", "com.whatsapp", true));
+        assertFalse(AutoUpdateBlockPolicy.shouldBlock(true, csv, "com.sec.android.app.samsungapps", "com.spotify.music", true));
+        // Background Play Store / Galaxy Store -> blocks selected targets.
+        assertTrue(AutoUpdateBlockPolicy.shouldBlock(true, csv, "com.android.vending", "com.whatsapp", false));
+        assertTrue(AutoUpdateBlockPolicy.shouldBlock(true, csv, "com.sec.android.app.samsungapps", "com.spotify.music", false));
+        // Background store -> allows unselected targets.
+        assertFalse(AutoUpdateBlockPolicy.shouldBlock(true, csv, "com.android.vending", "org.mozilla.firefox", false));
+        // Non-store installers -> never blocked.
+        assertFalse(AutoUpdateBlockPolicy.shouldBlock(true, csv, "com.android.packageinstaller", "com.whatsapp", false));
+        assertFalse(AutoUpdateBlockPolicy.shouldBlock(true, csv, "shell", "com.whatsapp", false));
+        assertFalse(AutoUpdateBlockPolicy.shouldBlock(true, csv, null, "com.whatsapp", false));
+        assertFalse(AutoUpdateBlockPolicy.shouldBlock(true, csv, "com.android.vending", null, false));
+        // Empty CSV -> never blocks.
+        assertEquals(0, AutoUpdateBlockPolicy.parsePackages("  , , ").size());
+        assertFalse(AutoUpdateBlockPolicy.shouldBlock(true, "", "com.android.vending", "com.whatsapp", false));
     }
 
     /** Walks up from the Gradle test working directory to the {@code src/main/java} tree. */

@@ -62,6 +62,7 @@ import com.s23.enhancements.AdbVpnHook;
 import com.s23.enhancements.AppInfoShareHook;
 import com.s23.enhancements.AppLockPolicy;
 import com.s23.enhancements.AppUpdater;
+import com.s23.enhancements.AutoUpdateBlockPolicy;
 import com.s23.enhancements.BixbySummaryBridge;
 import com.s23.enhancements.GboardRambler;
 import com.s23.enhancements.GrantService;
@@ -134,6 +135,7 @@ public class MainActivity extends AppCompatActivity {
     public static final String KEY_CAMERA_24FPS = PrefKeys.CAMERA_24FPS;
     public static final String KEY_CAMERA_ULTRAWIDE_FLASH = PrefKeys.CAMERA_ULTRAWIDE_FLASH;
     public static final String KEY_CAMERA_VIDEO_ZOOM_ROCKER = PrefKeys.CAMERA_VIDEO_ZOOM_ROCKER;
+    public static final String KEY_CAMERA_PRO_200MP = PrefKeys.CAMERA_PRO_200MP;
     public static final String KEY_MYFILES_CLOUD_SUMMARY = PrefKeys.MYFILES_CLOUD_SUMMARY;
     public static final String KEY_NOTI_HIGHLIGHTS_SUMMARY = PrefKeys.NOTI_HIGHLIGHTS_SUMMARY;
     public static final String KEY_NOTI_PRIORITY = PrefKeys.NOTI_PRIORITY;
@@ -149,6 +151,7 @@ public class MainActivity extends AppCompatActivity {
 
     // System & Updates
     public static final String KEY_SYSTEM_CALL_RECORDING = PrefKeys.TELEPHONY_CALL_RECORDING;
+    public static final String KEY_TELEPHONY_THIRD_PARTY_CALL_LOGS = PrefKeys.TELEPHONY_THIRD_PARTY_CALL_LOGS;
     public static final String KEY_SYSTEM_WIFI_PASSWORDS = PrefKeys.SYSTEM_SHOW_WIFI_PASSWORDS;
     public static final String KEY_SYSTEM_FLAG_SECURE = PrefKeys.SYSTEM_DISABLE_FLAG_SECURE;
     public static final String KEY_SYSTEM_ALL_COUNTRY_ISO = PrefKeys.CSC_ALL_COUNTRY_ISO;
@@ -160,6 +163,7 @@ public class MainActivity extends AppCompatActivity {
     public static final String KEY_SYSTEM_TELEMETRY = PrefKeys.SYSTEM_DISABLE_TELEMETRY;
     public static final String KEY_SYSTEM_APP_INFO_DETAILS = PrefKeys.SYSTEM_APP_INFO_DETAILS;
     public static final String KEY_SYSTEM_SHARE_APK = AppInfoShareHook.PREF;
+    public static final String KEY_QUICKSHARE_TAP_TO_SHARE = PrefKeys.QUICKSHARE_TAP_TO_SHARE;
     public static final String KEY_SYSTEM_FP_IMPROVE_ACCURACY = PrefKeys.SYSTEM_FP_IMPROVE_ACCURACY;
     public static final String KEY_APPLOCK_ENABLED = AppLockPolicy.PREF_ENABLED;
     public static final String KEY_APPLOCK_MODE = AppLockPolicy.PREF_MODE;
@@ -173,6 +177,9 @@ public class MainActivity extends AppCompatActivity {
     public static final String KEY_BATTERY_FORCE_DOZE = PrefKeys.BATTERY_FORCE_DOZE;
     public static final String KEY_SYSTEM_VULKAN_RENDERER = PrefKeys.SYSTEM_VULKAN_RENDERER;
     public static final String KEY_SYSTEM_GBOARD_RAMBLER = PrefKeys.SYSTEM_GBOARD_RAMBLER;
+    public static final String KEY_GALAXY_STORE_NO_ADS = PrefKeys.GALAXY_STORE_NO_ADS;
+    public static final String KEY_SYSTEM_BLOCK_AUTO_UPDATE = AutoUpdateBlockPolicy.PREF_ENABLED;
+    public static final String KEY_SYSTEM_BLOCK_AUTO_UPDATE_PACKAGES = AutoUpdateBlockPolicy.PREF_PACKAGES;
     public static final String KEY_BATTERY_DOZE_EXCLUSIONS = PrefKeys.BATTERY_DOZE_EXCLUSIONS;
 
     // Lock screen
@@ -285,6 +292,7 @@ public class MainActivity extends AppCompatActivity {
             KEY_CAMERA_JPEG_100,
             KEY_CAMERA_SHUTTER_MUTE, KEY_CAMERA_SKIP_POSTPROC, KEY_CAMERA_AGGRESSIVE_SKIP,
             KEY_CAMERA_24FPS, KEY_CAMERA_ULTRAWIDE_FLASH, KEY_CAMERA_VIDEO_ZOOM_ROCKER,
+            KEY_CAMERA_PRO_200MP,
             KEY_MYFILES_CLOUD_SUMMARY,
             KEY_NOTI_HIGHLIGHTS_SUMMARY, KEY_NOTI_PRIORITY,
             KEY_DISPLAY_OUTDOOR, KEY_DISPLAY_SCREEN_MODE, KEY_DISPLAY_SCREEN_TIMEOUT,
@@ -293,15 +301,17 @@ public class MainActivity extends AppCompatActivity {
             KEY_LOCKSCREEN_CHARGING_INFO, KEY_LOCKSCREEN_AOD_CLOCK,
             KEY_LOCKSCREEN_AOD_CLOCK_WALLPAPER,
             KEY_RECENTS_FORCE_STOP, KEY_RECENTS_RESTART, KEY_RECENTS_CLEAR_CACHE, KEY_RECENTS_SCREENSHOT,
-            KEY_SYSTEM_CALL_RECORDING, KEY_SYSTEM_WIFI_PASSWORDS,
+            KEY_SYSTEM_CALL_RECORDING, KEY_TELEPHONY_THIRD_PARTY_CALL_LOGS, KEY_SYSTEM_WIFI_PASSWORDS,
             KEY_SYSTEM_FLAG_SECURE, KEY_SYSTEM_ALL_COUNTRY_ISO, KEY_WIFI_HOTSPOT_6GHZ,
             KEY_NETWORK_MODE_UNLOCK,
             KEY_SYSTEM_SAMSUNG_WALLET_CSC, KEY_ADB_VPN,
             KEY_SYSTEM_TELEMETRY, KEY_SYSTEM_APP_INFO_DETAILS, KEY_SYSTEM_SHARE_APK,
+            KEY_QUICKSHARE_TAP_TO_SHARE,
             KEY_SYSTEM_FP_IMPROVE_ACCURACY,
             KEY_APPLOCK_ENABLED,
             KEY_BATTERY_INFO, KEY_BATTERY_PD_BYPASS, KEY_BATTERY_FORCE_DOZE,
-            KEY_SYSTEM_VULKAN_RENDERER, KEY_SYSTEM_GBOARD_RAMBLER,
+            KEY_SYSTEM_VULKAN_RENDERER, KEY_SYSTEM_GBOARD_RAMBLER, KEY_GALAXY_STORE_NO_ADS,
+            KEY_SYSTEM_BLOCK_AUTO_UPDATE,
             KEY_SB_ONE_CONN_ICON, KEY_SB_BACK_BUTTON, KEY_SB_BURN_IN,
             KEY_SB_NET_SPEED, KEY_SB_NET_SPEED_AUTO_HIDE,
             KEY_SB_DOUBLE_TAP_SLEEP, KEY_SB_TAP_VIBRATE,
@@ -325,6 +335,7 @@ public class MainActivity extends AppCompatActivity {
             KEY_SYSTEM_SAMSUNG_WALLET_REGION,
             KEY_APPLOCK_PACKAGES,
             KEY_BATTERY_DOZE_EXCLUSIONS,
+            KEY_SYSTEM_BLOCK_AUTO_UPDATE_PACKAGES,
             KEY_SB_HIDDEN_ICONS,
             KEY_SB_TAP_BATTERY, KEY_SB_LONG_BATTERY,
             KEY_SB_TAP_CLOCK, KEY_SB_LONG_CLOCK,
@@ -1021,6 +1032,19 @@ public class MainActivity extends AppCompatActivity {
         }, "s23enh-adb-tcp-root").start();
     }
 
+    private void openAiNetworkGuard() {
+        new Thread(() -> {
+            boolean ok = runPrivileged(
+                    "am start -n com.android.settings/.SubSettings --es :settings:show_fragment "
+                    + "com.samsung.android.settings.wifi.develop.networkrestrictionmode."
+                    + "NetworkRestrictionMainFragment");
+            if (!ok) {
+                runOnUiThread(() -> Toast.makeText(this,
+                        R.string.toast_ai_network_guard_fail, Toast.LENGTH_LONG).show());
+            }
+        }, "s23enh-ai-net-guard").start();
+    }
+
     /** Human-readable Shizuku/Sui authorization state for the permissions panel. */
     static String shizukuStatus(Context ctx) {
         try {
@@ -1338,6 +1362,11 @@ public class MainActivity extends AppCompatActivity {
     public static boolean defaultFor(String key) {
         if (KEY_CAMERA_SKIP_POSTPROC.equals(key)
                 || KEY_CAMERA_AGGRESSIVE_SKIP.equals(key)
+                || KEY_CAMERA_PRO_200MP.equals(key)
+                || KEY_GALAXY_STORE_NO_ADS.equals(key)
+                || KEY_QUICKSHARE_TAP_TO_SHARE.equals(key)
+                || KEY_SYSTEM_BLOCK_AUTO_UPDATE.equals(key)
+                || KEY_TELEPHONY_THIRD_PARTY_CALL_LOGS.equals(key)
                 || KEY_MYFILES_CLOUD_SUMMARY.equals(key)
                 || KEY_NOTI_HIGHLIGHTS_SUMMARY.equals(key)
                 || KEY_NOTI_PRIORITY.equals(key)
@@ -1374,7 +1403,8 @@ public class MainActivity extends AppCompatActivity {
         if (SummaryBackend.PREF.equals(key)) return SummaryBackend.SAMSUNG;
         if (KEY_SYSTEM_SAMSUNG_WALLET_REGION.equals(key)) return SamsungWalletCscHook.DEFAULT_REGION;
         if (KEY_SB_HIDDEN_ICONS.equals(key) || KEY_APPLOCK_PACKAGES.equals(key)
-                || KEY_BATTERY_DOZE_EXCLUSIONS.equals(key)) return "";
+                || KEY_BATTERY_DOZE_EXCLUSIONS.equals(key)
+                || KEY_SYSTEM_BLOCK_AUTO_UPDATE_PACKAGES.equals(key)) return "";
         return StatusBarActions.ACTION_NONE;
     }
 
@@ -1417,6 +1447,7 @@ public class MainActivity extends AppCompatActivity {
         private SwitchPreferenceCompat mPdBypassSwitch;
         private Preference mPsmRateRow;
         private Preference mDozeExclusionsRow;
+        private Preference mBlockAutoUpdateAppsRow;
         private Preference mHeroPref;
         private PreferenceScreen mRootScreen;
         private PreferenceScreen mConnectionsScreen, mAiScreen, mAiApiScreen;
@@ -2362,6 +2393,7 @@ public class MainActivity extends AppCompatActivity {
             switchPref(cat, ctx, KEY_CAMERA_SHUTTER_MUTE, R.string.title_camera_shutter_mute, R.string.desc_camera_shutter_mute, true);
             switchPref(cat, ctx, KEY_CAMERA_SKIP_POSTPROC, R.string.title_camera_skip_postproc, R.string.desc_camera_skip_postproc, false);
             switchPref(cat, ctx, KEY_CAMERA_AGGRESSIVE_SKIP, R.string.title_camera_aggressive_skip, R.string.desc_camera_aggressive_skip, false);
+            switchPref(cat, ctx, KEY_CAMERA_PRO_200MP, R.string.title_camera_pro_200mp, R.string.desc_camera_pro_200mp, false);
         }
 
         private void addDisplaySection(PreferenceScreen screen, Context ctx) {
@@ -2548,7 +2580,14 @@ public class MainActivity extends AppCompatActivity {
         private void addConnectivitySection(PreferenceScreen screen, Context ctx) {
             PreferenceCategory cat = category(screen, ctx, R.string.sub_system_connectivity);
             switchPref(cat, ctx, KEY_SYSTEM_CALL_RECORDING, R.string.title_call_recording, R.string.desc_call_recording, true);
+            switchPref(cat, ctx, KEY_TELEPHONY_THIRD_PARTY_CALL_LOGS, R.string.title_third_party_call_logs, R.string.desc_third_party_call_logs, false);
             switchPref(cat, ctx, KEY_SYSTEM_WIFI_PASSWORDS, R.string.title_wifi_passwords, R.string.desc_wifi_passwords, true);
+            Preference aiNetworkGuard = actionPref(cat, ctx, R.string.row_ai_network_guard);
+            aiNetworkGuard.setSummary(R.string.desc_ai_network_guard);
+            aiNetworkGuard.setOnPreferenceClickListener(p -> {
+                host().openAiNetworkGuard();
+                return true;
+            });
             switchPref(cat, ctx, KEY_SYSTEM_ALL_COUNTRY_ISO, R.string.title_all_country_iso, R.string.desc_all_country_iso, true);
             switchPref(cat, ctx, KEY_SYSTEM_SAMSUNG_WALLET_CSC, R.string.title_samsung_wallet_csc, R.string.desc_samsung_wallet_csc, false);
             mWalletRegionRow = actionPref(cat, ctx, R.string.row_samsung_wallet_region);
@@ -2593,7 +2632,16 @@ public class MainActivity extends AppCompatActivity {
             switchPref(cat, ctx, KEY_SYSTEM_TELEMETRY, R.string.title_telemetry, R.string.desc_telemetry, true);
             switchPref(cat, ctx, KEY_SYSTEM_APP_INFO_DETAILS, R.string.title_app_info_details, R.string.desc_app_info_details, true);
             switchPref(cat, ctx, KEY_SYSTEM_SHARE_APK, R.string.title_system_share_apk, R.string.desc_system_share_apk, true);
+            switchPref(cat, ctx, KEY_QUICKSHARE_TAP_TO_SHARE, R.string.title_quickshare_tap_to_share, R.string.desc_quickshare_tap_to_share, false);
             switchPref(cat, ctx, KEY_SYSTEM_FP_IMPROVE_ACCURACY, R.string.title_fp_improve_accuracy, R.string.desc_fp_improve_accuracy, true);
+            switchPref(cat, ctx, KEY_GALAXY_STORE_NO_ADS, R.string.title_galaxy_store_no_ads, R.string.desc_galaxy_store_no_ads, false);
+            switchPref(cat, ctx, KEY_SYSTEM_BLOCK_AUTO_UPDATE, R.string.title_block_auto_update, R.string.desc_block_auto_update, false);
+            mBlockAutoUpdateAppsRow = actionPref(cat, ctx, R.string.row_block_auto_update_apps);
+            mBlockAutoUpdateAppsRow.setOnPreferenceClickListener(p -> {
+                pickBlockedAutoUpdateApps();
+                return true;
+            });
+            syncBlockedAutoUpdateAppsSummary();
 
             SwitchPreferenceCompat vulkan = switchPref(cat, ctx, KEY_SYSTEM_VULKAN_RENDERER,
                     R.string.title_vulkan, R.string.desc_vulkan, false);
@@ -2939,16 +2987,33 @@ public class MainActivity extends AppCompatActivity {
         }
 
         private void pickDozeExclusions() {
+            pickMultiPackages(KEY_BATTERY_DOZE_EXCLUSIONS, R.string.row_battery_doze_exclusions,
+                    this::syncDozeExclusionsSummary);
+        }
+
+        private void syncDozeExclusionsSummary() {
+            syncPackageCountSummary(mDozeExclusionsRow, KEY_BATTERY_DOZE_EXCLUSIONS,
+                    R.string.doze_exclusions_none, R.string.doze_exclusions_count);
+        }
+
+        private void pickBlockedAutoUpdateApps() {
+            pickMultiPackages(KEY_SYSTEM_BLOCK_AUTO_UPDATE_PACKAGES, R.string.row_block_auto_update_apps,
+                    this::syncBlockedAutoUpdateAppsSummary);
+        }
+
+        private void syncBlockedAutoUpdateAppsSummary() {
+            syncPackageCountSummary(mBlockAutoUpdateAppsRow, KEY_SYSTEM_BLOCK_AUTO_UPDATE_PACKAGES,
+                    R.string.block_auto_update_apps_none, R.string.block_auto_update_apps_count);
+        }
+
+        private void pickMultiPackages(String prefKey, int titleRes, Runnable afterSave) {
             List<Map.Entry<String, String>> entries = queryLaunchableApps(false);
             if (entries.isEmpty()) {
                 toast(getString(R.string.sb_act_app_none_found));
                 return;
             }
-            Set<String> current = new HashSet<>();
-            for (String raw : prefs().getString(KEY_BATTERY_DOZE_EXCLUSIONS, "").split(",")) {
-                String pkg = raw.trim();
-                if (!pkg.isEmpty()) current.add(pkg);
-            }
+            Set<String> current = AutoUpdateBlockPolicy.parsePackages(
+                    prefs().getString(prefKey, ""));
             CharSequence[] labels = new CharSequence[entries.size()];
             String[] pkgs = new String[entries.size()];
             boolean[] checked = new boolean[entries.size()];
@@ -2959,7 +3024,7 @@ public class MainActivity extends AppCompatActivity {
             }
             OneUiDialog.showMultiChoice(
                     host(),
-                    getString(R.string.row_battery_doze_exclusions),
+                    getString(titleRes),
                     labels,
                     checked,
                     getString(R.string.sb_save),
@@ -2970,22 +3035,18 @@ public class MainActivity extends AppCompatActivity {
                         }
                         Collections.sort(chosen);
                         String csv = String.join(",", chosen);
-                        prefs().edit().putString(KEY_BATTERY_DOZE_EXCLUSIONS, csv).apply();
-                        host().mirrorStringToGlobal(KEY_BATTERY_DOZE_EXCLUSIONS, csv);
-                        syncDozeExclusionsSummary();
+                        prefs().edit().putString(prefKey, csv).apply();
+                        host().mirrorStringToGlobal(prefKey, csv);
+                        if (afterSave != null) afterSave.run();
                         toast(getString(R.string.toast_saved));
                     });
         }
 
-        private void syncDozeExclusionsSummary() {
-            if (mDozeExclusionsRow == null) return;
-            int count = 0;
-            for (String raw : prefs().getString(KEY_BATTERY_DOZE_EXCLUSIONS, "").split(",")) {
-                if (!raw.trim().isEmpty()) count++;
-            }
-            mDozeExclusionsRow.setSummary(count == 0
-                    ? getString(R.string.doze_exclusions_none)
-                    : getString(R.string.doze_exclusions_count, count));
+        private void syncPackageCountSummary(Preference row, String prefKey, int noneRes, int countRes) {
+            if (row == null) return;
+            int count = AutoUpdateBlockPolicy.parsePackages(
+                    prefs().getString(prefKey, "")).size();
+            row.setSummary(count == 0 ? getString(noneRes) : getString(countRes, count));
         }
 
         private void pickHiddenIcons() {

@@ -30,6 +30,8 @@
     <string name="title_camera_zoom_rocker">Video zoom rocker</string>
     <string name="desc_camera_zoom_rocker">Shows the on-screen zoom slider (rocker) while recording video, so zoom can be adjusted without the lens buttons.</string>
     <string name="desc_camera_skip_postproc">Unlocks the Skip post-processing switch inside Camera Settings (stills only; video is not affected). When disabled here, the switch is hidden and post-processing is untouched.</string>
+    <string name="title_camera_pro_200mp">200 MP in Pro mode</string>
+    <string name="desc_camera_pro_200mp">Adds 200 MP (16320x12240) alongside 12 MP and 50 MP in Pro mode\'s resolution picker on the main lens. Note: 16-bit RAW (DNG) is hardware-limited to 50 MP.</string>
     <string name="folder_back">← Back</string>
     <string name="folder_connections">Connections</string>
     <string name="folder_statusbar">Status bar</string>
@@ -181,8 +183,13 @@
     <string name="applock_no_credential">No biometric or screen lock set on device</string>
     <string name="title_call_recording">Call Recording</string>
     <string name="desc_call_recording">Enables the native call recording button in the Samsung Phone app.</string>
+    <string name="title_third_party_call_logs">Third-party call logs</string>
+    <string name="desc_third_party_call_logs">Logs self-managed VoIP calls (WhatsApp, Teams, Telegram, Meet, etc.) into the Samsung Phone call history and bypasses Samsung\'s VoIP account whitelist. Requires Telecom enabled in LSPosed scope and a reboot to load the Telecom hook.</string>
     <string name="title_wifi_passwords">Show Wi-Fi Passwords</string>
     <string name="desc_wifi_passwords">Displays saved Wi-Fi passwords in plain text without lock screen verification.</string>
+    <string name="row_ai_network_guard">AI Network Guard (Connectivity Labs)</string>
+    <string name="desc_ai_network_guard">Opens Samsung Intelligent Wi-Fi Connectivity Labs → AI Network Guard directly (requires root).</string>
+    <string name="toast_ai_network_guard_fail">Could not open AI Network Guard (root required)</string>
     <string name="title_flag_secure">Bypass Screenshot Restriction</string>
     <string name="desc_flag_secure">Allows screenshots and screen recordings in apps protected by FLAG_SECURE.</string>
     <string name="title_all_country_iso">Allow all country codes</string>
@@ -208,6 +215,13 @@
     <string name="toast_netmode_fail">Could not patch the carrier feature file (root needed)</string>
     <string name="title_gboard_rambler">Gboard Rambler dictation</string>
     <string name="desc_gboard_rambler">Unlocks Rambler in Gboard voice typing (Gemini dictation that drops filler words and takes spoken edits), which Google sends only to Pixel 10 and 11. It writes the Gboard flag overrides through root and restarts Gboard, which starts using them right away. Pick it in Gboard settings > Voice typing > Dictation type > Rambler.</string>
+    <string name="title_galaxy_store_no_ads">Remove Galaxy Store ads</string>
+    <string name="desc_galaxy_store_no_ads">Blocks Samsung Mobile Ad Service banners, sponsored CPT/SAP ad slots, and full-screen promotional popups in Galaxy Store. Requires Galaxy Store enabled in LSPosed scope.</string>
+    <string name="title_block_auto_update">Block auto-updates for selected apps</string>
+    <string name="desc_block_auto_update">Blocks silent background updates from Play Store and Galaxy Store for chosen apps while still allowing manual updates when you open the store.</string>
+    <string name="row_block_auto_update_apps">Apps with auto-update blocked</string>
+    <string name="block_auto_update_apps_none">No apps selected</string>
+    <string name="block_auto_update_apps_count">%d apps selected</string>
     <string name="toast_rambler_on">Rambler flags written, Gboard restarted</string>
     <string name="toast_rambler_off">Rambler flags removed, Gboard restarted</string>
     <string name="toast_rambler_fail">Could not write the Gboard flags (root needed)</string>
@@ -225,6 +239,8 @@
     <string name="desc_app_info_details">Shows package name (tap to copy) and install/update date in Settings &gt; Apps &gt; App info.</string>
     <string name="title_system_share_apk">Share APK button</string>
     <string name="desc_system_share_apk">Adds a Share APK action to App info and the Samsung Home long-press menu.</string>
+    <string name="title_quickshare_tap_to_share">Quick Share: Tap to Share (Experimental)</string>
+    <string name="desc_quickshare_tap_to_share">Untested / experimental. Unlocks One UI 9.5 Tap to Share in Quick Share settings and bypasses the GMS Gesture Exchange Quick Share version check. Enable Quick Share and Google Play Services in LSPosed scope and restart both.</string>
     <string name="title_fp_improve_accuracy">Improve fingerprint accuracy</string>
     <string name="desc_fp_improve_accuracy">Unlocks the Improve accuracy option in Settings &gt; Security and privacy &gt; Fingerprints (10 extra scans to improve recognition with a screen protector).</string>
 

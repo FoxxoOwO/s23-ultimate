@@ -29,6 +29,7 @@ import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
@@ -114,6 +115,11 @@ public class HookEntry extends XposedModule {
     private volatile boolean mCam24Fps = true;
     private volatile boolean mCamUltraFlash = true;
     private volatile boolean mCamZoomRocker = true;
+    private volatile boolean mCamPro200Mp = false;
+    private final java.util.concurrent.atomic.AtomicBoolean mPro200MpLogged =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+    private final java.util.concurrent.atomic.AtomicBoolean mTelecomCallLogsHooked =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
     private volatile int mForcedTagCount;
     private int mCamResolutionPatchCount;
     private volatile boolean mCamPrefsLoaded;
@@ -190,6 +196,18 @@ public class HookEntry extends XposedModule {
         } catch (Throwable ignored) {
         }
         return defVal;
+    }
+
+    private String getStringPrefAppCtx(String key, String defVal) {
+        Context ctx = currentApp();
+        if (ctx != null) {
+            try {
+                String v = Settings.Global.getString(ctx.getContentResolver(), GLOBAL_PREFIX + key);
+                if (v != null) return v;
+            } catch (Throwable ignored) {
+            }
+        }
+        return getStringPref(key, defVal);
     }
 
     void hookConstructors(Class<?> clazz, XposedInterface.Hooker hooker) {
@@ -343,6 +361,8 @@ public class HookEntry extends XposedModule {
         try {
             ClassLoader cl = param.getClassLoader();
             hookSystemServer(cl);
+            hookSystemServerAutoUpdateBlocker(cl);
+            hookTelecomThirdPartyCallLogs(cl, true);
             // WindowManager (not SystemUI) computes the insets/status bar height.
             StatusBarHeightHook.install(this, cl);
             AdbVpnHook.install(this, cl);
@@ -382,6 +402,7 @@ public class HookEntry extends XposedModule {
             }
             if ("com.sec.android.app.camera".equals(pkg)) {
                 hookCamera(cl);
+                hookCameraPro200Mp(cl);
                 hookCameraJpeg(cl);
                 hookCameraShutterSound(cl);
                 hookCameraPostProcessing(cl);
@@ -424,10 +445,29 @@ public class HookEntry extends XposedModule {
                 reportHookStatus("recents", true);
             } else if ("com.samsung.android.bixby.agent".equals(pkg)) {
                 BixbySummaryBridge.install(this, cl);
+                reportHookStatus("bixby_agent", true);
             } else if ("com.samsung.android.app.notes".equals(pkg)) {
                 NotesMyFilesBridge.installNotes(this, cl);
             } else if ("com.sec.android.app.myfiles".equals(pkg)) {
                 NotesMyFilesBridge.installMyFiles(this, cl);
+            } else if ("com.sec.android.app.samsungapps".equals(pkg)) {
+                hookGalaxyStore(cl);
+                hookStoreAutoUpdateBlocker(cl, pkg);
+                reportHookStatus("galaxystore", true);
+            } else if ("com.android.vending".equals(pkg)) {
+                hookStoreAutoUpdateBlocker(cl, pkg);
+                reportHookStatus("playstore", true);
+            } else if ("com.android.server.telecom".equals(pkg)) {
+                hookTelecomThirdPartyCallLogs(cl, false);
+                reportHookStatus("telecom", true);
+            } else if ("com.samsung.android.app.sharelive".equals(pkg)) {
+                hookQuickShareTapToShare(cl);
+                reportHookStatus("quickshare", true);
+            } else if ("com.google.android.gms".equals(pkg)) {
+                if (mProcessName == null || "com.google.android.gms".equals(mProcessName)) {
+                    hookGmsGestureExchange(cl);
+                    reportHookStatus("gms_gestureexchange", true);
+                }
             } else if (SamsungWalletCscHook.isTargetPackage(pkg)) {
                 SamsungWalletCscHook.install(this, cl, pkg);
             } else if (OneHandedModeHook.isTargetPackage(pkg)) {
@@ -626,6 +666,7 @@ public class HookEntry extends XposedModule {
         mCam24Fps = isPref(PrefKeys.CAMERA_24FPS, false);
         mCamUltraFlash = isPref(PrefKeys.CAMERA_ULTRAWIDE_FLASH, false);
         mCamZoomRocker = isPref(PrefKeys.CAMERA_VIDEO_ZOOM_ROCKER, false);
+        mCamPro200Mp = isPref(PrefKeys.CAMERA_PRO_200MP, false);
         try {
             hookAllMethods(EnumMap.class, "put", chain -> {
                 List<Object> args = chain.getArgs();
@@ -652,12 +693,114 @@ public class HookEntry extends XposedModule {
                 return chain.proceed();
             });
             Log.i(TAG, "Hooked EnumMap.put for camera device features (logVideo=" + mCamLogVideo
-                    + ", 4k60=" + mCamLenses + ")");
+                    + ", 4k60=" + mCamLenses + ", pro200Mp=" + mCamPro200Mp + ")");
         } catch (Throwable t) {
             Log.e(TAG, "Failed to hook EnumMap.put", t);
         }
 
         hookCameraResolutionMap(cl);
+    }
+
+    /**
+     * Exposes 12M / 50M / 200M picture-size selection in Pro mode on Samsung Camera 17.0.00.43.
+     * Swaps BACK_CAMERA_PRO_PICTURE_SIZE_TOGGLE_MENU for BACK_CAMERA_PICTURE_SIZE_MENU in quick
+     * settings lists (ed.d#e/f), and passes through stored 200 MP selections in vc.e0#b() where
+     * Pro mode otherwise hardcodes pictureSize=2 (50 MP).
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private void hookCameraPro200Mp(ClassLoader cl) {
+        try {
+            Class<?> edDCls = cl.loadClass("ed.d");
+            Class<?> j0Enum = cl.loadClass("l9.j0");
+            Object proToggle = Enum.valueOf((Class<Enum>) j0Enum, "BACK_CAMERA_PRO_PICTURE_SIZE_TOGGLE_MENU");
+            Object sizeMenu = Enum.valueOf((Class<Enum>) j0Enum, "BACK_CAMERA_PICTURE_SIZE_MENU");
+            int hooked = 0;
+            for (String methodName : new String[]{"e", "f"}) {
+                try {
+                    Method m = edDCls.getDeclaredMethod(methodName);
+                    m.setAccessible(true);
+                    hook(m).intercept(chain -> {
+                        Object ret = chain.proceed();
+                        reloadCamPrefs();
+                        if (mCamPro200Mp && ret instanceof List) {
+                            List<Object> list = (List<Object>) ret;
+                            int idx = list.indexOf(proToggle);
+                            if (idx >= 0) {
+                                try {
+                                    list.set(idx, sizeMenu);
+                                    return list;
+                                } catch (UnsupportedOperationException uoe) {
+                                    List<Object> copy = new ArrayList<>(list);
+                                    copy.set(idx, sizeMenu);
+                                    return copy;
+                                }
+                            }
+                        }
+                        return ret;
+                    });
+                    hooked++;
+                } catch (Throwable inner) {
+                    Log.w(TAG, "Failed to hook ed.d#" + methodName + " for Pro 200 MP: " + inner.getMessage());
+                }
+            }
+            Log.i(TAG, "Hooked " + hooked + " ed.d methods for Pro 12M/50M/200M menu");
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to hook ed.d for Pro 200 MP: " + t.getMessage());
+        }
+
+        try {
+            Class<?> vcE0Cls = cl.loadClass("vc.e0");
+            Field e0FieldB = vcE0Cls.getDeclaredField("b");
+            e0FieldB.setAccessible(true);
+            Class<?> vcJCls = cl.loadClass("vc.j");
+            Class<?> f0Enum = cl.loadClass("l9.f0");
+            Object modeCustomSetting = Enum.valueOf((Class<Enum>) f0Enum, "MODE_CUSTOM_SETTING");
+            Object backCamResKey = Enum.valueOf((Class<Enum>) f0Enum, "BACK_CAMERA_RESOLUTION");
+            Method vcJX = vcJCls.getDeclaredMethod("x", f0Enum);
+            vcJX.setAccessible(true);
+            Method vcJA = vcJCls.getDeclaredMethod("A", f0Enum);
+            vcJA.setAccessible(true);
+            Class<?> teC0 = cl.loadClass("te.c0");
+            Method teC0L = teC0.getDeclaredMethod("l", int.class);
+            teC0L.setAccessible(true);
+            Method teC0T = teC0.getDeclaredMethod("T", int.class);
+            teC0T.setAccessible(true);
+            Method teC0J = teC0.getDeclaredMethod("j", int.class, int.class);
+            teC0J.setAccessible(true);
+
+            Method e0B = vcE0Cls.getDeclaredMethod("b");
+            e0B.setAccessible(true);
+            hook(e0B).intercept(chain -> {
+                Object ret = chain.proceed();
+                reloadCamPrefs();
+                if (!mCamPro200Mp || !(ret instanceof Integer)) return ret;
+                try {
+                    Object vcJ = e0FieldB.get(chain.getThisObject());
+                    if (vcJ != null && Integer.valueOf(3).equals(vcJX.invoke(vcJ, modeCustomSetting))) {
+                        int resId = (Integer) ret;
+                        int retPicSize = (Integer) teC0L.invoke(null, resId);
+                        if (retPicSize == 2) {
+                            int storedRes = (Integer) vcJA.invoke(vcJ, backCamResKey);
+                            int storedPicSize = (Integer) teC0L.invoke(null, storedRes);
+                            if (storedPicSize == 3) {
+                                int ratio = (Integer) teC0T.invoke(null, resId);
+                                int res200 = (Integer) teC0J.invoke(null, 3, ratio);
+                                if (mPro200MpLogged.compareAndSet(false, true)) {
+                                    Log.i(TAG, "Pro mode resolution 50 MP (" + resId + ") -> 200 MP (" + res200 + "), ratio=" + ratio);
+                                }
+                                return res200;
+                            }
+                        }
+                    }
+                } catch (Throwable inner) {
+                    Log.w(TAG, "vc.e0#b Pro 200 MP override failed: " + inner.getMessage());
+                }
+                return ret;
+            });
+            Log.i(TAG, "Hooked vc.e0#b for Pro 200 MP");
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to hook vc.e0 for Pro 200 MP: " + t.getMessage());
+        }
     }
 
     /**
@@ -719,12 +862,14 @@ public class HookEntry extends XposedModule {
         mCam24Fps = isPref(PrefKeys.CAMERA_24FPS, false);
         mCamUltraFlash = isPref(PrefKeys.CAMERA_ULTRAWIDE_FLASH, false);
         mCamZoomRocker = isPref(PrefKeys.CAMERA_VIDEO_ZOOM_ROCKER, false);
+        mCamPro200Mp = isPref(PrefKeys.CAMERA_PRO_200MP, false);
         mCamPrefsLoaded = true;
         Log.i(TAG, "Camcorder prefs loaded: logVideo=" + mCamLogVideo
                 + " jpeg100=" + mCamJpeg100 + " shutterMute=" + mCamShutterMute
                 + " 4k60=" + mCamLenses + " 4k120=" + mCam4k120SlowMo
                 + " front4k60=" + mCamFront4k60 + " 24fps=" + mCam24Fps
-                + " ultraFlash=" + mCamUltraFlash + " zoomRocker=" + mCamZoomRocker);
+                + " ultraFlash=" + mCamUltraFlash + " zoomRocker=" + mCamZoomRocker
+                + " pro200Mp=" + mCamPro200Mp);
     }
 
     /**
@@ -1476,6 +1621,16 @@ public class HookEntry extends XposedModule {
         hookWifiPasswords(cl);
         hookAppInfoDetails(cl);
         hookFingerprintImproveAccuracy(cl);
+        hookAiNetworkGuardVisibility(cl);
+    }
+
+    /** Ensures AI Network Guard stays visible in Intelligent Wi-Fi Connectivity Labs. */
+    private void hookAiNetworkGuardVisibility(ClassLoader cl) {
+        try {
+            Class<?> semWifiCls = cl.loadClass("com.samsung.android.wifi.SemWifiManager");
+            hookAllMethods(semWifiCls, "getNetworkRestrictionSupported", chain -> Boolean.TRUE);
+        } catch (Throwable ignored) {
+        }
     }
 
     /** EAD (Adaptive Color Tone) */
@@ -2303,6 +2458,373 @@ public class HookEntry extends XposedModule {
             return orig;
         });
         Log.i(TAG, "Hooked ComplicationWidgetSizeManager#getRow+isBiggerSize (" + source + ") in PID " + Process.myPid());
+    }
+
+    /**
+     * Galaxy Store ad blocker: disables Samsung Mobile Ad Service (MAS) loaders & consent prompts,
+     * returns empty lists for CPT/SAP ad inventory/data groups, and suppresses full-screen ad/noti
+     * popup dialogs under com.sec.android.app.samsungapps.notipopup.
+     */
+    private void hookGalaxyStore(ClassLoader cl) {
+        int masHooked = 0;
+        int adDataHooked = 0;
+        int popupHooked = 0;
+
+        try {
+            Class<?> masServiceCls = cl.loadClass("com.samsung.android.mas.ads.MobileAdService");
+            for (String m : new String[]{"initialize", "showConsentPopup", "showConsentPopupWithoutAppClosed"}) {
+                hookAllMethods(masServiceCls, m, chain ->
+                        isPrefAppCtx(PrefKeys.GALAXY_STORE_NO_ADS, false) ? null : chain.proceed());
+            }
+            hookAllMethods(masServiceCls, "isInitialized", chain ->
+                    isPrefAppCtx(PrefKeys.GALAXY_STORE_NO_ADS, false) ? Boolean.FALSE : chain.proceed());
+            masHooked++;
+        } catch (Throwable t) {
+            Log.w(TAG, "Galaxy Store: MobileAdService hook failed: " + t.getMessage());
+        }
+
+        for (String loaderName : new String[]{
+                "com.samsung.android.mas.ads.GenericAdLoader",
+                "com.samsung.android.mas.ads.MultiAdLoader"}) {
+            try {
+                Class<?> loaderCls = cl.loadClass(loaderName);
+                hookAllMethods(loaderCls, "loadAd", chain ->
+                        isPrefAppCtx(PrefKeys.GALAXY_STORE_NO_ADS, false) ? null : chain.proceed());
+                masHooked++;
+            } catch (Throwable t) {
+                Log.w(TAG, "Galaxy Store: " + loaderName + " hook failed: " + t.getMessage());
+            }
+        }
+
+        for (String groupName : new String[]{
+                "com.sec.android.app.samsungapps.curate.ad.AdDataGroup",
+                "com.sec.android.app.samsungapps.curate.ad.AdDataGroupParent",
+                "com.sec.android.app.samsungapps.curate.ad.AdInventoryGroup",
+                "com.sec.android.app.samsungapps.curate.ad.AdInventoryGroupSAP"}) {
+            try {
+                Class<?> groupCls = cl.loadClass(groupName);
+                hookAllMethods(groupCls, "getItemList", chain ->
+                        isPrefAppCtx(PrefKeys.GALAXY_STORE_NO_ADS, false) ? new ArrayList<>() : chain.proceed());
+                adDataHooked++;
+            } catch (Throwable t) {
+                Log.w(TAG, "Galaxy Store: " + groupName + " hook failed: " + t.getMessage());
+            }
+        }
+
+        try {
+            hookAllMethods(android.app.Dialog.class, "show", chain -> {
+                Object dlg = chain.getThisObject();
+                if (dlg != null
+                        && dlg.getClass().getName().startsWith("com.sec.android.app.samsungapps.notipopup.")
+                        && isPrefAppCtx(PrefKeys.GALAXY_STORE_NO_ADS, false)) {
+                    Log.i(TAG, "Galaxy Store: blocked popup dialog " + dlg.getClass().getName());
+                    return null;
+                }
+                return chain.proceed();
+            });
+            popupHooked = 1;
+        } catch (Throwable t) {
+            Log.w(TAG, "Galaxy Store: Dialog.show hook failed: " + t.getMessage());
+        }
+
+        Log.i(TAG, "Hooked Galaxy Store ad blockers (MAS=" + masHooked
+                + ", adData=" + adDataHooked + ", popups=" + popupHooked + ")");
+    }
+
+    /**
+     * Store-side hook for Play Store and Galaxy Store: blocks background PackageInstaller
+     * createSession calls for user-selected packages while allowing foreground manual updates.
+     */
+    private void hookStoreAutoUpdateBlocker(ClassLoader cl, String storePkg) {
+        try {
+            Class<?> piCls = cl.loadClass("android.content.pm.PackageInstaller");
+            Class<?> spCls = cl.loadClass("android.content.pm.PackageInstaller$SessionParams");
+            Method createSession = piCls.getDeclaredMethod("createSession", spCls);
+            createSession.setAccessible(true);
+            hook(createSession).intercept(chain -> {
+                if (!chain.getArgs().isEmpty()
+                        && isPrefAppCtx(AutoUpdateBlockPolicy.PREF_ENABLED, false)) {
+                    String csv = getStringPrefAppCtx(AutoUpdateBlockPolicy.PREF_PACKAGES, "");
+                    String targetPkg = extractSessionPackageName(chain.getArg(0));
+                    boolean fg = isAppInForeground(currentApp(), storePkg);
+                    if (AutoUpdateBlockPolicy.shouldBlock(true, csv, storePkg, targetPkg, fg)) {
+                        Log.i(TAG, "Blocked background auto-update for " + targetPkg + " from " + storePkg);
+                        throw new java.io.IOException("Auto-update blocked by S23 Enhancer for " + targetPkg);
+                    }
+                }
+                return chain.proceed();
+            });
+            Log.i(TAG, "Hooked PackageInstaller#createSession for auto-update blocking in " + storePkg);
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to hook PackageInstaller#createSession in " + storePkg + ": " + t.getMessage());
+        }
+    }
+
+    /**
+     * System-server safety net: intercepts PackageInstallerService#createSession when an
+     * auto-update store creates a background install session for a blocked target package.
+     */
+    private void hookSystemServerAutoUpdateBlocker(ClassLoader cl) {
+        try {
+            Class<?> pisCls = cl.loadClass("com.android.server.pm.PackageInstallerService");
+            Class<?> spCls = cl.loadClass("android.content.pm.PackageInstaller$SessionParams");
+            int hooked = 0;
+            for (Method m : pisCls.getDeclaredMethods()) {
+                if (!"createSession".equals(m.getName())) continue;
+                Class<?>[] p = m.getParameterTypes();
+                int spIdx = -1;
+                int installerIdx = -1;
+                for (int i = 0; i < p.length; i++) {
+                    if (spIdx < 0 && spCls.isAssignableFrom(p[i])) {
+                        spIdx = i;
+                    } else if (spIdx >= 0 && installerIdx < 0 && p[i] == String.class) {
+                        installerIdx = i;
+                        break;
+                    }
+                }
+                if (spIdx < 0 || installerIdx < 0) continue;
+                final int finalSpIdx = spIdx;
+                final int finalInstallerIdx = installerIdx;
+                m.setAccessible(true);
+                hook(m).intercept(chain -> {
+                    List<Object> args = chain.getArgs();
+                    if (args.size() > Math.max(finalSpIdx, finalInstallerIdx)
+                            && isPref(AutoUpdateBlockPolicy.PREF_ENABLED, false)) {
+                        Object paramsObj = args.get(finalSpIdx);
+                        Object installerObj = args.get(finalInstallerIdx);
+                        String installerPkg = installerObj instanceof String ? (String) installerObj : null;
+                        String targetPkg = extractSessionPackageName(paramsObj);
+                        String csv = getStringPref(AutoUpdateBlockPolicy.PREF_PACKAGES, "");
+                        boolean fg = isAppInForeground(systemContext(), installerPkg);
+                        if (AutoUpdateBlockPolicy.shouldBlock(true, csv, installerPkg, targetPkg, fg)) {
+                            Log.i(TAG, "System-server blocked background auto-update for "
+                                    + targetPkg + " from " + installerPkg);
+                            throw new SecurityException("Auto-update blocked by S23 Enhancer for " + targetPkg);
+                        }
+                    }
+                    return chain.proceed();
+                });
+                hooked++;
+            }
+            Log.i(TAG, "Hooked " + hooked + " PackageInstallerService#createSession methods");
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to hook PackageInstallerService#createSession: " + t.getMessage());
+        }
+    }
+
+    private static String extractSessionPackageName(Object sessionParams) {
+        if (sessionParams == null) return null;
+        try {
+            Field f = sessionParams.getClass().getDeclaredField("appPackageName");
+            f.setAccessible(true);
+            Object v = f.get(sessionParams);
+            return v instanceof String ? (String) v : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static boolean isAppInForeground(Context ctx, String pkg) {
+        if (ctx == null || pkg == null) return false;
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+            if (pm != null && !pm.isInteractive()) {
+                return false;
+            }
+            android.app.ActivityManager am = (android.app.ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
+            if (am == null) return false;
+            List<android.app.ActivityManager.RunningAppProcessInfo> procs = am.getRunningAppProcesses();
+            if (procs == null) return false;
+            for (android.app.ActivityManager.RunningAppProcessInfo proc : procs) {
+                if (proc.importance != android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND) {
+                    continue;
+                }
+                if (pkg.equals(proc.processName)) {
+                    return true;
+                }
+                if (proc.pkgList != null) {
+                    for (String p : proc.pkgList) {
+                        if (pkg.equals(p)) return true;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    /**
+     * Enables logging self-managed VoIP calls (WhatsApp, Teams, Telegram, Meet, etc.) into the
+     * system CallLog and Samsung Phone timeline by overriding Telecom's call-log eligibility and
+     * Samsung's allowed self-managed PhoneAccount filter.
+     */
+    private void hookTelecomThirdPartyCallLogs(ClassLoader cl, boolean silentIfMissing) {
+        Class<?> callCls;
+        Method callIsManaged;
+        try {
+            Class<?> clmCls = cl.loadClass("com.android.server.telecom.CallLogManager");
+            callCls = cl.loadClass("com.android.server.telecom.Call");
+            callIsManaged = callCls.getDeclaredMethod("isManaged");
+            callIsManaged.setAccessible(true);
+            if (!mTelecomCallLogsHooked.compareAndSet(false, true)) {
+                return;
+            }
+            int hooked = 0;
+
+            try {
+                Method shouldLogVoip = clmCls.getDeclaredMethod("shouldLogVoipCall", callCls);
+                shouldLogVoip.setAccessible(true);
+                hook(shouldLogVoip).intercept(chain -> {
+                    Object ret = chain.proceed();
+                    if (Boolean.TRUE.equals(ret)) return ret;
+                    if (isPref(PrefKeys.TELEPHONY_THIRD_PARTY_CALL_LOGS, false)
+                            && !chain.getArgs().isEmpty()
+                            && chain.getArg(0) != null) {
+                        try {
+                            if (Boolean.FALSE.equals(callIsManaged.invoke(chain.getArg(0)))) {
+                                return Boolean.TRUE;
+                            }
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                    return ret;
+                });
+                hooked++;
+            } catch (Throwable t) {
+                Log.w(TAG, "Telecom: shouldLogVoipCall hook failed: " + t.getMessage());
+            }
+
+            try {
+                Class<?> sclmCls = cl.loadClass(
+                        "com.samsung.server.telecom.basiccall.calllog.SamsungCallLogManager");
+                hookAllMethods(sclmCls, "shouldCallSelfManagedLogged", chain -> {
+                    if (isPref(PrefKeys.TELEPHONY_THIRD_PARTY_CALL_LOGS, false)
+                            && chain.getArgs().size() >= 2
+                            && Boolean.TRUE.equals(chain.getArg(1))) {
+                        return Boolean.TRUE;
+                    }
+                    return chain.proceed();
+                });
+                hooked++;
+            } catch (Throwable t) {
+                Log.w(TAG, "Telecom: SamsungCallLogManager hook failed: " + t.getMessage());
+            }
+
+            try {
+                Class<?> adapterCls = cl.loadClass(
+                        "com.android.server.telecom.CallLogIntegrationAdapterImpl");
+                hookAllMethods(adapterCls, "isCallLogPrefEnabledForPackage", chain -> {
+                    if (isPref(PrefKeys.TELEPHONY_THIRD_PARTY_CALL_LOGS, false)) {
+                        return Boolean.TRUE;
+                    }
+                    return chain.proceed();
+                });
+                hooked++;
+            } catch (Throwable t) {
+                Log.w(TAG, "Telecom: CallLogIntegrationAdapterImpl hook failed: " + t.getMessage());
+            }
+
+            try {
+                Class<?> allowedCls = cl.loadClass(
+                        "com.samsung.server.telecom.model.ocp.phoneaccount.allowed.SamsungAllowedPhoneAccountManagerAdapterImpl");
+                hookAllMethods(allowedCls, "isAllowedPhoneAccount", chain -> {
+                    if (isPref(PrefKeys.TELEPHONY_THIRD_PARTY_CALL_LOGS, false)
+                            && chain.getArgs().size() >= 2
+                            && chain.getArg(1) instanceof android.telecom.PhoneAccount) {
+                        android.telecom.PhoneAccount pa = (android.telecom.PhoneAccount) chain.getArg(1);
+                        if ((pa.getCapabilities() & android.telecom.PhoneAccount.CAPABILITY_SELF_MANAGED) != 0) {
+                            return Boolean.TRUE;
+                        }
+                    }
+                    return chain.proceed();
+                });
+                hooked++;
+            } catch (Throwable t) {
+                Log.w(TAG, "Telecom: SamsungAllowedPhoneAccountManagerAdapterImpl hook failed: " + t.getMessage());
+            }
+
+            Log.i(TAG, "Hooked Telecom third-party call logs (" + hooked + "/4 targets)");
+        } catch (Throwable t) {
+            if (!silentIfMissing) {
+                Log.w(TAG, "Failed to hook Telecom third-party call logs: " + t.getMessage());
+            }
+        }
+    }
+
+    /**
+     * Quick Share (com.samsung.android.app.sharelive 13.9.x):
+     * FEATURE_TAP_TO_SHARE (ie.d.G) checks SEP >= 180500 (One UI 9.5). On One UI 9 (180000),
+     * force the enum constant's support flag to true when enabled.
+     */
+    private void hookQuickShareTapToShare(ClassLoader cl) {
+        try {
+            Class<?> featureEnum = Class.forName("ie.d", false, cl);
+            Constructor<?> ctor = featureEnum.getDeclaredConstructor(
+                    String.class, int.class, boolean.class);
+            hook(ctor).intercept(chain -> {
+                if (isPref(PrefKeys.QUICKSHARE_TAP_TO_SHARE, false)
+                        && chain.getArgs().size() >= 3
+                        && "FEATURE_TAP_TO_SHARE".equals(chain.getArg(0))) {
+                    Log.i(TAG, "QuickShare: forcing FEATURE_TAP_TO_SHARE=true (was "
+                            + chain.getArg(2) + ")");
+                    return chain.proceed(new Object[]{
+                            chain.getArg(0), chain.getArg(1), Boolean.TRUE});
+                }
+                return chain.proceed();
+            });
+            Log.i(TAG, "Hooked Quick Share Tap to Share (ie.d)");
+        } catch (Throwable t) {
+            reportIssue("quickshare", "ie.d.<init>", t);
+        }
+    }
+
+    /**
+     * Google Play Services (com.google.android.gms 26.48.x):
+     * GestureExchange SamsungAppUtils (cudx#a(Context)) checks Quick Share >= 1395000000.
+     * Verify exact helper signature before hooking so future GMS updates cannot mismatch.
+     */
+    private void hookGmsGestureExchange(ClassLoader cl) {
+        try {
+            Class<?> utilsCls = Class.forName("cudx", false, cl);
+            Method checkMethod = utilsCls.getDeclaredMethod("a", Context.class);
+            if (!Modifier.isStatic(checkMethod.getModifiers())
+                    || checkMethod.getReturnType() != boolean.class) {
+                Log.w(TAG, "GMS GestureExchange: cudx#a signature mismatch, skipping");
+                return;
+            }
+            boolean hasValidator = false;
+            for (Method m : utilsCls.getDeclaredMethods()) {
+                if (!Modifier.isStatic(m.getModifiers()) || m.getReturnType() != boolean.class) {
+                    continue;
+                }
+                Class<?>[] p = m.getParameterTypes();
+                if (p.length == 7
+                        && p[1] == Context.class
+                        && p[2] == String.class
+                        && p[3] == long.class
+                        && p[4] == List.class
+                        && p[5] == String.class
+                        && p[6] == Long.class) {
+                    hasValidator = true;
+                    break;
+                }
+            }
+            if (!hasValidator) {
+                Log.w(TAG, "GMS GestureExchange: cudx validator signature mismatch, skipping");
+                return;
+            }
+            hook(checkMethod).intercept(chain -> {
+                if (isPref(PrefKeys.QUICKSHARE_TAP_TO_SHARE, false)) {
+                    return Boolean.TRUE;
+                }
+                return chain.proceed();
+            });
+            Log.i(TAG, "Hooked GMS GestureExchange SamsungAppUtils (cudx#a)");
+        } catch (ClassNotFoundException e) {
+            Log.w(TAG, "GMS GestureExchange: cudx not found in this GMS build");
+        } catch (Throwable t) {
+            reportIssue("gms_gestureexchange", "cudx#a", t);
+        }
     }
 
     private <T extends View> void findViews(View root, Class<T> clazz, List<T> results) {

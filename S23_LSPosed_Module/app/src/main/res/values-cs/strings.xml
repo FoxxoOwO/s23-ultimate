@@ -28,6 +28,8 @@
     <string name="title_camera_zoom_rocker">Zoom rocker ve videu</string>
     <string name="desc_camera_zoom_rocker">Zobrazí na obrazovce posuvník zoomu (rocker) při natáčení videa, takže zoom jde měnit bez tlačítek objektivů.</string>
     <string name="desc_camera_skip_postproc">Odemkne přepínač Přeskočit post-procesing přímo v Nastavení fotoaparátu (pouze statické fotky; video není ovlivněno). Pokud je zde vypnuto, přepínač se skryje a do post-procesingu se nezasahuje.</string>
+    <string name="title_camera_pro_200mp">200 MP v režimu Pro</string>
+    <string name="desc_camera_pro_200mp">Přidá rozlišení 200 MP (16320x12240) vedle 12 MP a 50 MP do výběru rozlišení v režimu Pro na hlavním objektivu. Poznámka: 16bit RAW (DNG) je hardwarově omezen na 50 MP.</string>
     <string name="folder_back">← Zpět</string>
     <string name="folder_connections">Připojení</string>
     <string name="folder_statusbar">Stavový řádek</string>
@@ -181,8 +183,13 @@
     <string name="applock_no_credential">V zařízení není nastavena biometrie ani zámek obrazovky</string>
     <string name="title_call_recording">Nahrávání hovorů</string>
     <string name="desc_call_recording">Povolí nativní tlačítko nahrávání hovorů v aplikaci Telefon Samsung.</string>
+    <string name="title_third_party_call_logs">Protokoly hovorů třetích stran</string>
+    <string name="desc_third_party_call_logs">Ukládá VoIP hovory z aplikací třetích stran (WhatsApp, Teams, Telegram, Meet apod.) do historie hovorů v Samsung Telefonu a obchází whitelist povolených VoIP účtů. Vyžaduje povolený Telecom v rozsahu LSPosed a restart telefonu pro načtení hooku.</string>
     <string name="title_wifi_passwords">Zobrazit hesla k Wi-Fi</string>
     <string name="desc_wifi_passwords">Zobrazí uložená hesla Wi-Fi jako prostý text bez nutnosti ověření zámkem obrazovky.</string>
+    <string name="row_ai_network_guard">AI Network Guard (Connectivity Labs)</string>
+    <string name="desc_ai_network_guard">Otevře přímo Samsung Intelligent Wi-Fi Connectivity Labs → AI Network Guard (vyžaduje root).</string>
+    <string name="toast_ai_network_guard_fail">AI Network Guard se nepodařilo otevřít (vyžaduje root)</string>
     <string name="title_flag_secure">Obejít omezení snímků obrazovky</string>
     <string name="desc_flag_secure">Umožní pořizovat snímky a záznamy obrazovky v aplikacích chráněných příznakem FLAG_SECURE.</string>
     <string name="title_all_country_iso">Povolit všechny kódy zemí</string>
@@ -208,6 +215,13 @@
     <string name="toast_netmode_fail">Carrier feature soubor nešlo upravit (je potřeba root)</string>
     <string name="title_gboard_rambler">Gboard diktování Rambler</string>
     <string name="desc_gboard_rambler">Odemkne v Gboardu hlasové psaní Rambler (diktování Gemini, které vynechává výplňová slova a přijímá mluvené opravy); Google ho posílá jen na Pixel 10 a 11. Přepínač zapíše přes root vlastní přepisy příznaků Gboardu a restartuje ho, takže je začne používat hned. Vyber ho v Gboard → Nastavení → Hlasové psaní → Typ diktování → Rambler.</string>
+    <string name="title_galaxy_store_no_ads">Odstranit reklamy v Galaxy Store</string>
+    <string name="desc_galaxy_store_no_ads">Blokuje bannery Samsung Mobile Ad Service, sponzorované CPT/SAP reklamní pozice a celoobrazovková vyskakovací okna v Galaxy Store. Vyžaduje povolený Galaxy Store v rozsahu (scope) LSPosed.</string>
+    <string name="title_block_auto_update">Zakázat auto-aktualizace vybraných aplikací</string>
+    <string name="desc_block_auto_update">Blokuje tiché aktualizace na pozadí z Obchodu Play a Galaxy Store pro zvolené aplikace, přičemž ruční aktualizace v otevřeném obchodě zůstávají povolené.</string>
+    <string name="row_block_auto_update_apps">Aplikace se zakázanou auto-aktualizací</string>
+    <string name="block_auto_update_apps_none">Žádné vybrané aplikace</string>
+    <string name="block_auto_update_apps_count">Vybráno aplikací: %d</string>
     <string name="toast_rambler_on">Příznaky Rambleru zapsány, Gboard restartován</string>
     <string name="toast_rambler_off">Příznaky Rambleru odstraněny, Gboard restartován</string>
     <string name="toast_rambler_fail">Příznaky Gboardu se nepodařilo zapsat (chybí root)</string>
@@ -225,6 +239,8 @@
     <string name="desc_app_info_details">Zobrazí název balíčku (klepnutím zkopírujete) a datum instalace/aktualizace v Nastavení &gt; Aplikace &gt; Informace o aplikaci.</string>
     <string name="title_system_share_apk">Tlačítko Sdílet APK</string>
     <string name="desc_system_share_apk">Přidá akci Sdílet APK do podrobností aplikace a kontextového menu v Samsung Home.</string>
+    <string name="title_quickshare_tap_to_share">Quick Share: Tap to Share (Experimentální)</string>
+    <string name="desc_quickshare_tap_to_share">Netestováno / experimentální. Odemkne funkci Tap to Share z One UI 9.5 v nastavení Quick Share a obejde kontrolu verze Quick Share v GMS Gesture Exchange. Povolte Quick Share a Služby Google Play ve scope LSPosed a obě aplikace restartujte.</string>
     <string name="title_fp_improve_accuracy">Zlepšit přesnost otisku prstu</string>
     <string name="desc_fp_improve_accuracy">Odemkne možnost Zlepšit přesnost v Nastavení &gt; Zabezpečení a soukromí &gt; Otisky prstů (10 dodatečných skenů pro lepší rozpoznání přes ochranné sklo).</string>
 

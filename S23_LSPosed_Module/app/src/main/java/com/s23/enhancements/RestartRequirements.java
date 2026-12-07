@@ -61,6 +61,8 @@ public final class RestartRequirements {
         String[] wallet = {"com.samsung.android.spay", "com.samsung.android.spayfw",
                 "com.samsung.android.spaymini", "com.samsung.android.samsungpass"};
         String[] oneHand = {"com.sec.android.easyonehand"};
+        String[] galaxyStore = {"com.sec.android.app.samsungapps"};
+        String[] quickShare = {"com.samsung.android.app.sharelive", "com.google.android.gms"};
         String[] networkMode = {"com.android.settings", "com.android.phone",
                 "com.samsung.android.app.telephonyui"};
 
@@ -94,15 +96,18 @@ public final class RestartRequirements {
                 PrefKeys.SB_TAP_VIBRATE_STRENGTH, PrefKeys.SB_TAP_WIFI,
                 PrefKeys.SHADE_LAG_FIX,
                 PrefKeys.SUMMARY_BACKEND,
+                PrefKeys.SYSTEM_BLOCK_AUTO_UPDATE, PrefKeys.SYSTEM_BLOCK_AUTO_UPDATE_PACKAGES,
                 PrefKeys.SYSTEM_DISABLE_FLAG_SECURE, PrefKeys.SYSTEM_DISABLE_TELEMETRY,
                 PrefKeys.SYSTEM_GBOARD_RAMBLER,
-                PrefKeys.SYSTEM_SHARE_APK, PrefKeys.SYSTEM_VULKAN_RENDERER);
+                PrefKeys.SYSTEM_SHARE_APK, PrefKeys.SYSTEM_VULKAN_RENDERER,
+                PrefKeys.TELEPHONY_THIRD_PARTY_CALL_LOGS);
 
         // Process-start reads.
         appsFor(camera,
                 PrefKeys.CAMERA_4K120_SLOWMO, PrefKeys.CAMERA_4K60_LENSES,
                 PrefKeys.CAMERA_AGGRESSIVE_SKIP, PrefKeys.CAMERA_FRONT_4K60,
                 PrefKeys.CAMERA_JPEG_100, PrefKeys.CAMERA_LOG_VIDEO,
+                PrefKeys.CAMERA_PRO_200MP,
                 PrefKeys.CAMERA_SHUTTER_MUTE, PrefKeys.CAMERA_SKIP_POSTPROC,
                 PrefKeys.CAMERA_24FPS, PrefKeys.CAMERA_ULTRAWIDE_FLASH,
                 PrefKeys.CAMERA_VIDEO_ZOOM_ROCKER);
@@ -122,6 +127,8 @@ public final class RestartRequirements {
         appsFor(wallet,
                 PrefKeys.SYSTEM_SAMSUNG_WALLET_CSC, PrefKeys.SYSTEM_SAMSUNG_WALLET_REGION);
         appsFor(oneHand, PrefKeys.DISPLAY_ONEHAND_BLACK_BG);
+        appsFor(galaxyStore, PrefKeys.GALAXY_STORE_NO_ADS);
+        appsFor(quickShare, PrefKeys.QUICKSHARE_TAP_TO_SHARE);
         appsFor(networkMode, PrefKeys.NETWORK_MODE_UNLOCK);
 
         // SemFloatingFeature flags are read while the framework is preloaded, so every forked

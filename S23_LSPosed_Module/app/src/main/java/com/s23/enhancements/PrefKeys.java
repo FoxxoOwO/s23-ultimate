@@ -34,6 +34,7 @@ public final class PrefKeys {
     public static final String CAMERA_24FPS = "pref_camera_24fps";
     public static final String CAMERA_ULTRAWIDE_FLASH = "pref_camera_ultrawide_flash";
     public static final String CAMERA_VIDEO_ZOOM_ROCKER = "pref_camera_video_zoom_rocker";
+    public static final String CAMERA_PRO_200MP = "pref_camera_pro_200mp";
     public static final String CSC_ALL_COUNTRY_ISO = "pref_csc_all_country_iso";
     public static final String WIFI_HOTSPOT_6GHZ = "pref_wifi_hotspot_6ghz";
     public static final String NETWORK_MODE_UNLOCK = "pref_network_mode_unlock";
@@ -44,6 +45,7 @@ public final class PrefKeys {
     public static final String DISPLAY_SCREEN_MODE = "pref_display_screen_mode";
     public static final String DISPLAY_SCREEN_TIMEOUT = "pref_display_screen_timeout";
     public static final String DISPLAY_UNLOCK_FONTS = "pref_display_unlock_fonts";
+    public static final String GALAXY_STORE_NO_ADS = "pref_galaxy_store_no_ads";
     public static final String LOCKSCREEN_CHARGING_INFO = "pref_lockscreen_charging_info";
     public static final String LOCKSCREEN_WIDGET_ROWS = "pref_lockscreen_widget_rows";
     public static final String MYFILES_CLOUD_SUMMARY = "pref_myfiles_cloud_summary";
@@ -53,6 +55,7 @@ public final class PrefKeys {
     public static final String NOTIF_EXPAND_GROUPS_ONE_TAP = "pref_notif_expand_groups_one_tap";
     public static final String NOTIF_KEEP_SILENT_SMALL = "pref_notif_keep_silent_small";
     public static final String PERMISSIONS_WARNED = "pref_permissions_warned";
+    public static final String QUICKSHARE_TAP_TO_SHARE = "pref_quickshare_tap_to_share";
     public static final String RECENTS_CLEAR_CACHE = "pref_recents_clear_cache";
     public static final String RECENTS_FORCE_STOP = "pref_recents_force_stop";
     public static final String RECENTS_RESTART = "pref_recents_restart";
@@ -90,6 +93,8 @@ public final class PrefKeys {
     public static final String SUMMARY_BACKEND = "pref_summary_backend";
     public static final String SYSTEM_APP_INFO_DETAILS = "pref_system_app_info_details";
     public static final String SYSTEM_BATTERY_INFO = "pref_system_battery_info";
+    public static final String SYSTEM_BLOCK_AUTO_UPDATE = "pref_system_block_auto_update";
+    public static final String SYSTEM_BLOCK_AUTO_UPDATE_PACKAGES = "pref_system_block_auto_update_packages";
     public static final String SYSTEM_DISABLE_FLAG_SECURE = "pref_system_disable_flag_secure";
     public static final String SYSTEM_DISABLE_TELEMETRY = "pref_system_disable_telemetry";
     public static final String SYSTEM_FP_IMPROVE_ACCURACY = "pref_system_fp_improve_accuracy";
@@ -100,6 +105,7 @@ public final class PrefKeys {
     public static final String SYSTEM_SHOW_WIFI_PASSWORDS = "pref_system_show_wifi_passwords";
     public static final String SYSTEM_VULKAN_RENDERER = "pref_system_vulkan_renderer";
     public static final String TELEPHONY_CALL_RECORDING = "pref_telephony_call_recording";
+    public static final String TELEPHONY_THIRD_PARTY_CALL_LOGS = "pref_telephony_third_party_call_logs";
 
     private PrefKeys() {
     }

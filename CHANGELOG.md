@@ -2,6 +2,19 @@
 
 All notable changes to **S23 Enhancer** are documented in this file.
 
+## [4.2] - 2026-12-07
+
+### Changed
+- `versionCode 44`, `versionName "4.2"`.
+
+### Added
+- **200 MP in Pro mode** (`pref_camera_pro_200mp`): unlocks the 12M / 50M / 200M resolution menu and 200 MP capture in Samsung Camera Pro mode.
+- **Remove Galaxy Store ads** (`pref_galaxy_store_no_ads`): blocks MAS ads, ad data feeds, and promotional popups in Samsung Galaxy Store (`com.sec.android.app.samsungapps`).
+- **Block auto-updates for selected apps** (`pref_system_block_auto_update`, `pref_system_block_auto_update_packages`): per-app picker and `PackageInstaller#createSession` hook blocking background auto-updates from Google Play Store and Galaxy Store (`AutoUpdateBlockPolicy`).
+- **Third-party call logs** (`pref_telephony_third_party_call_logs`): unlocks third-party VoIP call logging in Samsung Phone / Telecom (`com.android.server.telecom`).
+- **AI Network Guard (Connectivity Labs)** shortcut: forces `SemWifiManager#getNetworkRestrictionSupported` in Settings and adds a companion app row opening Intelligent Wi-Fi Connectivity Labs → AI Network Guard directly.
+- **Quick Share: Tap to Share (Experimental)** (`pref_quickshare_tap_to_share`): unlocks One UI 9.5 Tap to Share in Samsung Quick Share (`com.samsung.android.app.sharelive`) and bypasses the GMS Gesture Exchange Quick Share version check (`com.google.android.gms`, `cudx#a`).
+
 ## [4.1] - 2026-12-06
 
 ### Changed
