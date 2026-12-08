@@ -328,6 +328,30 @@ public class HookEntry extends XposedModule {
         });
     }
 
+    /** Records when this system_server (and its zygote) started, so MainActivity can clear stale
+     * pending-zygote markers after any soft or full reboot. */
+    private void publishSystemServerStartedAt() {
+        final long startedAt = System.currentTimeMillis();
+        sDiagHandler.postDelayed(new Runnable() {
+            int tries;
+            @Override
+            public void run() {
+                try {
+                    Context ctx = systemContext();
+                    if (ctx != null) {
+                        Settings.Global.putLong(ctx.getContentResolver(),
+                                GLOBAL_PREFIX + "system_started_at", startedAt);
+                        return;
+                    }
+                } catch (Throwable ignored) {
+                }
+                if (++tries < 15) {
+                    sDiagHandler.postDelayed(this, 2000L);
+                }
+            }
+        }, 2000L);
+    }
+
     /** Reports a failure from an inner hook catch to the diagnostics channel. */
     void reportIssue(String subsystem, String where, Throwable t) {
         String detail = where + ": " + (t == null ? "unknown" : String.valueOf(t.getMessage()));
@@ -358,11 +382,14 @@ public class HookEntry extends XposedModule {
     @Override
     public void onSystemServerStarting(SystemServerStartingParam param) {
         Log.i(TAG, "=== onSystemServerStarting ===");
+        publishSystemServerStartedAt();
         try {
             ClassLoader cl = param.getClassLoader();
             hookSystemServer(cl);
             hookSystemServerAutoUpdateBlocker(cl);
             hookTelecomThirdPartyCallLogs(cl, true);
+            DualMessengerHook.installInSystemServer(this, cl);
+            ChargeWakeHook.install(this, cl);
             // WindowManager (not SystemUI) computes the insets/status bar height.
             StatusBarHeightHook.install(this, cl);
             AdbVpnHook.install(this, cl);
@@ -417,6 +444,7 @@ public class HookEntry extends XposedModule {
             } else if ("com.android.settings".equals(pkg)) {
                 hookSettings(cl);
                 AppInfoShareHook.install(this, cl);
+                AppLanguageHook.install(this, cl);
                 reportHookStatus("settings", true);
             } else if ("com.android.systemui".equals(pkg)) {
                 if (mProcessName == null || "com.android.systemui".equals(mProcessName)) {
@@ -427,6 +455,7 @@ public class HookEntry extends XposedModule {
                     PdBypassHook.install(this, cl);
                     ShadeLagFixHook.install(this, cl);
                     AodClockWeightHook.install(this, cl);
+                    ExtendedPowerMenuHook.install(this, cl);
                     reportHookStatus("systemui", true);
                 } else {
                     Log.i(TAG, "Skipping SystemUI hooks in secondary process: " + mProcessName);
@@ -463,6 +492,9 @@ public class HookEntry extends XposedModule {
             } else if ("com.samsung.android.app.sharelive".equals(pkg)) {
                 hookQuickShareTapToShare(cl);
                 reportHookStatus("quickshare", true);
+            } else if ("com.samsung.android.da.daagent".equals(pkg)) {
+                DualMessengerHook.installInDaAgent(this, cl);
+                reportHookStatus("daagent", true);
             } else if ("com.google.android.gms".equals(pkg)) {
                 if (mProcessName == null || "com.google.android.gms".equals(mProcessName)) {
                     hookGmsGestureExchange(cl);

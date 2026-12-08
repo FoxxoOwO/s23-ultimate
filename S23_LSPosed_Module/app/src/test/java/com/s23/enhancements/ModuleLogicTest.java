@@ -533,7 +533,7 @@ public class ModuleLogicTest {
             assertTrue(f.getName(), v.startsWith("pref_"));
             assertTrue("duplicate " + v, values.add(v));
         }
-        assertEquals(101, values.size());
+        assertEquals(106, values.size());
         assertTrue(values.contains(PrefKeys.SB_LONG_PREFIX));
         assertTrue(values.contains(PrefKeys.SB_TAP_PREFIX));
     }
@@ -643,6 +643,164 @@ public class ModuleLogicTest {
         // Empty CSV -> never blocks.
         assertEquals(0, AutoUpdateBlockPolicy.parsePackages("  , , ").size());
         assertFalse(AutoUpdateBlockPolicy.shouldBlock(true, "", "com.android.vending", "com.whatsapp", false));
+    }
+
+    @Test
+    public void testDualMessengerPolicy() {
+        assertFalse(DualMessengerHook.isCandidatePackage(null, 10234, true));
+        assertFalse(DualMessengerHook.isCandidatePackage("", 10234, true));
+        assertFalse(DualMessengerHook.isCandidatePackage("com.spotify.music", 10234, false));
+        assertFalse(DualMessengerHook.isCandidatePackage("com.spotify.music", 1000, true));
+        assertFalse(DualMessengerHook.isCandidatePackage("com.samsung.android.da.daagent", 10234, true));
+        assertFalse(DualMessengerHook.isCandidatePackage("com.android.chrome", 10234, true));
+        assertFalse(DualMessengerHook.isCandidatePackage("com.android.settings", 10234, true));
+        assertFalse(DualMessengerHook.isCandidatePackage("com.sec.android.app.launcher", 10234, true));
+        assertFalse(DualMessengerHook.isCandidatePackage("com.s23.enhancements", 10234, true));
+        assertTrue(DualMessengerHook.isCandidatePackage("com.spotify.music", 10234, true));
+
+        String[] merged = DualMessengerHook.mergeWhitelists(
+                new String[]{"com.whatsapp", "org.telegram.messenger"},
+                Arrays.asList("com.spotify.music", "com.whatsapp"),
+                Arrays.asList("com.zed", "com.alpha", "com.whatsapp"));
+        assertEquals(Arrays.asList(
+                "com.whatsapp",
+                "org.telegram.messenger",
+                "com.spotify.music",
+                "com.alpha",
+                "com.zed"),
+                Arrays.asList(merged));
+
+        assertFalse(MainActivity.defaultFor(MainActivity.KEY_SYSTEM_DUAL_MESSENGER_ALL_APPS));
+    }
+
+    @Test
+    public void testZygoteRestartHelpers() {
+        assertFalse(PatchedAppRestarter.isZygotePendingActive(0L, 1000L));
+        assertTrue(PatchedAppRestarter.isZygotePendingActive(1L, 0L));
+        assertFalse(PatchedAppRestarter.isZygotePendingActive(1L, 5000L));
+        assertTrue(PatchedAppRestarter.isZygotePendingActive(2000L, 1000L));
+        assertFalse(PatchedAppRestarter.isZygotePendingActive(2000L, 2500L));
+        assertFalse(PatchedAppRestarter.isZygotePendingActive(2000L, 2000L));
+
+        String script = PatchedAppRestarter.buildZygoteRestartScript("k1", "k2", "k3", 12345L);
+        assertTrue(script.contains("settings put global k1 0"));
+        assertTrue(script.contains("settings put global k2 ''"));
+        assertTrue(script.contains("settings put global k3 12345"));
+        assertTrue(script.indexOf("sleep 1") < script.indexOf("setprop ctl.restart zygote"));
+        assertTrue(script.indexOf("settings put global k1 0") < script.indexOf("sleep 1"));
+        assertTrue(script.indexOf("settings put global k2 ''") < script.indexOf("sleep 1"));
+        assertTrue(script.indexOf("settings put global k3 12345") < script.indexOf("sleep 1"));
+    }
+
+    @Test
+    public void testExtendedPowerMenuAndChargeLimit() {
+        assertEquals(0, ChargeLimitController.normalizeLimit(0));
+        assertEquals(0, ChargeLimitController.normalizeLimit(-5));
+        assertEquals(50, ChargeLimitController.normalizeLimit(40));
+        assertEquals(50, ChargeLimitController.normalizeLimit(50));
+        assertEquals(85, ChargeLimitController.normalizeLimit(85));
+        assertEquals(99, ChargeLimitController.normalizeLimit(99));
+        assertEquals(99, ChargeLimitController.normalizeLimit(100));
+
+        long now = 1_700_000_000_000L;
+        assertEquals(PowerMenuActionReceiver.CMD_SOFT_REBOOT,
+                PowerMenuActionReceiver.validateCommand(
+                        PowerMenuActionReceiver.CMD_SOFT_REBOOT + ":" + now, now + 1000L));
+        assertEquals(PowerMenuActionReceiver.CMD_RECOVERY,
+                PowerMenuActionReceiver.validateCommand(
+                        PowerMenuActionReceiver.CMD_RECOVERY + ":" + now, now));
+        assertEquals(PowerMenuActionReceiver.CMD_DOWNLOAD,
+                PowerMenuActionReceiver.validateCommand(
+                        PowerMenuActionReceiver.CMD_DOWNLOAD + ":" + now, now - 1000L));
+        assertEquals(null, PowerMenuActionReceiver.validateCommand(
+                PowerMenuActionReceiver.CMD_SOFT_REBOOT + ":" + (now - 20_000L), now));
+        assertEquals(null, PowerMenuActionReceiver.validateCommand(
+                "unknown:" + now, now));
+        assertEquals(null, PowerMenuActionReceiver.validateCommand("malformed", now));
+        assertEquals(null, PowerMenuActionReceiver.validateCommand(null, now));
+
+        assertTrue(PowerMenuActionReceiver.buildShellCommand(
+                PowerMenuActionReceiver.CMD_SOFT_REBOOT, 12345L)
+                .contains("setprop ctl.restart zygote"));
+        assertTrue(PowerMenuActionReceiver.buildShellCommand(
+                PowerMenuActionReceiver.CMD_RECOVERY, 12345L)
+                .contains("recovery"));
+        assertTrue(PowerMenuActionReceiver.buildShellCommand(
+                PowerMenuActionReceiver.CMD_DOWNLOAD, 12345L)
+                .contains("download"));
+        assertEquals(null, PowerMenuActionReceiver.buildShellCommand("invalid", 12345L));
+
+        assertFalse(MainActivity.defaultFor(MainActivity.KEY_SYSTEM_EXTENDED_POWER_MENU));
+    }
+
+    @Test
+    public void testChargeWakeAndAppLanguagePolicy() {
+        assertTrue(ChargeWakeHook.isPlugWakeCall(3, "other"));
+        assertTrue(ChargeWakeHook.isPlugWakeCall(0, "android.server.power:PLUGGED:true"));
+        assertTrue(ChargeWakeHook.isPlugWakeCall(0, "android.server.power:PLUGGED:false"));
+        assertFalse(ChargeWakeHook.isPlugWakeCall(1, "power_button"));
+        assertFalse(ChargeWakeHook.isPlugWakeCall(2, null));
+
+        assertFalse(AppLanguageHook.shouldFallbackToSystemLocales(
+                "GET_SUPPORTED_LANGUAGE_FROM_LOCAL_CONFIG", 5));
+        assertTrue(AppLanguageHook.shouldFallbackToSystemLocales(
+                "GET_SUPPORTED_LANGUAGE_FROM_LOCAL_CONFIG", 1));
+        assertTrue(AppLanguageHook.shouldFallbackToSystemLocales(
+                "GET_SUPPORTED_LANGUAGE_FROM_ASSET", 3));
+        assertTrue(AppLanguageHook.shouldFallbackToSystemLocales(
+                "NO_SUPPORTED_LANGUAGE_IN_APP", 0));
+        assertTrue(AppLanguageHook.shouldFallbackToSystemLocales(null, 0));
+
+        assertFalse(MainActivity.defaultFor(MainActivity.KEY_BATTERY_NO_WAKE_ON_CHARGE));
+        assertFalse(MainActivity.defaultFor(MainActivity.KEY_SYSTEM_APP_LANGUAGE_ALL_APPS));
+    }
+
+    @Test
+    public void testAllPrefKeysCoveredByExportImportAndRestartTargets() throws Exception {
+        Set<String> bools = MainActivity.exportableBooleanKeys();
+        Set<String> ints = MainActivity.exportableIntKeys();
+        Set<String> strings = MainActivity.exportableStringKeys();
+        Set<String> internalOnly = new HashSet<>(Arrays.asList(
+                PrefKeys.AI_API_KEY,
+                PrefKeys.AI_TEST_RESULT,
+                PrefKeys.APP_AUTO_UPDATE,
+                PrefKeys.APP_LAST_UPDATE_CHECK_MS,
+                PrefKeys.PERMISSIONS_WARNED,
+                PrefKeys.SB_LONG_PREFIX,
+                PrefKeys.SB_TAP_PREFIX));
+
+        List<String> uncovered = new ArrayList<>();
+        for (Field f : PrefKeys.class.getDeclaredFields()) {
+            if (!Modifier.isStatic(f.getModifiers()) || f.getType() != String.class) continue;
+            String k = (String) f.get(null);
+            if (!bools.contains(k) && !ints.contains(k) && !strings.contains(k)
+                    && !internalOnly.contains(k)) {
+                uncovered.add(f.getName() + " (" + k + ")");
+            }
+        }
+        assertTrue("uncovered PrefKeys: " + uncovered, uncovered.isEmpty());
+
+        Map<String, Object> exported = new LinkedHashMap<>();
+        for (String k : bools) exported.put(k, Boolean.TRUE);
+        for (String k : ints) exported.put(k, 0);
+        for (String k : strings) exported.put(k, "");
+
+        Map<String, Object> validated = SettingsImportValidator.validate(
+                exported, bools, ints, strings);
+        assertEquals(exported.size(), validated.size());
+        assertEquals(exported.keySet(), validated.keySet());
+
+        for (String displayKey : Arrays.asList(
+                PrefKeys.DISPLAY_ACTION_TIMEOUT,
+                PrefKeys.DISPLAY_ADAPTIVE_COLOR_TONE,
+                PrefKeys.DISPLAY_SCREEN_MODE,
+                PrefKeys.DISPLAY_SCREEN_TIMEOUT,
+                PrefKeys.DISPLAY_UNLOCK_FONTS)) {
+            RestartRequirements.Target t = RestartRequirements.forKey(displayKey);
+            assertEquals(RestartRequirements.Kind.PACKAGES, t.kind);
+            assertTrue(displayKey, t.packages.contains("com.android.settings"));
+            assertFalse(displayKey, t.packages.contains(PatchedAppRestarter.SYSTEMUI_PACKAGE));
+        }
     }
 
     /** Walks up from the Gradle test working directory to the {@code src/main/java} tree. */

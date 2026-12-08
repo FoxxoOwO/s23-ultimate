@@ -19,6 +19,8 @@ public final class PrefKeys {
     public static final String APPLOCK_ENABLED = "pref_applock_enabled";
     public static final String APPLOCK_MODE = "pref_applock_mode";
     public static final String APPLOCK_PACKAGES = "pref_applock_packages";
+    public static final String BATTERY_CHARGE_LIMIT = "pref_battery_charge_limit";
+    public static final String BATTERY_NO_WAKE_ON_CHARGE = "pref_battery_no_wake_on_charge";
     public static final String BATTERY_PD_BYPASS = "pref_battery_pd_bypass";
     public static final String BATTERY_PSM_REFRESH_RATE = "pref_battery_psm_refresh_rate";
     public static final String BATTERY_FORCE_DOZE = "pref_battery_force_doze";
@@ -92,11 +94,14 @@ public final class PrefKeys {
     public static final String SHADE_LAG_FIX = "pref_shade_lag_fix";
     public static final String SUMMARY_BACKEND = "pref_summary_backend";
     public static final String SYSTEM_APP_INFO_DETAILS = "pref_system_app_info_details";
+    public static final String SYSTEM_APP_LANGUAGE_ALL_APPS = "pref_system_app_language_all_apps";
     public static final String SYSTEM_BATTERY_INFO = "pref_system_battery_info";
     public static final String SYSTEM_BLOCK_AUTO_UPDATE = "pref_system_block_auto_update";
     public static final String SYSTEM_BLOCK_AUTO_UPDATE_PACKAGES = "pref_system_block_auto_update_packages";
     public static final String SYSTEM_DISABLE_FLAG_SECURE = "pref_system_disable_flag_secure";
     public static final String SYSTEM_DISABLE_TELEMETRY = "pref_system_disable_telemetry";
+    public static final String SYSTEM_DUAL_MESSENGER_ALL_APPS = "pref_system_dual_messenger_all_apps";
+    public static final String SYSTEM_EXTENDED_POWER_MENU = "pref_system_extended_power_menu";
     public static final String SYSTEM_FP_IMPROVE_ACCURACY = "pref_system_fp_improve_accuracy";
     public static final String SYSTEM_GBOARD_RAMBLER = "pref_system_gboard_rambler";
     public static final String SYSTEM_SAMSUNG_WALLET_CSC = "pref_system_samsung_wallet_csc";

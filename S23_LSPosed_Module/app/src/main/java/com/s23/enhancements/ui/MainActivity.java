@@ -60,10 +60,14 @@ import com.s23.enhancements.PrefKeys;
 import com.s23.enhancements.RestartRequirements;
 import com.s23.enhancements.AdbVpnHook;
 import com.s23.enhancements.AppInfoShareHook;
+import com.s23.enhancements.AppLanguageHook;
 import com.s23.enhancements.AppLockPolicy;
 import com.s23.enhancements.AppUpdater;
 import com.s23.enhancements.AutoUpdateBlockPolicy;
 import com.s23.enhancements.BixbySummaryBridge;
+import com.s23.enhancements.ChargeLimitController;
+import com.s23.enhancements.ChargeWakeHook;
+import com.s23.enhancements.ExtendedPowerMenuHook;
 import com.s23.enhancements.GboardRambler;
 import com.s23.enhancements.GrantService;
 import com.s23.enhancements.NotesMyFilesBridge;
@@ -161,7 +165,10 @@ public class MainActivity extends AppCompatActivity {
     public static final String KEY_SYSTEM_SAMSUNG_WALLET_REGION = SamsungWalletCscHook.PREF_REGION;
     public static final String KEY_ADB_VPN = AdbVpnHook.PREF;
     public static final String KEY_SYSTEM_TELEMETRY = PrefKeys.SYSTEM_DISABLE_TELEMETRY;
+    public static final String KEY_SYSTEM_DUAL_MESSENGER_ALL_APPS = PrefKeys.SYSTEM_DUAL_MESSENGER_ALL_APPS;
+    public static final String KEY_SYSTEM_EXTENDED_POWER_MENU = ExtendedPowerMenuHook.PREF;
     public static final String KEY_SYSTEM_APP_INFO_DETAILS = PrefKeys.SYSTEM_APP_INFO_DETAILS;
+    public static final String KEY_SYSTEM_APP_LANGUAGE_ALL_APPS = AppLanguageHook.PREF;
     public static final String KEY_SYSTEM_SHARE_APK = AppInfoShareHook.PREF;
     public static final String KEY_QUICKSHARE_TAP_TO_SHARE = PrefKeys.QUICKSHARE_TAP_TO_SHARE;
     public static final String KEY_SYSTEM_FP_IMPROVE_ACCURACY = PrefKeys.SYSTEM_FP_IMPROVE_ACCURACY;
@@ -172,6 +179,8 @@ public class MainActivity extends AppCompatActivity {
 
     // Battery
     public static final String KEY_BATTERY_INFO = PrefKeys.SYSTEM_BATTERY_INFO;
+    public static final String KEY_BATTERY_CHARGE_LIMIT = ChargeLimitController.PREF;
+    public static final String KEY_BATTERY_NO_WAKE_ON_CHARGE = ChargeWakeHook.PREF;
     public static final String KEY_BATTERY_PD_BYPASS = PdBypassPolicy.PREF_ENABLED;
     public static final String KEY_BATTERY_PSM_REFRESH_RATE = PrefKeys.BATTERY_PSM_REFRESH_RATE;
     public static final String KEY_BATTERY_FORCE_DOZE = PrefKeys.BATTERY_FORCE_DOZE;
@@ -280,6 +289,8 @@ public class MainActivity extends AppCompatActivity {
 
     private static final String PENDING_RESTART_KEY = GLOBAL_PREFIX + "pending_restart";
     private static final String PENDING_ZYGOTE_KEY = GLOBAL_PREFIX + "pending_zygote";
+    private static final String APPLIED_AT_KEY = GLOBAL_PREFIX + "applied_at";
+    private static final String SYSTEM_STARTED_AT_KEY = GLOBAL_PREFIX + "system_started_at";
 
     /** Long-press on a Quick Settings tile opens the matching settings folder here. */
     public static final String EXTRA_FOLDER = "com.s23.enhancements.extra.FOLDER";
@@ -305,11 +316,13 @@ public class MainActivity extends AppCompatActivity {
             KEY_SYSTEM_FLAG_SECURE, KEY_SYSTEM_ALL_COUNTRY_ISO, KEY_WIFI_HOTSPOT_6GHZ,
             KEY_NETWORK_MODE_UNLOCK,
             KEY_SYSTEM_SAMSUNG_WALLET_CSC, KEY_ADB_VPN,
-            KEY_SYSTEM_TELEMETRY, KEY_SYSTEM_APP_INFO_DETAILS, KEY_SYSTEM_SHARE_APK,
+            KEY_SYSTEM_TELEMETRY, KEY_SYSTEM_DUAL_MESSENGER_ALL_APPS,
+            KEY_SYSTEM_EXTENDED_POWER_MENU,
+            KEY_SYSTEM_APP_INFO_DETAILS, KEY_SYSTEM_APP_LANGUAGE_ALL_APPS, KEY_SYSTEM_SHARE_APK,
             KEY_QUICKSHARE_TAP_TO_SHARE,
             KEY_SYSTEM_FP_IMPROVE_ACCURACY,
             KEY_APPLOCK_ENABLED,
-            KEY_BATTERY_INFO, KEY_BATTERY_PD_BYPASS, KEY_BATTERY_FORCE_DOZE,
+            KEY_BATTERY_INFO, KEY_BATTERY_NO_WAKE_ON_CHARGE, KEY_BATTERY_PD_BYPASS, KEY_BATTERY_FORCE_DOZE,
             KEY_SYSTEM_VULKAN_RENDERER, KEY_SYSTEM_GBOARD_RAMBLER, KEY_GALAXY_STORE_NO_ADS,
             KEY_SYSTEM_BLOCK_AUTO_UPDATE,
             KEY_SB_ONE_CONN_ICON, KEY_SB_BACK_BUTTON, KEY_SB_BURN_IN,
@@ -325,7 +338,7 @@ public class MainActivity extends AppCompatActivity {
             KEY_SB_EDGE_MODE, KEY_SB_EDGE_DP, KEY_SB_ITEM_SPACING,
             KEY_SB_MAX_NOTIF_ICONS, KEY_SB_NET_SPEED_MODE, KEY_SB_TAP_VIBRATE_STRENGTH,
             KEY_SB_PILL_WIDTH, KEY_SB_HEIGHT_DP, KEY_APPLOCK_MODE,
-            KEY_BATTERY_PSM_REFRESH_RATE
+            KEY_BATTERY_PSM_REFRESH_RATE, KEY_BATTERY_CHARGE_LIMIT
     };
 
     /** Settings.Global mirror whitelist. Settings.Global is readable by EVERY app, so secrets and
@@ -1108,10 +1121,37 @@ public class MainActivity extends AppCompatActivity {
 
     private long appliedAt() {
         try {
-            return Settings.Global.getLong(getContentResolver(), GLOBAL_PREFIX + "applied_at", 0L);
+            return Settings.Global.getLong(getContentResolver(), APPLIED_AT_KEY, 0L);
         } catch (Throwable ignored) {
             return 0L;
         }
+    }
+
+    private boolean isZygoteRestartPending() {
+        long pendingAt = 0L;
+        try {
+            pendingAt = Settings.Global.getLong(getContentResolver(), PENDING_ZYGOTE_KEY, 0L);
+        } catch (Throwable ignored) {
+        }
+        if (pendingAt <= 0L) return false;
+        long sysStarted = 0L;
+        try {
+            sysStarted = Settings.Global.getLong(getContentResolver(), SYSTEM_STARTED_AT_KEY, 0L);
+        } catch (Throwable ignored) {
+        }
+        if (!PatchedAppRestarter.isZygotePendingActive(pendingAt, sysStarted)) {
+            try {
+                Settings.Global.putLong(getContentResolver(), PENDING_ZYGOTE_KEY, 0L);
+                Settings.Global.putString(getContentResolver(), PENDING_RESTART_KEY, "");
+                if (sysStarted > appliedAt()) {
+                    Settings.Global.putLong(getContentResolver(), APPLIED_AT_KEY, sysStarted);
+                }
+            } catch (Throwable ignored) {
+            }
+            clearRestartPending();
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -1142,20 +1182,12 @@ public class MainActivity extends AppCompatActivity {
 
     /** Applies pending hook updates: restarts the app processes still running an older build. */
     void applyHooksNow() {
-        if (Settings.Global.getInt(getContentResolver(), PENDING_ZYGOTE_KEY, 0) != 0) {
+        if (isZygoteRestartPending()) {
             OneUiDialog.showConfirm(this,
                     getString(R.string.confirm_zygote_title),
                     getString(R.string.confirm_zygote_msg),
                     getString(R.string.action_restart),
                     () -> restartZygoteNow(() -> {
-                        // Only drop the queues once the restart was actually accepted, otherwise
-                        // a failed request would silently lose every pending target.
-                        try {
-                            Settings.Global.putInt(getContentResolver(), PENDING_ZYGOTE_KEY, 0);
-                            // The zygote restart also restarts every app, so clear both queues.
-                            Settings.Global.putString(getContentResolver(), PENDING_RESTART_KEY, "");
-                        } catch (Throwable ignored) {
-                        }
                         clearRestartPending();
                         if (mRestartFab != null) mRestartFab.setVisibility(View.GONE);
                     }));
@@ -1194,7 +1226,8 @@ public class MainActivity extends AppCompatActivity {
         if (target.kind == RestartRequirements.Kind.LIVE) return;
         if (target.kind == RestartRequirements.Kind.ZYGOTE) {
             try {
-                Settings.Global.putInt(getContentResolver(), PENDING_ZYGOTE_KEY, 1);
+                Settings.Global.putLong(getContentResolver(), PENDING_ZYGOTE_KEY,
+                        System.currentTimeMillis());
             } catch (Throwable ignored) {
             }
             markRestartPending();
@@ -1211,11 +1244,11 @@ public class MainActivity extends AppCompatActivity {
     }
 
     void refreshRestartFab() {
-        boolean zygote = Settings.Global.getInt(getContentResolver(), PENDING_ZYGOTE_KEY, 0) != 0;
-        if (mRestartFab != null && (mRestartPending || zygote || systemUiOutdated()
+        boolean needed = mRestartPending || isZygoteRestartPending() || systemUiOutdated()
                 || !outdatedHookedPackages().isEmpty()
-                || !pendingRestartPackages().isEmpty()) && !isFinishing()) {
-            mRestartFab.setVisibility(View.VISIBLE);
+                || !pendingRestartPackages().isEmpty();
+        if (mRestartFab != null && !isFinishing()) {
+            mRestartFab.setVisibility(needed ? View.VISIBLE : View.GONE);
         }
     }
 
@@ -1224,8 +1257,10 @@ public class MainActivity extends AppCompatActivity {
         new Thread(() -> {
             boolean ok = false;
             try {
-                Process p = Runtime.getRuntime().exec(new String[]{
-                        "su", "-c", "setprop ctl.restart zygote"});
+                String script = PatchedAppRestarter.buildZygoteRestartScript(
+                        PENDING_ZYGOTE_KEY, PENDING_RESTART_KEY, APPLIED_AT_KEY,
+                        System.currentTimeMillis());
+                Process p = Runtime.getRuntime().exec(new String[]{"su", "-c", script});
                 ok = p.waitFor() == 0;
             } catch (Throwable ignored) {
             }
@@ -1281,7 +1316,7 @@ public class MainActivity extends AppCompatActivity {
             }
             if (ok) {
                 try {
-                    Settings.Global.putLong(getContentResolver(), GLOBAL_PREFIX + "applied_at",
+                    Settings.Global.putLong(getContentResolver(), APPLIED_AT_KEY,
                             System.currentTimeMillis());
                     Settings.Global.putString(getContentResolver(), PENDING_RESTART_KEY, "");
                 } catch (Throwable ignored) {
@@ -1384,6 +1419,10 @@ public class MainActivity extends AppCompatActivity {
                 || KEY_BATTERY_PD_BYPASS.equals(key)
                 || KEY_BATTERY_FORCE_DOZE.equals(key)
                 || KEY_SYSTEM_VULKAN_RENDERER.equals(key)
+                || KEY_SYSTEM_DUAL_MESSENGER_ALL_APPS.equals(key)
+                || KEY_SYSTEM_EXTENDED_POWER_MENU.equals(key)
+                || KEY_SYSTEM_APP_LANGUAGE_ALL_APPS.equals(key)
+                || KEY_BATTERY_NO_WAKE_ON_CHARGE.equals(key)
                 || KEY_SHADE_LAG_FIX.equals(key)) {
             return false;
         }
@@ -1406,6 +1445,20 @@ public class MainActivity extends AppCompatActivity {
                 || KEY_BATTERY_DOZE_EXCLUSIONS.equals(key)
                 || KEY_SYSTEM_BLOCK_AUTO_UPDATE_PACKAGES.equals(key)) return "";
         return StatusBarActions.ACTION_NONE;
+    }
+
+    public static Set<String> exportableBooleanKeys() {
+        return new LinkedHashSet<>(Arrays.asList(ALL_KEYS));
+    }
+
+    public static Set<String> exportableIntKeys() {
+        return new LinkedHashSet<>(Arrays.asList(ALL_INT_KEYS));
+    }
+
+    public static Set<String> exportableStringKeys() {
+        Set<String> keys = new LinkedHashSet<>(Arrays.asList(ALL_STRING_KEYS));
+        keys.addAll(Arrays.asList(LOCAL_STRING_KEYS));
+        return keys;
     }
 
     // ------------------------------------------------------------------ SESL9 PreferenceFragmentCompat
@@ -1445,6 +1498,7 @@ public class MainActivity extends AppCompatActivity {
         private Preference mAppLockAppsRow;
         private Preference mAppLockModeRow;
         private SwitchPreferenceCompat mPdBypassSwitch;
+        private Preference mChargeLimitRow;
         private Preference mPsmRateRow;
         private Preference mDozeExclusionsRow;
         private Preference mBlockAutoUpdateAppsRow;
@@ -1670,13 +1724,20 @@ public class MainActivity extends AppCompatActivity {
             try (OutputStream os = requireContext().getContentResolver().openOutputStream(uri)) {
                 if (os == null) throw new IllegalStateException("no stream");
                 JSONObject out = new JSONObject();
-                Set<String> localOnly = new HashSet<>(Arrays.asList(LOCAL_ONLY_KEYS));
-                localOnly.add(KEY_PERM_WARNED);
-                localOnly.add(KEY_AUTO_UPDATE);
-                localOnly.add(SettingsImportValidator.KEY_LAST_UPDATE_CHECK);
-                for (Map.Entry<String, ?> e : prefs().getAll().entrySet()) {
-                    if (localOnly.contains(e.getKey())) continue;
-                    out.put(e.getKey(), e.getValue());
+                SharedPreferences sp = prefs();
+                for (String key : exportableBooleanKeys()) {
+                    out.put(key, sp.getBoolean(key, defaultFor(key)));
+                }
+                for (String key : exportableIntKeys()) {
+                    out.put(key, sp.getInt(key, defaultIntFor(key)));
+                }
+                for (String key : ALL_STRING_KEYS) {
+                    out.put(key, sp.getString(key, defaultStringFor(key)));
+                }
+                for (String key : LOCAL_STRING_KEYS) {
+                    if (sp.contains(key)) {
+                        out.put(key, sp.getString(key, ""));
+                    }
                 }
                 os.write(out.toString(2).getBytes(StandardCharsets.UTF_8));
                 toast(getString(R.string.toast_settings_exported));
@@ -1699,14 +1760,14 @@ public class MainActivity extends AppCompatActivity {
                     }
                 }
 
-                Set<String> booleans = new HashSet<>(Arrays.asList(ALL_KEYS));
+                Set<String> booleans = exportableBooleanKeys();
                 booleans.add(KEY_AUTO_UPDATE);
-                Set<String> strings = new HashSet<>(Arrays.asList(ALL_STRING_KEYS));
-                strings.addAll(Arrays.asList(LOCAL_STRING_KEYS));
+                Set<String> ints = exportableIntKeys();
+                Set<String> strings = exportableStringKeys();
                 Map<String, Object> validated = SettingsImportValidator.validate(
                         new String(buf.toByteArray(), StandardCharsets.UTF_8),
                         booleans,
-                        new HashSet<>(Arrays.asList(ALL_INT_KEYS)),
+                        ints,
                         strings);
 
                 SharedPreferences.Editor ed = prefs().edit();
@@ -1723,7 +1784,29 @@ public class MainActivity extends AppCompatActivity {
                     putSecureSetting("icon_blacklist", (String) validated.get(KEY_SB_HIDDEN_ICONS));
                 }
                 host().syncAllPrefsToGlobal();
-                host().markRestartPending();
+                if (validated.containsKey(KEY_BATTERY_CHARGE_LIMIT)) {
+                    ChargeLimitController.apply(
+                            host(), (Integer) validated.get(KEY_BATTERY_CHARGE_LIMIT));
+                }
+                if (validated.containsKey(KEY_BATTERY_PD_BYPASS)) {
+                    PdBypassController.setEnabled(
+                            host(), (Boolean) validated.get(KEY_BATTERY_PD_BYPASS));
+                }
+                if (validated.containsKey(KEY_SYSTEM_VULKAN_RENDERER)) {
+                    host().applyVulkanRenderer(
+                            (Boolean) validated.get(KEY_SYSTEM_VULKAN_RENDERER));
+                }
+                if (validated.containsKey(KEY_SYSTEM_GBOARD_RAMBLER)) {
+                    host().applyGboardRambler(
+                            (Boolean) validated.get(KEY_SYSTEM_GBOARD_RAMBLER));
+                }
+                if (validated.containsKey(KEY_LOCKSCREEN_AOD_CLOCK)
+                        || validated.containsKey(KEY_LOCKSCREEN_AOD_CLOCK_WALLPAPER)) {
+                    host().applyAodClock(
+                            prefs().getBoolean(KEY_LOCKSCREEN_AOD_CLOCK, false),
+                            prefs().getBoolean(KEY_LOCKSCREEN_AOD_CLOCK_WALLPAPER, false));
+                }
+                host().refreshRestartFab();
                 toast(getString(R.string.toast_settings_imported));
                 if (getActivity() != null) getActivity().recreate();
             } catch (IllegalArgumentException invalid) {
@@ -2364,6 +2447,15 @@ public class MainActivity extends AppCompatActivity {
                 pickPsmRefreshRate();
                 return true;
             });
+            mChargeLimitRow = actionPref(cat, ctx, R.string.title_battery_charge_limit);
+            mChargeLimitRow.setOnPreferenceClickListener(p -> {
+                pickChargeLimit();
+                return true;
+            });
+            syncChargeLimitSummary();
+            switchPref(cat, ctx, KEY_BATTERY_NO_WAKE_ON_CHARGE,
+                    R.string.title_battery_no_wake_on_charge,
+                    R.string.desc_battery_no_wake_on_charge, false);
             switchPref(cat, ctx, KEY_BATTERY_FORCE_DOZE,
                     R.string.title_battery_force_doze, R.string.desc_battery_force_doze, false);
             mDozeExclusionsRow = actionPref(cat, ctx, R.string.row_battery_doze_exclusions);
@@ -2631,8 +2723,11 @@ public class MainActivity extends AppCompatActivity {
             switchPref(cat, ctx, KEY_SYSTEM_FLAG_SECURE, R.string.title_flag_secure, R.string.desc_flag_secure, true);
             switchPref(cat, ctx, KEY_SYSTEM_TELEMETRY, R.string.title_telemetry, R.string.desc_telemetry, true);
             switchPref(cat, ctx, KEY_SYSTEM_APP_INFO_DETAILS, R.string.title_app_info_details, R.string.desc_app_info_details, true);
+            switchPref(cat, ctx, KEY_SYSTEM_APP_LANGUAGE_ALL_APPS, R.string.title_app_language_all_apps, R.string.desc_app_language_all_apps, false);
             switchPref(cat, ctx, KEY_SYSTEM_SHARE_APK, R.string.title_system_share_apk, R.string.desc_system_share_apk, true);
             switchPref(cat, ctx, KEY_QUICKSHARE_TAP_TO_SHARE, R.string.title_quickshare_tap_to_share, R.string.desc_quickshare_tap_to_share, false);
+            switchPref(cat, ctx, KEY_SYSTEM_DUAL_MESSENGER_ALL_APPS, R.string.title_dual_messenger_all_apps, R.string.desc_dual_messenger_all_apps, false);
+            switchPref(cat, ctx, KEY_SYSTEM_EXTENDED_POWER_MENU, R.string.title_extended_power_menu, R.string.desc_extended_power_menu, false);
             switchPref(cat, ctx, KEY_SYSTEM_FP_IMPROVE_ACCURACY, R.string.title_fp_improve_accuracy, R.string.desc_fp_improve_accuracy, true);
             switchPref(cat, ctx, KEY_GALAXY_STORE_NO_ADS, R.string.title_galaxy_store_no_ads, R.string.desc_galaxy_store_no_ads, false);
             switchPref(cat, ctx, KEY_SYSTEM_BLOCK_AUTO_UPDATE, R.string.title_block_auto_update, R.string.desc_block_auto_update, false);
@@ -2930,7 +3025,7 @@ public class MainActivity extends AppCompatActivity {
                         int dp = Math.max(24, value);
                         prefs().edit().putInt(KEY_SB_HEIGHT_DP, dp).apply();
                         host().mirrorIntToGlobal(KEY_SB_HEIGHT_DP, dp);
-                        host().markRestartPending();
+                        if (host().systemUiOutdated()) host().markRestartPending();
                         syncStatusBarSummaries();
                         toast(getString(R.string.toast_saved));
                     });
@@ -2950,7 +3045,7 @@ public class MainActivity extends AppCompatActivity {
                     value -> {
                         prefs().edit().putInt(KEY_SB_PILL_WIDTH, value).apply();
                         host().mirrorIntToGlobal(KEY_SB_PILL_WIDTH, value);
-                        host().markRestartPending();
+                        if (host().systemUiOutdated()) host().markRestartPending();
                         syncStatusBarSummaries();
                         toast(getString(R.string.toast_saved));
                     });
@@ -2984,6 +3079,37 @@ public class MainActivity extends AppCompatActivity {
             int v = prefs().getInt(KEY_BATTERY_PSM_REFRESH_RATE, 0);
             mPsmRateRow.setSummary(v == 90 ? R.string.psm_rate_90
                     : (v == 120 ? R.string.psm_rate_120 : R.string.psm_rate_stock));
+        }
+
+        private void pickChargeLimit() {
+            int cur = prefs().getInt(KEY_BATTERY_CHARGE_LIMIT, 0);
+            int start = cur > 0 ? ChargeLimitController.normalizeLimit(cur) : 85;
+            OneUiDialog.showSlider(
+                    host(),
+                    getString(R.string.title_battery_charge_limit),
+                    getString(R.string.desc_battery_charge_limit),
+                    ChargeLimitController.MIN_LIMIT, ChargeLimitController.MAX_LIMIT, start,
+                    v -> getString(R.string.battery_charge_limit_val, v),
+                    getString(R.string.battery_charge_limit_off), ChargeLimitController.OFF,
+                    getString(R.string.sb_save),
+                    value -> {
+                        int normalized = ChargeLimitController.normalizeLimit(value);
+                        prefs().edit().putInt(KEY_BATTERY_CHARGE_LIMIT, normalized).apply();
+                        host().mirrorIntToGlobal(KEY_BATTERY_CHARGE_LIMIT, normalized);
+                        ChargeLimitController.apply(host(), normalized);
+                        syncChargeLimitSummary();
+                        setRowSummary(mBattProtectRow, protectionLabel());
+                        toast(getString(R.string.toast_saved));
+                    });
+        }
+
+        private void syncChargeLimitSummary() {
+            if (mChargeLimitRow == null) return;
+            int v = ChargeLimitController.normalizeLimit(
+                    prefs().getInt(KEY_BATTERY_CHARGE_LIMIT, ChargeLimitController.OFF));
+            mChargeLimitRow.setSummary(v > 0
+                    ? getString(R.string.battery_charge_limit_val, v)
+                    : getString(R.string.battery_charge_limit_off));
         }
 
         private void pickDozeExclusions() {
@@ -3240,6 +3366,7 @@ public class MainActivity extends AppCompatActivity {
             if (mWalletRegionRow != null) mWalletRegionRow.setEnabled(walletOn);
             if (mAppLockAppsRow != null) mAppLockAppsRow.setEnabled(appLockOn);
             if (mAppLockModeRow != null) mAppLockModeRow.setEnabled(appLockOn);
+            syncChargeLimitSummary();
         }
 
         private void addAppLockSection(PreferenceScreen screen, Context ctx) {
@@ -3766,7 +3893,8 @@ public class MainActivity extends AppCompatActivity {
                 int maxPct = Settings.Global.getInt(host().getContentResolver(), "protect_battery_max_level", 100);
                 return getString(R.string.batt_protect_adaptive, maxPct);
             }
-            int limit = Settings.Global.getInt(host().getContentResolver(), "protect_battery_limit", 80);
+            int fallback = Settings.Global.getInt(host().getContentResolver(), "protect_battery_limit", 80);
+            int limit = Settings.Global.getInt(host().getContentResolver(), "battery_protection_threshold", fallback);
             return getString(R.string.batt_protect_on, limit);
         }
 

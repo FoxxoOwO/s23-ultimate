@@ -52,7 +52,6 @@ public final class RestartRequirements {
     static {
         String[] camera = {"com.sec.android.app.camera"};
         String[] settings = {"com.android.settings"};
-        String[] sysui = {PatchedAppRestarter.SYSTEMUI_PACKAGE};
         String[] lockscreen = {PatchedAppRestarter.SYSTEMUI_PACKAGE,
                 "com.samsung.android.app.aodservice", "com.samsung.android.app.dressroom"};
         String[] launcher = {"com.sec.android.app.launcher"};
@@ -73,6 +72,7 @@ public final class RestartRequirements {
                 PrefKeys.AI_TEST_RESULT, PrefKeys.AI_URL,
                 PrefKeys.APP_AUTO_UPDATE, PrefKeys.APP_LAST_UPDATE_CHECK_MS,
                 PrefKeys.APPLOCK_ENABLED, PrefKeys.APPLOCK_MODE, PrefKeys.APPLOCK_PACKAGES,
+                PrefKeys.BATTERY_CHARGE_LIMIT, PrefKeys.BATTERY_NO_WAKE_ON_CHARGE,
                 PrefKeys.BATTERY_PD_BYPASS, PrefKeys.BATTERY_PSM_REFRESH_RATE,
                 PrefKeys.BATTERY_FORCE_DOZE, PrefKeys.BATTERY_DOZE_EXCLUSIONS,
                 PrefKeys.DISPLAY_OUTDOOR_MODE,
@@ -96,8 +96,11 @@ public final class RestartRequirements {
                 PrefKeys.SB_TAP_VIBRATE_STRENGTH, PrefKeys.SB_TAP_WIFI,
                 PrefKeys.SHADE_LAG_FIX,
                 PrefKeys.SUMMARY_BACKEND,
+                PrefKeys.SYSTEM_APP_LANGUAGE_ALL_APPS,
                 PrefKeys.SYSTEM_BLOCK_AUTO_UPDATE, PrefKeys.SYSTEM_BLOCK_AUTO_UPDATE_PACKAGES,
                 PrefKeys.SYSTEM_DISABLE_FLAG_SECURE, PrefKeys.SYSTEM_DISABLE_TELEMETRY,
+                PrefKeys.SYSTEM_DUAL_MESSENGER_ALL_APPS,
+                PrefKeys.SYSTEM_EXTENDED_POWER_MENU,
                 PrefKeys.SYSTEM_GBOARD_RAMBLER,
                 PrefKeys.SYSTEM_SHARE_APK, PrefKeys.SYSTEM_VULKAN_RENDERER,
                 PrefKeys.TELEPHONY_THIRD_PARTY_CALL_LOGS);
@@ -112,12 +115,11 @@ public final class RestartRequirements {
                 PrefKeys.CAMERA_24FPS, PrefKeys.CAMERA_ULTRAWIDE_FLASH,
                 PrefKeys.CAMERA_VIDEO_ZOOM_ROCKER);
         appsFor(settings,
-                PrefKeys.SYSTEM_APP_INFO_DETAILS, PrefKeys.SYSTEM_BATTERY_INFO,
-                PrefKeys.SYSTEM_FP_IMPROVE_ACCURACY, PrefKeys.SYSTEM_SHOW_WIFI_PASSWORDS);
-        appsFor(sysui,
                 PrefKeys.DISPLAY_ACTION_TIMEOUT, PrefKeys.DISPLAY_ADAPTIVE_COLOR_TONE,
                 PrefKeys.DISPLAY_SCREEN_MODE, PrefKeys.DISPLAY_SCREEN_TIMEOUT,
-                PrefKeys.DISPLAY_UNLOCK_FONTS);
+                PrefKeys.DISPLAY_UNLOCK_FONTS,
+                PrefKeys.SYSTEM_APP_INFO_DETAILS, PrefKeys.SYSTEM_BATTERY_INFO,
+                PrefKeys.SYSTEM_FP_IMPROVE_ACCURACY, PrefKeys.SYSTEM_SHOW_WIFI_PASSWORDS);
         appsFor(lockscreen,
                 PrefKeys.LOCKSCREEN_CHARGING_INFO, PrefKeys.LOCKSCREEN_WIDGET_ROWS);
         appsFor(launcher,

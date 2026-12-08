@@ -237,10 +237,16 @@
     <string name="desc_telemetry">Zastaví odesílání záznamů o pádech a diagnostických hlášení systému.</string>
     <string name="title_app_info_details">Název balíčku a datum instalace v Informacích o aplikaci</string>
     <string name="desc_app_info_details">Zobrazí název balíčku (klepnutím zkopírujete) a datum instalace/aktualizace v Nastavení &gt; Aplikace &gt; Informace o aplikaci.</string>
+    <string name="title_app_language_all_apps">Volba jazyka u každé aplikace</string>
+    <string name="desc_app_language_all_apps">Zobrazí položku Jazyk v Nastavení &gt; Aplikace &gt; Informace o aplikaci u všech aplikací, i bez deklarované podpory jazyků.</string>
     <string name="title_system_share_apk">Tlačítko Sdílet APK</string>
     <string name="desc_system_share_apk">Přidá akci Sdílet APK do podrobností aplikace a kontextového menu v Samsung Home.</string>
     <string name="title_quickshare_tap_to_share">Quick Share: Tap to Share (Experimentální)</string>
     <string name="desc_quickshare_tap_to_share">Netestováno / experimentální. Odemkne funkci Tap to Share z One UI 9.5 v nastavení Quick Share a obejde kontrolu verze Quick Share v GMS Gesture Exchange. Povolte Quick Share a Služby Google Play ve scope LSPosed a obě aplikace restartujte.</string>
+    <string name="title_dual_messenger_all_apps">Dual Messenger: povolit jakoukoliv aplikaci</string>
+    <string name="desc_dual_messenger_all_apps">Zpřístupní v Samsung Dual Messengeru všechny nainstalované aplikace místo jen pevně povolených messengerů.</string>
+    <string name="title_extended_power_menu">Rozšířené menu napájení</string>
+    <string name="desc_extended_power_menu">Přidá do menu napájení One UI možnosti Soft reboot, Recovery a Download mode.</string>
     <string name="title_fp_improve_accuracy">Zlepšit přesnost otisku prstu</string>
     <string name="desc_fp_improve_accuracy">Odemkne možnost Zlepšit přesnost v Nastavení &gt; Zabezpečení a soukromí &gt; Otisky prstů (10 dodatečných skenů pro lepší rozpoznání přes ochranné sklo).</string>
 
@@ -297,6 +303,12 @@
     <string name="psm_rate_stock">60 Hz (výchozí Samsung)</string>
     <string name="psm_rate_90">90 Hz (režim panelu 96 Hz)</string>
     <string name="psm_rate_120">120 Hz</string>
+    <string name="title_battery_charge_limit">Vlastní limit nabíjení</string>
+    <string name="desc_battery_charge_limit" formatted="false">Zastaví nabíjení na libovolném procentu mezi 50 % a 99 % přes Samsung Ochranu baterie.</string>
+    <string name="battery_charge_limit_off">Vypnuto (výchozí)</string>
+    <string name="battery_charge_limit_val">%1$d %%</string>
+    <string name="title_battery_no_wake_on_charge">Nerozsvěcet displej při nabíjení</string>
+    <string name="desc_battery_no_wake_on_charge">Při připojení nebo odpojení nabíječky ponechá obrazovku vypnutou. Pro první aktivaci v system_serveru je potřeba soft reboot.</string>
 
     <!-- Display profiles -->
     <string name="mode_vivid">Živý</string>

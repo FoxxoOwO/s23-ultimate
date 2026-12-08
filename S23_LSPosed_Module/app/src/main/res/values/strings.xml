@@ -237,10 +237,16 @@
     <string name="desc_telemetry">Stops crash log uploads and system diagnostic reporting.</string>
     <string name="title_app_info_details">App info package &amp; install date</string>
     <string name="desc_app_info_details">Shows package name (tap to copy) and install/update date in Settings &gt; Apps &gt; App info.</string>
+    <string name="title_app_language_all_apps">Per-app language for all apps</string>
+    <string name="desc_app_language_all_apps">Shows the Language option in Settings &gt; Apps &gt; App info for every app, even those without a built-in locale config.</string>
     <string name="title_system_share_apk">Share APK button</string>
     <string name="desc_system_share_apk">Adds a Share APK action to App info and the Samsung Home long-press menu.</string>
     <string name="title_quickshare_tap_to_share">Quick Share: Tap to Share (Experimental)</string>
     <string name="desc_quickshare_tap_to_share">Untested / experimental. Unlocks One UI 9.5 Tap to Share in Quick Share settings and bypasses the GMS Gesture Exchange Quick Share version check. Enable Quick Share and Google Play Services in LSPosed scope and restart both.</string>
+    <string name="title_dual_messenger_all_apps">Dual Messenger: allow any app</string>
+    <string name="desc_dual_messenger_all_apps">Unlocks all installed launchable apps in Samsung Dual Messenger instead of only the built-in messenger allowlist.</string>
+    <string name="title_extended_power_menu">Extended power menu</string>
+    <string name="desc_extended_power_menu">Adds Soft reboot, Recovery, and Download mode options to the One UI power menu.</string>
     <string name="title_fp_improve_accuracy">Improve fingerprint accuracy</string>
     <string name="desc_fp_improve_accuracy">Unlocks the Improve accuracy option in Settings &gt; Security and privacy &gt; Fingerprints (10 extra scans to improve recognition with a screen protector).</string>
 
@@ -297,6 +303,12 @@
     <string name="psm_rate_stock">60 Hz (Samsung default)</string>
     <string name="psm_rate_90">90 Hz (96 Hz panel mode)</string>
     <string name="psm_rate_120">120 Hz</string>
+    <string name="title_battery_charge_limit">Custom charging limit</string>
+    <string name="desc_battery_charge_limit" formatted="false">Stops charging at any percentage between 50% and 99% using Samsung Battery Protection.</string>
+    <string name="battery_charge_limit_off">Off (Stock)</string>
+    <string name="battery_charge_limit_val">%1$d%%</string>
+    <string name="title_battery_no_wake_on_charge">Don\'t wake screen on charge</string>
+    <string name="desc_battery_no_wake_on_charge">Keeps the display off when plugging in or unplugging a charger. Requires a soft reboot once after installing to activate in system_server.</string>
 
     <!-- Display profiles -->
     <string name="mode_vivid">Vivid</string>

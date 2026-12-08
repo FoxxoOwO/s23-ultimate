@@ -136,6 +136,15 @@
             android:name="com.s23.enhancements.UpdateInstallReceiver"
             android:exported="false" />
 
+        <receiver
+            android:name="com.s23.enhancements.PowerMenuActionReceiver"
+            android:exported="true"
+            tools:ignore="ExportedReceiver">
+            <intent-filter>
+                <action android:name="com.s23.enhancements.ACTION_POWER_MENU" />
+            </intent-filter>
+        </receiver>
+
         <!-- Experimental on-device summarization (MediaPipe TextSummarizer 200M). -->
         <provider
             android:name="com.s23.enhancements.LocalSummaryProvider"

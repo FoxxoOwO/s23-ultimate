@@ -117,4 +117,18 @@ public final class PatchedAppRestarter {
         sb.append("true");
         return sb.toString();
     }
+
+    public static String buildZygoteRestartScript(
+            String pendingZygoteKey, String pendingRestartKey, String appliedAtKey, long nowMs) {
+        return "settings put global " + pendingZygoteKey + " 0"
+                + " && settings put global " + pendingRestartKey + " ''"
+                + " && settings put global " + appliedAtKey + " " + nowMs
+                + " && sleep 1"
+                + " && setprop ctl.restart zygote";
+    }
+
+    public static boolean isZygotePendingActive(long pendingAt, long systemStartedAt) {
+        if (pendingAt <= 0L) return false;
+        return !(systemStartedAt > 0L && systemStartedAt >= pendingAt);
+    }
 }
