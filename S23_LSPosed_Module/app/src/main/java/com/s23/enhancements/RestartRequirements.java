@@ -61,7 +61,7 @@ public final class RestartRequirements {
                 "com.samsung.android.spaymini", "com.samsung.android.samsungpass"};
         String[] oneHand = {"com.sec.android.easyonehand"};
         String[] galaxyStore = {"com.sec.android.app.samsungapps"};
-        String[] quickShare = {"com.samsung.android.app.sharelive", "com.google.android.gms"};
+        String[] quickShare = {"com.samsung.android.app.sharelive"};
         String[] networkMode = {"com.android.settings", "com.android.phone",
                 "com.samsung.android.app.telephonyui"};
 

@@ -1,8 +1,10 @@
 package com.s23.enhancements;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -25,6 +27,7 @@ public final class AppLockPolicy {
     public static final String ACTION_UNLOCKED = "com.s23.enhancements.APP_LOCK_UNLOCKED";
     public static final String EXTRA_TARGET_PACKAGE = "target_package";
     public static final String EXTRA_NONCE = "nonce";
+    public static final String EXTRA_REMOVE_LOCK = "remove_lock";
 
     static final String SELF_PACKAGE = "com.s23.enhancements";
     private static final long PROMPT_DEBOUNCE_MS = 1500L;
@@ -67,6 +70,43 @@ public final class AppLockPolicy {
 
     public static boolean isTransientPackage(String pkg) {
         return pkg != null && TRANSIENT_PACKAGES.contains(pkg);
+    }
+
+    public static boolean canLockPackage(String pkg) {
+        if (pkg == null) return false;
+        String trimmed = pkg.trim();
+        return !trimmed.isEmpty()
+                && !SELF_PACKAGE.equals(trimmed)
+                && !isTransientPackage(trimmed);
+    }
+
+    public static String formatPackages(Set<String> packages) {
+        if (packages == null || packages.isEmpty()) return "";
+        List<String> sorted = new ArrayList<>();
+        for (String pkg : packages) {
+            if (canLockPackage(pkg)) {
+                sorted.add(pkg.trim());
+            }
+        }
+        if (sorted.isEmpty()) return "";
+        Collections.sort(sorted);
+        return String.join(",", sorted);
+    }
+
+    public static String addPackage(String csv, String pkg) {
+        Set<String> updated = new HashSet<>(parsePackages(csv));
+        if (canLockPackage(pkg)) {
+            updated.add(pkg.trim());
+        }
+        return formatPackages(updated);
+    }
+
+    public static String removePackage(String csv, String pkg) {
+        Set<String> updated = new HashSet<>(parsePackages(csv));
+        if (pkg != null) {
+            updated.remove(pkg.trim());
+        }
+        return formatPackages(updated);
     }
 
     public synchronized void updateConfig(boolean enabled, int mode, Set<String> locked) {

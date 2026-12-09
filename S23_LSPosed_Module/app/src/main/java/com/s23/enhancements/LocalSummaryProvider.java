@@ -4,6 +4,7 @@ import android.content.ContentProvider;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.res.AssetFileDescriptor;
@@ -67,6 +68,7 @@ public final class LocalSummaryProvider extends ContentProvider {
     public static final String METHOD_PUT_SCS = "put_scs";
     public static final String METHOD_GET_SCS = "get_scs";
     public static final String METHOD_SHARE_APK = "share_apk";
+    public static final String METHOD_ADD_APPLOCK = "add_applock";
     public static final String ARG_SCS_JSON = "scs_json";
     public static final String ARG_PACKAGE = "package";
     public static final String RES_SCS_AT = "scs_at";
@@ -228,8 +230,8 @@ public final class LocalSummaryProvider extends ContentProvider {
                 || lookup.matches("com.android.settings")) {
             return true;
         }
-        // The launcher's long-press row only ever asks for an APK copy.
-        return METHOD_SHARE_APK.equals(method)
+        // The launcher's long-press popup only ever asks to share an APK or lock an app.
+        return (METHOD_SHARE_APK.equals(method) || METHOD_ADD_APPLOCK.equals(method))
                 && lookup.matches("com.sec.android.app.launcher");
     }
 
@@ -254,6 +256,39 @@ public final class LocalSummaryProvider extends ContentProvider {
             Log.w(TAG, "Blocked " + method + " from uid " + Binder.getCallingUid());
             out.putBoolean(RES_OK, false);
             out.putString(RES_ERROR, "caller not allowed");
+            return out;
+        }
+        if (METHOD_ADD_APPLOCK.equals(method)) {
+            String pkg = extras == null ? null : extras.getString(ARG_PACKAGE);
+            if (!AppLockPolicy.canLockPackage(pkg)) {
+                out.putBoolean(RES_OK, false);
+                out.putString(RES_ERROR, "invalid package");
+                return out;
+            }
+            Context ctx = getContext();
+            boolean enabled = Settings.Global.getInt(ctx.getContentResolver(),
+                    SettingsMirror.PREFIX + AppLockPolicy.PREF_ENABLED, 0) != 0;
+            if (!enabled) {
+                out.putBoolean(RES_OK, false);
+                out.putString(RES_ERROR, "applock disabled");
+                return out;
+            }
+            SharedPreferences sp = ctx.getSharedPreferences(
+                    com.s23.enhancements.ui.MainActivity.PREF_NAME, Context.MODE_PRIVATE);
+            String current = sp.getString(AppLockPolicy.PREF_PACKAGES, null);
+            if (current == null) {
+                current = Settings.Global.getString(ctx.getContentResolver(),
+                        SettingsMirror.PREFIX + AppLockPolicy.PREF_PACKAGES);
+            }
+            String updated = AppLockPolicy.addPackage(current, pkg);
+            sp.edit().putString(AppLockPolicy.PREF_PACKAGES, updated).apply();
+            if (!SettingsMirror.putString(ctx, AppLockPolicy.PREF_PACKAGES, updated)) {
+                out.putBoolean(RES_OK, false);
+                out.putString(RES_ERROR, "settings write failed");
+                return out;
+            }
+            out.putBoolean(RES_OK, true);
+            Log.i(TAG, "Added " + pkg + " to App Lock via launcher");
             return out;
         }
         if (METHOD_SHARE_APK.equals(method)) {

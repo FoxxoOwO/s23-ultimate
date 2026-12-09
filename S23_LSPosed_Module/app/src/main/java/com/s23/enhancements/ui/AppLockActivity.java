@@ -2,6 +2,7 @@ package com.s23.enhancements.ui;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Typeface;
@@ -10,6 +11,7 @@ import android.hardware.biometrics.BiometricManager;
 import android.hardware.biometrics.BiometricPrompt;
 import android.os.Bundle;
 import android.os.CancellationSignal;
+import android.provider.Settings;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.WindowManager;
@@ -24,6 +26,7 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import com.s23.enhancements.AppLockPolicy;
 import com.s23.enhancements.R;
+import com.s23.enhancements.SettingsMirror;
 
 /**
  * Lock-screen activity shown by {@link com.s23.enhancements.AppLockHook} over locked apps.
@@ -38,12 +41,15 @@ public final class AppLockActivity extends AppCompatActivity {
 
     private String mTargetPackage;
     private String mNonce;
+    private boolean mRemoveLockMode;
+    private String mAppLabel;
     private boolean mPromptActive;
     private boolean mAuthenticated;
     private CancellationSignal mCancelSignal;
 
     private ImageView mIconView;
     private TextView mTitleView;
+    private TextView mSubtitleView;
 
     public static boolean canAuthenticateDevice(Context ctx) {
         if (ctx == null) return false;
@@ -77,7 +83,12 @@ public final class AppLockActivity extends AppCompatActivity {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                cancelToHome();
+                if (mRemoveLockMode) {
+                    finish();
+                    overridePendingTransition(0, 0);
+                } else {
+                    cancelToHome();
+                }
             }
         });
     }
@@ -137,17 +148,17 @@ public final class AppLockActivity extends AppCompatActivity {
         mTitleView.setLayoutParams(titleLp);
         root.addView(mTitleView);
 
-        TextView subtitle = new TextView(this);
-        subtitle.setText(R.string.applock_prompt_subtitle);
-        subtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-        subtitle.setGravity(Gravity.CENTER);
-        subtitle.setAlpha(0.75f);
+        mSubtitleView = new TextView(this);
+        mSubtitleView.setText(R.string.applock_prompt_subtitle);
+        mSubtitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+        mSubtitleView.setGravity(Gravity.CENTER);
+        mSubtitleView.setAlpha(0.75f);
         LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
         subLp.bottomMargin = dp(28);
-        subtitle.setLayoutParams(subLp);
-        root.addView(subtitle);
+        mSubtitleView.setLayoutParams(subLp);
+        root.addView(mSubtitleView);
 
         Button retryBtn = new Button(this);
         retryBtn.setText(R.string.applock_unlock_button);
@@ -164,7 +175,14 @@ public final class AppLockActivity extends AppCompatActivity {
         }
         mTargetPackage = intent.getStringExtra(AppLockPolicy.EXTRA_TARGET_PACKAGE);
         mNonce = intent.getStringExtra(AppLockPolicy.EXTRA_NONCE);
-        if (mTargetPackage == null || mTargetPackage.isEmpty() || mNonce == null || mNonce.isEmpty()) {
+        mRemoveLockMode = intent.getBooleanExtra(AppLockPolicy.EXTRA_REMOVE_LOCK, false);
+        if (mRemoveLockMode) {
+            if (!AppLockPolicy.canLockPackage(mTargetPackage)) {
+                finish();
+                return;
+            }
+        } else if (mTargetPackage == null || mTargetPackage.isEmpty()
+                || mNonce == null || mNonce.isEmpty()) {
             finish();
             return;
         }
@@ -180,40 +198,83 @@ public final class AppLockActivity extends AppCompatActivity {
             icon = pm.getApplicationIcon(ai);
         } catch (Throwable ignored) {
         }
+        mAppLabel = appLabel;
         if (icon != null) {
             mIconView.setImageDrawable(icon);
         } else {
             mIconView.setImageResource(R.mipmap.ic_launcher);
         }
-        mTitleView.setText(getString(R.string.applock_prompt_title, appLabel));
+        mTitleView.setText(getString(
+                mRemoveLockMode ? R.string.applock_remove_title : R.string.applock_prompt_title,
+                appLabel));
+        if (mSubtitleView != null) {
+            mSubtitleView.setText(mRemoveLockMode
+                    ? R.string.applock_remove_subtitle
+                    : R.string.applock_prompt_subtitle);
+        }
     }
 
     private void triggerPrompt() {
-        if (mTargetPackage == null || mNonce == null || isFinishing() || isDestroyed()) return;
+        if (mTargetPackage == null || (!mRemoveLockMode && mNonce == null)
+                || isFinishing() || isDestroyed()) {
+            return;
+        }
         if (!canAuthenticateDevice(this)) {
             Toast.makeText(this, R.string.applock_no_credential, Toast.LENGTH_LONG).show();
-            notifyUnlockedAndFinish();
+            if (mRemoveLockMode) {
+                removeLockAndFinish();
+            } else {
+                notifyUnlockedAndFinish();
+            }
             return;
         }
         mPromptActive = true;
         mCancelSignal = showBiometricPrompt(
                 this,
                 mTitleView.getText(),
-                getString(R.string.applock_prompt_subtitle),
+                getString(mRemoveLockMode
+                        ? R.string.applock_remove_subtitle
+                        : R.string.applock_prompt_subtitle),
                 new BiometricPrompt.AuthenticationCallback() {
                     @Override
                     public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
                         mPromptActive = false;
                         mAuthenticated = true;
-                        notifyUnlockedAndFinish();
+                        if (mRemoveLockMode) {
+                            removeLockAndFinish();
+                        } else {
+                            notifyUnlockedAndFinish();
+                        }
                     }
 
                     @Override
                     public void onAuthenticationError(int errorCode, CharSequence errString) {
                         mPromptActive = false;
-                        cancelToHome();
+                        if (mRemoveLockMode) {
+                            finish();
+                            overridePendingTransition(0, 0);
+                        } else {
+                            cancelToHome();
+                        }
                     }
                 });
+    }
+
+    private void removeLockAndFinish() {
+        SharedPreferences sp = getSharedPreferences(MainActivity.PREF_NAME, MODE_PRIVATE);
+        String current = sp.getString(AppLockPolicy.PREF_PACKAGES, null);
+        if (current == null) {
+            current = Settings.Global.getString(getContentResolver(),
+                    SettingsMirror.PREFIX + AppLockPolicy.PREF_PACKAGES);
+        }
+        String updated = AppLockPolicy.removePackage(current, mTargetPackage);
+        sp.edit().putString(AppLockPolicy.PREF_PACKAGES, updated).apply();
+        SettingsMirror.putString(this, AppLockPolicy.PREF_PACKAGES, updated);
+        String label = mAppLabel != null && !mAppLabel.isEmpty() ? mAppLabel : mTargetPackage;
+        Toast.makeText(this, getString(R.string.toast_applock_removed, label),
+                Toast.LENGTH_SHORT).show();
+        finish();
+        overridePendingTransition(0, 0);
     }
 
     private void notifyUnlockedAndFinish() {

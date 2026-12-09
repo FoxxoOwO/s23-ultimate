@@ -2,6 +2,16 @@
 
 All notable changes to **S23 Enhancer** are documented in this file.
 
+## [4.4] - 2026-12-09
+
+### Changed
+- `versionCode 46`, `versionName "4.4"`.
+- **Play Integrity / Google Wallet compatibility**: removed `com.google.android.gms` from the default LSPosed scope (`arrays.xml`, `scope.list`) and added a warning in *Quick Share: Tap to Share*.
+
+### Added
+- **Launcher App Lock quick toggle**: white lock/unlock icon in the top-left of Samsung One UI Home's long-press app popup (opposite the `i` button) whenever App Lock is enabled; 1-tap to lock, biometric/credential confirmation to remove from App Lock.
+- **Copyable ADB IP:port row**: displays the active ADB TCP `<ip>:<port>` directly below *Enable ADB on TCP 5555 now* (preferring VPN interfaces over Wi-Fi) and copies it to clipboard on tap.
+
 ## [4.2] - 2026-12-07
 
 ### Changed

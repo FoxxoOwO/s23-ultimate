@@ -66,7 +66,7 @@ public final class LauncherShareHook {
         }
     }
 
-    private static String resolvePackage(Object globalOptionView, Object popup,
+    static String resolvePackage(Object globalOptionView, Object popup,
             ViewGroup container, Context ctx) {
         String pkg = packageFromTarget(globalOptionView);
         if (pkg != null) return pkg;
@@ -175,7 +175,7 @@ public final class LauncherShareHook {
         }
     }
 
-    private static Field findField(Class<?> type, String name) {
+    static Field findField(Class<?> type, String name) {
         Class<?> c = type;
         while (c != null) {
             try {
@@ -198,7 +198,7 @@ public final class LauncherShareHook {
         return null;
     }
 
-    private static void dismissPopup(Object popup) {
+    static void dismissPopup(Object popup) {
         if (popup == null) return;
         for (String name : new String[]{"close", "dismiss"}) {
             Method m = findZeroArgMethod(popup.getClass(), name);

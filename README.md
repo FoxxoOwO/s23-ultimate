@@ -63,19 +63,19 @@ Each feature has its own switch in the companion app. Preference keys are shown 
 - **AI API** — Gemini/OpenAI-compatible endpoint, key and system prompt stay in the companion app; a self-test shows the result or error (`AiApiClient.KEY_*`).
 
 ### 🔐 System, Security & Connectivity
-- **App Lock** — lock chosen apps behind biometrics / device PIN, with *until screen off* or *until leaving app* re-lock modes (`pref_applock_enabled`, `pref_applock_mode`, `pref_applock_packages`).
+- **App Lock** — lock chosen apps behind biometrics / device PIN, with *until screen off* or *until leaving app* re-lock modes, plus a quick lock/unlock toggle in Samsung One UI Home's long-press app popup (`pref_applock_enabled`, `pref_applock_mode`, `pref_applock_packages`).
 - **Extended power menu** — add **Soft reboot**, **Recovery**, and **Download mode** to One UI's power menu (`pref_system_extended_power_menu`).
 - **Dual Messenger: allow any app** — unlock all installed launchable apps in Samsung Dual Messenger (`pref_system_dual_messenger_all_apps`).
 - **Per-app language for all apps** — show the **Language** selector in Settings → Apps → App info for every app (`pref_system_app_language_all_apps`).
 - **Samsung Wallet on unsupported CSC** — spoof sales code / region only inside Wallet, Pay Framework and Samsung Pass (`pref_system_samsung_wallet_csc`, `pref_system_samsung_wallet_region`).
 - **Connectivity & Wi-Fi** — unlock LTE/5G-only Network modes (`pref_network_mode_unlock`), 6 GHz Mobile Hotspot (`pref_wifi_hotspot_6ghz`), and a direct **AI Network Guard (Connectivity Labs)** shortcut.
-- **Stores & Quick Share** — remove Galaxy Store ads (`pref_galaxy_store_no_ads`), block background auto-updates per app in Play Store & Galaxy Store (`pref_system_block_auto_update`, `pref_system_block_auto_update_packages`), and experimental Quick Share Tap to Share with GMS Gesture Exchange bypass (`pref_quickshare_tap_to_share`).
+- **Stores & Quick Share** — remove Galaxy Store ads (`pref_galaxy_store_no_ads`), block background auto-updates per app in Play Store & Galaxy Store (`pref_system_block_auto_update`, `pref_system_block_auto_update_packages`), and experimental Quick Share Tap to Share (`pref_quickshare_tap_to_share`; full GMS Gesture Exchange bypass requires manually scoping `com.google.android.gms`, which breaks Google Wallet / Play Integrity).
 - **System tweaks** — native call recording, third-party VoIP call logs, show Wi-Fi passwords, bypass `FLAG_SECURE`, disable telemetry, fingerprint accuracy, app info details, Vulkan HWUI renderer, and Gboard Rambler dictation (`pref_telephony_call_recording`, `pref_telephony_third_party_call_logs`, `pref_system_show_wifi_passwords`, `pref_system_disable_flag_secure`, `pref_system_disable_telemetry`, `pref_system_fp_improve_accuracy`, `pref_system_app_info_details`, `pref_system_vulkan_renderer`, `pref_system_gboard_rambler`).
 - **Maintenance** — smart **Apply** restart button, JSON export/import backup, GitHub Releases auto-updater, in-app search, English & Czech UI (`pref_app_auto_update`).
 
 ### 🔌 ADB, Tiles & Sharing
 - **Quick Settings tiles** — ADB, Wireless ADB, Outdoor Mode and PD Bypass. Long-press a tile to open its settings.
-- **Wireless ADB without Wi-Fi** — keep ADB reachable over VPN by bypassing Android's Wi-Fi checks (`pref_adb_vpn`, plus the immediate TCP 5555 action).
+- **Wireless ADB without Wi-Fi** — keep ADB reachable over VPN by bypassing Android's Wi-Fi checks (`pref_adb_vpn`, the immediate TCP 5555 action, and a copyable ADB `IP:port` row).
 - **Share APK** — long-press any app icon in Samsung Home or open Android's app details to send that app's APK through the share sheet.
 
 For the hook-level breakdown, One UI 9 boundaries and experimental/dead-end notes, see [NOTES.md](NOTES.md). Release history is in [CHANGELOG.md](CHANGELOG.md).
@@ -96,7 +96,7 @@ App (One UI)  ──►  SharedPreferences  ──►  mirror to Settings.Global
                       ├── SystemUI           (App Lock, PD bypass, extended power menu, shade lag fix,
                       │                       status-bar height/taps, outdoor mode, QS tiles, PSM Hz)
                       ├── AODService / DressRoom (lock screen widget grid & charging details)
-                      ├── One UI Home (Launcher) (Recents menu, APK sharing)
+                      ├── One UI Home (Launcher) (Recents menu, APK sharing, App Lock toggle)
                       ├── Dual Messenger     (unlocked app list in DAAgent)
                       ├── Galaxy / Play Store (ad removal & per-app auto-update blocker)
                       ├── Quick Share / GMS  (Tap to Share & Gesture Exchange check bypass)
@@ -145,7 +145,7 @@ The APK is signed with `debug.keystore` (password: `android`, alias: `debug`). F
    | Camera & phone | `com.sec.android.app.camera`, `com.samsung.android.incallui`, `com.samsung.android.dialer`, `com.samsung.android.app.telephonyui`, `com.android.phone`, `com.android.server.telecom` |
    | Lock screen & Home | `com.samsung.android.app.aodservice`, `com.samsung.android.app.dressroom`, `com.sec.android.app.launcher`, `com.sec.android.easyonehand` |
    | Wallet & Dual Messenger | `com.samsung.android.spay`, `com.samsung.android.spayfw`, `com.samsung.android.spaymini`, `com.samsung.android.samsungpass`, `com.samsung.android.da.daagent` |
-   | Stores & Quick Share | `com.sec.android.app.samsungapps`, `com.android.vending`, `com.samsung.android.app.sharelive`, `com.google.android.gms` |
+   | Stores & Quick Share | `com.sec.android.app.samsungapps`, `com.android.vending`, `com.samsung.android.app.sharelive` |
    | Summaries & Bixby (optional) | `com.samsung.android.bixby.agent`, `com.samsung.android.app.notes`, `com.sec.android.app.myfiles`, `com.osp.app.signin` |
 
    The full list is also in `app/src/main/resources/META-INF/xposed/scope.list`. Skip the optional groups if you do not use those features.

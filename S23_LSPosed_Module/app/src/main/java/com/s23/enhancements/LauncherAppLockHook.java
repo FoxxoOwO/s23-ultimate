@@ -1,0 +1,292 @@
+package com.s23.enhancements;
+
+import android.content.Context;
+import android.content.Intent;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.drawable.Drawable;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.util.Log;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.lang.reflect.Field;
+import java.util.Set;
+
+/**
+ * Adds a lock/unlock toggle button in the top-left of Samsung Home's long-press popup
+ * (opposite the App Info {@code i} button) whenever App Lock is enabled.
+ */
+public final class LauncherAppLockHook {
+
+    private static final String TAG = "S23Enhancer";
+    private static final String LAUNCHER_PKG = "com.sec.android.app.launcher";
+    private static final String TAG_VIEW = "s23enh_launcher_applock";
+
+    private LauncherAppLockHook() {
+    }
+
+    public static void install(HookEntry entry, ClassLoader cl) {
+        try {
+            Class<?> view = cl.loadClass("com.honeyspace.ui.common.quickoption.GlobalOptionView");
+            entry.hookAllMethods(view, "updateGlobalOptionLayoutSize", chain -> {
+                Object result = chain.proceed();
+                try {
+                    updateTitleLockButton(chain.getThisObject());
+                } catch (Throwable t) {
+                    Log.w(TAG, "Launcher App Lock button failed: " + t);
+                }
+                return result;
+            });
+            Log.i(TAG, "Hooked launcher GlobalOptionView for App Lock toggle");
+        } catch (Throwable t) {
+            Log.w(TAG, "Launcher App Lock hook failed: " + t);
+        }
+    }
+
+    private static void updateTitleLockButton(Object globalOptionView) throws Exception {
+        Field containerField = LauncherShareHook.findField(
+                globalOptionView.getClass(), "globalOptionContainer");
+        if (containerField == null) return;
+        containerField.setAccessible(true);
+        ViewGroup container = (ViewGroup) containerField.get(globalOptionView);
+        if (container == null) return;
+
+        Context ctx = container.getContext();
+        View root = container.getRootView();
+        if (ctx == null || root == null) return;
+
+        int titleContainerId = ctx.getResources().getIdentifier(
+                "quickoption_title_container", "id", LAUNCHER_PKG);
+        if (titleContainerId == 0) return;
+        View titleContainerRaw = root.findViewById(titleContainerId);
+        if (!(titleContainerRaw instanceof ViewGroup)) return;
+        ViewGroup titleContainer = (ViewGroup) titleContainerRaw;
+
+        View existing = titleContainer.findViewWithTag(TAG_VIEW);
+        if (!isAppLockEnabled(ctx)) {
+            if (existing != null) existing.setVisibility(View.GONE);
+            return;
+        }
+
+        int sideBtnId = ctx.getResources().getIdentifier(
+                "quickoption_side_button", "id", LAUNCHER_PKG);
+        View sideBtnRaw = sideBtnId != 0 ? root.findViewById(sideBtnId) : null;
+        if (!(sideBtnRaw instanceof ImageView) || sideBtnRaw.getVisibility() != View.VISIBLE) {
+            if (existing != null) existing.setVisibility(View.GONE);
+            return;
+        }
+        ImageView sideBtn = (ImageView) sideBtnRaw;
+
+        Field popupField = LauncherShareHook.findField(globalOptionView.getClass(), "popup");
+        Object popup = null;
+        if (popupField != null) {
+            popupField.setAccessible(true);
+            popup = popupField.get(globalOptionView);
+        }
+
+        String pkg = LauncherShareHook.resolvePackage(globalOptionView, popup, container, ctx);
+        if (!AppLockPolicy.canLockPackage(pkg)) {
+            if (existing != null) existing.setVisibility(View.GONE);
+            return;
+        }
+
+        ImageView lockBtn;
+        if (existing instanceof ImageView) {
+            lockBtn = (ImageView) existing;
+        } else {
+            lockBtn = createLockButton(ctx, root, titleContainer, sideBtn);
+        }
+        lockBtn.setVisibility(View.VISIBLE);
+
+        boolean locked = isPackageLocked(ctx, pkg);
+        bindLockState(ctx, lockBtn, locked);
+
+        final Object popupRef = popup;
+        lockBtn.setOnClickListener(v -> {
+            LauncherShareHook.dismissPopup(popupRef);
+            if (isPackageLocked(ctx, pkg)) {
+                launchUnlockToRemove(ctx, pkg);
+            } else {
+                addLockedPackage(ctx, pkg);
+            }
+        });
+    }
+
+    private static ImageView createLockButton(Context ctx, View root,
+            ViewGroup titleContainer, ImageView sideBtn) {
+        ImageView lockBtn = new ImageView(ctx);
+        lockBtn.setTag(TAG_VIEW);
+        lockBtn.setFocusable(true);
+        lockBtn.setClickable(true);
+        lockBtn.setScaleType(sideBtn.getScaleType());
+        lockBtn.setImageTintList(ColorStateList.valueOf(Color.WHITE));
+        lockBtn.setPaddingRelative(
+                sideBtn.getPaddingStart(), sideBtn.getPaddingTop(),
+                sideBtn.getPaddingEnd(), sideBtn.getPaddingBottom());
+
+        Drawable sideBg = sideBtn.getBackground();
+        if (sideBg != null && sideBg.getConstantState() != null) {
+            lockBtn.setBackground(
+                    sideBg.getConstantState().newDrawable(ctx.getResources(), ctx.getTheme()).mutate());
+        } else if (sideBg != null) {
+            lockBtn.setBackground(sideBg);
+        }
+
+        int width = sideBtn.getLayoutParams() != null && sideBtn.getLayoutParams().width > 0
+                ? sideBtn.getLayoutParams().width
+                : resolveDimenPx(ctx, "quick_option_title_app_info_container_width", 32);
+        int height = sideBtn.getLayoutParams() != null && sideBtn.getLayoutParams().height > 0
+                ? sideBtn.getLayoutParams().height
+                : resolveDimenPx(ctx, "quick_option_title_app_info_container_height", 30);
+
+        int sideMarginStart = 0;
+        int sideMarginEnd = 0;
+        if (sideBtn.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+            ViewGroup.MarginLayoutParams sideLp =
+                    (ViewGroup.MarginLayoutParams) sideBtn.getLayoutParams();
+            sideMarginStart = sideLp.getMarginStart();
+            sideMarginEnd = sideLp.getMarginEnd();
+        }
+
+        if (titleContainer instanceof LinearLayout) {
+            // quickoption_title.xml uses asymmetric padding (36dp start, 5dp end) when there is
+            // only a button on the end; balance it so the app title remains centered.
+            int padEnd = titleContainer.getPaddingEnd();
+            titleContainer.setPaddingRelative(
+                    padEnd,
+                    titleContainer.getPaddingTop(),
+                    padEnd,
+                    titleContainer.getPaddingBottom());
+
+            int titleTextId = ctx.getResources().getIdentifier(
+                    "quickoption_title_text", "id", LAUNCHER_PKG);
+            View titleText = titleTextId != 0 ? root.findViewById(titleTextId) : null;
+            if (titleText != null && titleText.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+                LinearLayout.LayoutParams tlp = (LinearLayout.LayoutParams) titleText.getLayoutParams();
+                if (tlp.width == ViewGroup.LayoutParams.MATCH_PARENT && tlp.weight == 0f) {
+                    tlp.width = 0;
+                    tlp.weight = 1f;
+                    titleText.setLayoutParams(tlp);
+                }
+            }
+
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(width, height);
+            lp.gravity = Gravity.CENTER_VERTICAL;
+            lp.setMarginStart(sideMarginEnd);
+            lp.setMarginEnd(sideMarginStart);
+            lockBtn.setLayoutParams(lp);
+            titleContainer.addView(lockBtn, 0);
+        } else {
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                    width, height, Gravity.START | Gravity.CENTER_VERTICAL);
+            lp.setMarginStart(sideMarginEnd);
+            lockBtn.setLayoutParams(lp);
+            titleContainer.addView(lockBtn);
+        }
+        return lockBtn;
+    }
+
+    private static void bindLockState(Context ctx, ImageView lockBtn, boolean locked) {
+        String primaryName = locked ? "quick_option_ic_app_lock" : "quick_option_ic_app_unlock";
+        String fallbackName = locked ? "ic_lock" : "ic_unlock_lock_open";
+        int resId = ctx.getResources().getIdentifier(primaryName, "drawable", LAUNCHER_PKG);
+        if (resId == 0) {
+            resId = ctx.getResources().getIdentifier(fallbackName, "drawable", LAUNCHER_PKG);
+        }
+        if (resId != 0) {
+            Drawable d = ctx.getDrawable(resId);
+            if (d != null) {
+                d = d.mutate();
+                d.setTint(Color.WHITE);
+                lockBtn.setImageDrawable(d);
+            } else {
+                lockBtn.setImageResource(resId);
+            }
+            lockBtn.setImageTintList(ColorStateList.valueOf(Color.WHITE));
+        }
+        boolean czech = HookEntry.isCzech(ctx);
+        if (locked) {
+            lockBtn.setContentDescription(czech ? "Odebrat ze zamčených aplikací" : "Remove from App Lock");
+        } else {
+            lockBtn.setContentDescription(czech ? "Přidat do zamčených aplikací" : "Add to App Lock");
+        }
+    }
+
+    private static int resolveDimenPx(Context ctx, String name, int fallbackDp) {
+        int id = ctx.getResources().getIdentifier(name, "dimen", LAUNCHER_PKG);
+        if (id != 0) {
+            return ctx.getResources().getDimensionPixelSize(id);
+        }
+        return Math.round(fallbackDp * ctx.getResources().getDisplayMetrics().density);
+    }
+
+    private static boolean isAppLockEnabled(Context ctx) {
+        try {
+            return Settings.Global.getInt(ctx.getContentResolver(),
+                    SettingsMirror.PREFIX + AppLockPolicy.PREF_ENABLED, 0) != 0;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static boolean isPackageLocked(Context ctx, String pkg) {
+        try {
+            String csv = Settings.Global.getString(ctx.getContentResolver(),
+                    SettingsMirror.PREFIX + AppLockPolicy.PREF_PACKAGES);
+            Set<String> locked = AppLockPolicy.parsePackages(csv);
+            return locked.contains(pkg);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static void addLockedPackage(Context ctx, String pkg) {
+        Handler main = new Handler(Looper.getMainLooper());
+        boolean czech = HookEntry.isCzech(ctx);
+        String okMsg = czech ? "Přidáno do zamčených aplikací" : "Added to App Lock";
+        String failMsg = czech ? "Nepodařilo se zamknout aplikaci" : "Could not lock app";
+        new Thread(() -> {
+            boolean ok = false;
+            try {
+                Bundle extras = new Bundle();
+                extras.putString(LocalSummaryProvider.ARG_PACKAGE, pkg);
+                Bundle res = ctx.getContentResolver().call(
+                        LocalSummaryProvider.URI,
+                        LocalSummaryProvider.METHOD_ADD_APPLOCK,
+                        null,
+                        extras);
+                ok = res != null && res.getBoolean(LocalSummaryProvider.RES_OK, false);
+            } catch (Throwable t) {
+                Log.w(TAG, "Launcher add App Lock failed for " + pkg + ": " + t);
+            }
+            final boolean added = ok;
+            main.post(() -> Toast.makeText(ctx, added ? okMsg : failMsg, Toast.LENGTH_SHORT).show());
+        }, "s23enh-applock-add").start();
+    }
+
+    private static void launchUnlockToRemove(Context ctx, String pkg) {
+        try {
+            Intent intent = new Intent();
+            intent.setClassName(AppLockPolicy.SELF_PACKAGE,
+                    "com.s23.enhancements.ui.AppLockActivity");
+            intent.putExtra(AppLockPolicy.EXTRA_TARGET_PACKAGE, pkg);
+            intent.putExtra(AppLockPolicy.EXTRA_REMOVE_LOCK, true);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
+                    | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+            ctx.startActivity(intent);
+        } catch (Throwable t) {
+            Log.w(TAG, "Launcher remove App Lock failed for " + pkg + ": " + t);
+        }
+    }
+}

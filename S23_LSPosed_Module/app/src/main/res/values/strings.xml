@@ -181,6 +181,9 @@
     <string name="applock_auth_settings_title">Verify identity</string>
     <string name="applock_auth_settings_subtitle">Authenticate to change App Lock settings</string>
     <string name="applock_no_credential">No biometric or screen lock set on device</string>
+    <string name="applock_remove_title">Remove %1$s from App Lock</string>
+    <string name="applock_remove_subtitle">Verify your identity to remove the lock</string>
+    <string name="toast_applock_removed">%1$s removed from App Lock</string>
     <string name="title_call_recording">Call Recording</string>
     <string name="desc_call_recording">Enables the native call recording button in the Samsung Phone app.</string>
     <string name="title_third_party_call_logs">Third-party call logs</string>
@@ -233,6 +236,11 @@
     <string name="desc_adb_tcp">Immediate alternative via root/Shizuku; ADB then works over VPN with no Wi-Fi. Reconnect to your VPN IP:5555.</string>
     <string name="toast_adb_tcp_ok">adbd restarted on TCP 5555 — reconnect over VPN</string>
     <string name="toast_adb_tcp_fail">Could not configure adbd (root/Shizuku unavailable)</string>
+    <string name="row_adb_address">ADB address (tap to copy)</string>
+    <string name="adb_address_inactive">TCP ADB off — IP: %1$s</string>
+    <string name="adb_address_no_ip">Not connected to a network</string>
+    <string name="toast_adb_address_copied">Copied: %1$s</string>
+    <string name="toast_adb_address_unavailable">ADB TCP address not available</string>
     <string name="title_telemetry">Disable Telemetry</string>
     <string name="desc_telemetry">Stops crash log uploads and system diagnostic reporting.</string>
     <string name="title_app_info_details">App info package &amp; install date</string>
@@ -242,7 +250,7 @@
     <string name="title_system_share_apk">Share APK button</string>
     <string name="desc_system_share_apk">Adds a Share APK action to App info and the Samsung Home long-press menu.</string>
     <string name="title_quickshare_tap_to_share">Quick Share: Tap to Share (Experimental)</string>
-    <string name="desc_quickshare_tap_to_share">Untested / experimental. Unlocks One UI 9.5 Tap to Share in Quick Share settings and bypasses the GMS Gesture Exchange Quick Share version check. Enable Quick Share and Google Play Services in LSPosed scope and restart both.</string>
+    <string name="desc_quickshare_tap_to_share">Experimental. Unlocks One UI 9.5 Tap to Share in Quick Share settings. Full handoff also requires manually adding Google Play Services (com.google.android.gms) to LSPosed scope — WARNING: hooking GMS breaks Google Wallet / Play Integrity contactless payments, so GMS is excluded from the default scope.</string>
     <string name="title_dual_messenger_all_apps">Dual Messenger: allow any app</string>
     <string name="desc_dual_messenger_all_apps">Unlocks all installed launchable apps in Samsung Dual Messenger instead of only the built-in messenger allowlist.</string>
     <string name="title_extended_power_menu">Extended power menu</string>

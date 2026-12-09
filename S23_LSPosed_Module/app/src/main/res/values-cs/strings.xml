@@ -181,6 +181,9 @@
     <string name="applock_auth_settings_title">Ověření identity</string>
     <string name="applock_auth_settings_subtitle">Pro změnu nastavení Zámku aplikací se ověřte</string>
     <string name="applock_no_credential">V zařízení není nastavena biometrie ani zámek obrazovky</string>
+    <string name="applock_remove_title">Odebrat %1$s ze zamčených aplikací</string>
+    <string name="applock_remove_subtitle">Ověřte totožnost pro odebrání zámku</string>
+    <string name="toast_applock_removed">%1$s odebráno ze zamčených aplikací</string>
     <string name="title_call_recording">Nahrávání hovorů</string>
     <string name="desc_call_recording">Povolí nativní tlačítko nahrávání hovorů v aplikaci Telefon Samsung.</string>
     <string name="title_third_party_call_logs">Protokoly hovorů třetích stran</string>
@@ -233,6 +236,11 @@
     <string name="desc_adb_tcp">Okamžitá alternativa přes root/Shizuku; ADB pak funguje přes VPN bez Wi-Fi. Připoj se na VPN IP:5555.</string>
     <string name="toast_adb_tcp_ok">adbd restartován na TCP 5555 — připoj se znovu přes VPN</string>
     <string name="toast_adb_tcp_fail">Nepodařilo se nastavit adbd (root/Shizuku není dostupný)</string>
+    <string name="row_adb_address">ADB adresa (klepnutím zkopírujete)</string>
+    <string name="adb_address_inactive">TCP ADB vypnuto — IP: %1$s</string>
+    <string name="adb_address_no_ip">Nepřipojeno k síti</string>
+    <string name="toast_adb_address_copied">Zkopírováno: %1$s</string>
+    <string name="toast_adb_address_unavailable">ADB TCP adresa není dostupná</string>
     <string name="title_telemetry">Zakázat telemetrii</string>
     <string name="desc_telemetry">Zastaví odesílání záznamů o pádech a diagnostických hlášení systému.</string>
     <string name="title_app_info_details">Název balíčku a datum instalace v Informacích o aplikaci</string>
@@ -242,7 +250,7 @@
     <string name="title_system_share_apk">Tlačítko Sdílet APK</string>
     <string name="desc_system_share_apk">Přidá akci Sdílet APK do podrobností aplikace a kontextového menu v Samsung Home.</string>
     <string name="title_quickshare_tap_to_share">Quick Share: Tap to Share (Experimentální)</string>
-    <string name="desc_quickshare_tap_to_share">Netestováno / experimentální. Odemkne funkci Tap to Share z One UI 9.5 v nastavení Quick Share a obejde kontrolu verze Quick Share v GMS Gesture Exchange. Povolte Quick Share a Služby Google Play ve scope LSPosed a obě aplikace restartujte.</string>
+    <string name="desc_quickshare_tap_to_share">Experimentální. Odemkne funkci Tap to Share z One UI 9.5 v nastavení Quick Share. Pro plný přenos je nutné ručně přidat Služby Google Play (com.google.android.gms) do scope LSPosed — VAROVÁNÍ: hookování GMS rozbíjí Google Wallet / Play Integrity (bezkontaktní platby), proto GMS není ve výchozím scope.</string>
     <string name="title_dual_messenger_all_apps">Dual Messenger: povolit jakoukoliv aplikaci</string>
     <string name="desc_dual_messenger_all_apps">Zpřístupní v Samsung Dual Messengeru všechny nainstalované aplikace místo jen pevně povolených messengerů.</string>
     <string name="title_extended_power_menu">Rozšířené menu napájení</string>

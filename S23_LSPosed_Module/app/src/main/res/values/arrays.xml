@@ -26,7 +26,6 @@
         <item>com.android.vending</item>
         <item>com.android.server.telecom</item>
         <item>com.samsung.android.app.sharelive</item>
-        <item>com.google.android.gms</item>
         <item>com.samsung.android.da.daagent</item>
     </string-array>
 </resources>

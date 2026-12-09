@@ -58,6 +58,7 @@ import com.google.android.material.appbar.CollapsingToolbarLayout;
 import com.s23.enhancements.CcFeatureUnlock;
 import com.s23.enhancements.PrefKeys;
 import com.s23.enhancements.RestartRequirements;
+import com.s23.enhancements.AdbEndpointHelper;
 import com.s23.enhancements.AdbVpnHook;
 import com.s23.enhancements.AppInfoShareHook;
 import com.s23.enhancements.AppLanguageHook;
@@ -728,9 +729,12 @@ public class MainActivity extends AppCompatActivity {
                 } catch (Throwable ignored) {
                 }
                 final boolean result = ok;
-                runOnUiThread(() -> Toast.makeText(MainActivity.this,
-                        result ? R.string.toast_adb_tcp_ok : R.string.toast_adb_tcp_fail,
-                        Toast.LENGTH_LONG).show());
+                runOnUiThread(() -> {
+                    Toast.makeText(MainActivity.this,
+                            result ? R.string.toast_adb_tcp_ok : R.string.toast_adb_tcp_fail,
+                            Toast.LENGTH_LONG).show();
+                    if (result) refreshAdbAddressRow();
+                });
                 try {
                     Shizuku.unbindUserService(grantServiceArgs(), mAdbTcpConnection, false);
                 } catch (Throwable ignored) {
@@ -1028,8 +1032,11 @@ public class MainActivity extends AppCompatActivity {
             } catch (Throwable ignored) {
             }
             if (ok) {
-                runOnUiThread(() -> Toast.makeText(this, R.string.toast_adb_tcp_ok,
-                        Toast.LENGTH_LONG).show());
+                runOnUiThread(() -> {
+                    Toast.makeText(this, R.string.toast_adb_tcp_ok,
+                            Toast.LENGTH_LONG).show();
+                    refreshAdbAddressRow();
+                });
             } else if (shizukuReady()) {
                 mAdbTcpEnable = true;
                 try {
@@ -1043,6 +1050,14 @@ public class MainActivity extends AppCompatActivity {
                         Toast.LENGTH_LONG).show());
             }
         }, "s23enh-adb-tcp-root").start();
+    }
+
+    private void refreshAdbAddressRow() {
+        SettingsFragment fragment = (SettingsFragment) getSupportFragmentManager()
+                .findFragmentById(R.id.settings_container);
+        if (fragment != null) {
+            fragment.syncAdbAddressSummary();
+        }
     }
 
     private void openAiNetworkGuard() {
@@ -1502,6 +1517,7 @@ public class MainActivity extends AppCompatActivity {
         private Preference mPsmRateRow;
         private Preference mDozeExclusionsRow;
         private Preference mBlockAutoUpdateAppsRow;
+        private Preference mAdbAddressRow;
         private Preference mHeroPref;
         private PreferenceScreen mRootScreen;
         private PreferenceScreen mConnectionsScreen, mAiScreen, mAiApiScreen;
@@ -1848,6 +1864,7 @@ public class MainActivity extends AppCompatActivity {
             syncVibrateStrengthSummary();
             syncWalletRegionSummary();
             syncAppLockSummaries();
+            syncAdbAddressSummary();
             if (mPdBypassSwitch != null) {
                 mPdBypassSwitch.setChecked(PdBypassController.isEnabled(host()));
             }
@@ -1916,6 +1933,9 @@ public class MainActivity extends AppCompatActivity {
 
         private void pushScreen(PreferenceScreen target) {
             if (target == null) return;
+            if (target == mConnectionsScreen) {
+                syncAdbAddressSummary();
+            }
             PreferenceScreen current = getPreferenceScreen();
             if (current == target) return;
             saveCurrentScrollState();
@@ -2716,6 +2736,47 @@ public class MainActivity extends AppCompatActivity {
                 host().startAdbTcp();
                 return true;
             });
+
+            mAdbAddressRow = actionPref(cat, ctx, R.string.row_adb_address);
+            mAdbAddressRow.setOnPreferenceClickListener(p -> {
+                copyAdbAddress();
+                return true;
+            });
+            syncAdbAddressSummary();
+        }
+
+        void syncAdbAddressSummary() {
+            if (mAdbAddressRow == null || !isAdded()) return;
+            String ip = AdbEndpointHelper.detectLocalIpv4();
+            int port = AdbEndpointHelper.detectAdbTcpPort();
+            String endpoint = AdbEndpointHelper.formatEndpoint(ip, port);
+            if (endpoint != null) {
+                mAdbAddressRow.setSummary(endpoint);
+            } else if (ip != null) {
+                mAdbAddressRow.setSummary(getString(R.string.adb_address_inactive, ip));
+            } else {
+                mAdbAddressRow.setSummary(R.string.adb_address_no_ip);
+            }
+        }
+
+        private void copyAdbAddress() {
+            String ip = AdbEndpointHelper.detectLocalIpv4();
+            int port = AdbEndpointHelper.detectAdbTcpPort();
+            String endpoint = AdbEndpointHelper.formatEndpoint(ip, port);
+            syncAdbAddressSummary();
+            if (endpoint == null) {
+                Toast.makeText(requireContext(), R.string.toast_adb_address_unavailable,
+                        Toast.LENGTH_SHORT).show();
+                return;
+            }
+            ClipboardManager cm = (ClipboardManager) requireContext()
+                    .getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm != null) {
+                cm.setPrimaryClip(ClipData.newPlainText("adb_address", endpoint));
+            }
+            Toast.makeText(requireContext(),
+                    getString(R.string.toast_adb_address_copied, endpoint),
+                    Toast.LENGTH_SHORT).show();
         }
 
         private void addTweaksSection(PreferenceScreen screen, Context ctx) {

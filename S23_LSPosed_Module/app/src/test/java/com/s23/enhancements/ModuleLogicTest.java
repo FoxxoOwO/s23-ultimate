@@ -30,6 +30,7 @@ import java.util.zip.ZipFile;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
@@ -498,6 +499,8 @@ public class ModuleLogicTest {
                 pkg -> "com.sec.android.app.launcher".equals(pkg);
         assertTrue(LocalSummaryProvider.callerAllowed(
                 LocalSummaryProvider.METHOD_SHARE_APK, 10104, 10101, launcher));
+        assertTrue(LocalSummaryProvider.callerAllowed(
+                LocalSummaryProvider.METHOD_ADD_APPLOCK, 10104, 10101, launcher));
         assertFalse(LocalSummaryProvider.callerAllowed(
                 "other_method", 10104, 10101, launcher));
         assertFalse(LocalSummaryProvider.callerAllowed(null, 10104, 10101, launcher));
@@ -801,6 +804,64 @@ public class ModuleLogicTest {
             assertTrue(displayKey, t.packages.contains("com.android.settings"));
             assertFalse(displayKey, t.packages.contains(PatchedAppRestarter.SYSTEMUI_PACKAGE));
         }
+    }
+
+    @Test
+    public void testAdbEndpointHelper() {
+        assertEquals(5555, AdbEndpointHelper.parseTcpPort("5555"));
+        assertEquals(5555, AdbEndpointHelper.parseTcpPort(" 5555 "));
+        assertEquals(-1, AdbEndpointHelper.parseTcpPort(null));
+        assertEquals(-1, AdbEndpointHelper.parseTcpPort(""));
+        assertEquals(-1, AdbEndpointHelper.parseTcpPort("-1"));
+        assertEquals(-1, AdbEndpointHelper.parseTcpPort("0"));
+        assertEquals(-1, AdbEndpointHelper.parseTcpPort("65536"));
+        assertEquals(-1, AdbEndpointHelper.parseTcpPort("abc"));
+
+        List<AdbEndpointHelper.InterfaceIpv4> candidates = Arrays.asList(
+                new AdbEndpointHelper.InterfaceIpv4("lo", "127.0.0.1"),
+                new AdbEndpointHelper.InterfaceIpv4("wlan0", "169.254.1.2"),
+                new AdbEndpointHelper.InterfaceIpv4("eth0", "198.51.100.5"),
+                new AdbEndpointHelper.InterfaceIpv4("wlan0", "192.168.1.42"),
+                new AdbEndpointHelper.InterfaceIpv4("tun0", "192.0.2.10")
+        );
+        assertEquals("192.0.2.10", AdbEndpointHelper.selectBestIpv4(candidates));
+        assertEquals("192.168.1.42", AdbEndpointHelper.selectBestIpv4(Arrays.asList(
+                new AdbEndpointHelper.InterfaceIpv4("rmnet_data0", "10.0.0.5"),
+                new AdbEndpointHelper.InterfaceIpv4("eth0", "198.51.100.5"),
+                new AdbEndpointHelper.InterfaceIpv4("wlan0", "192.168.1.42")
+        )));
+        assertNull(AdbEndpointHelper.selectBestIpv4(Arrays.asList(
+                new AdbEndpointHelper.InterfaceIpv4("lo", "127.0.0.1"),
+                new AdbEndpointHelper.InterfaceIpv4("wlan0", "169.254.1.2"),
+                new AdbEndpointHelper.InterfaceIpv4("tun0", "::1")
+        )));
+
+        assertEquals("192.0.2.10:5555", AdbEndpointHelper.formatEndpoint("192.0.2.10", 5555));
+        assertNull(AdbEndpointHelper.formatEndpoint("127.0.0.1", 5555));
+        assertNull(AdbEndpointHelper.formatEndpoint("192.0.2.10", -1));
+        assertNull(AdbEndpointHelper.formatEndpoint(null, 5555));
+    }
+
+    @Test
+    public void testAppLockPackageHelpers() {
+        assertTrue(AppLockPolicy.canLockPackage("com.vivaldi.browser"));
+        assertFalse(AppLockPolicy.canLockPackage(null));
+        assertFalse(AppLockPolicy.canLockPackage(""));
+        assertFalse(AppLockPolicy.canLockPackage("com.s23.enhancements"));
+        assertFalse(AppLockPolicy.canLockPackage("com.android.systemui"));
+
+        String added = AppLockPolicy.addPackage("", "com.vivaldi.browser");
+        assertEquals("com.vivaldi.browser", added);
+        added = AppLockPolicy.addPackage(added, "com.whatsapp");
+        assertEquals("com.vivaldi.browser,com.whatsapp", added);
+        assertEquals(added, AppLockPolicy.addPackage(added, "com.android.systemui"));
+
+        String removed = AppLockPolicy.removePackage(added, "com.vivaldi.browser");
+        assertEquals("com.whatsapp", removed);
+        assertEquals("", AppLockPolicy.removePackage(removed, "com.whatsapp"));
+
+        assertEquals("a.b,c.d", AppLockPolicy.formatPackages(new HashSet<>(Arrays.asList(
+                "c.d", "com.s23.enhancements", "a.b", " "))));
     }
 
     /** Walks up from the Gradle test working directory to the {@code src/main/java} tree. */

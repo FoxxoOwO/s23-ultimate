@@ -471,6 +471,7 @@ public class HookEntry extends XposedModule {
             } else if ("com.sec.android.app.launcher".equals(pkg)) {
                 RecentsMenuHooks.install(this, cl, pkg);
                 LauncherShareHook.install(this, cl);
+                LauncherAppLockHook.install(this, cl);
                 reportHookStatus("recents", true);
             } else if ("com.samsung.android.bixby.agent".equals(pkg)) {
                 BixbySummaryBridge.install(this, cl);
