@@ -161,6 +161,7 @@ public class MainActivity extends AppCompatActivity {
     public static final String KEY_TELEPHONY_THIRD_PARTY_CALL_LOGS = PrefKeys.TELEPHONY_THIRD_PARTY_CALL_LOGS;
     public static final String KEY_SYSTEM_WIFI_PASSWORDS = PrefKeys.SYSTEM_SHOW_WIFI_PASSWORDS;
     public static final String KEY_SYSTEM_SETTINGS_HOME_ROW = PrefKeys.SYSTEM_SETTINGS_HOME_ROW;
+    public static final String KEY_SETTINGS_SEARCH_AI = PrefKeys.SETTINGS_SEARCH_AI;
     public static final String KEY_SYSTEM_DISABLE_OTA_UPDATES = PrefKeys.SYSTEM_DISABLE_OTA_UPDATES;
     public static final String KEY_SYSTEM_DATE_FORMAT = PrefKeys.SYSTEM_DATE_FORMAT;
     public static final String KEY_SYSTEM_DATE_FORMAT_SETTING = "date_format";
@@ -325,7 +326,7 @@ public class MainActivity extends AppCompatActivity {
             KEY_SYSTEM_SAMSUNG_WALLET_CSC, KEY_ADB_VPN,
             KEY_SYSTEM_TELEMETRY, KEY_SYSTEM_DUAL_MESSENGER_ALL_APPS,
             KEY_SYSTEM_EXTENDED_POWER_MENU,
-            KEY_SYSTEM_SETTINGS_HOME_ROW, KEY_SYSTEM_DISABLE_OTA_UPDATES,
+            KEY_SYSTEM_SETTINGS_HOME_ROW, KEY_SYSTEM_DISABLE_OTA_UPDATES, KEY_SETTINGS_SEARCH_AI,
             KEY_SYSTEM_APP_INFO_DETAILS, KEY_SYSTEM_APP_LANGUAGE_ALL_APPS, KEY_SYSTEM_SHARE_APK,
             KEY_QUICKSHARE_TAP_TO_SHARE,
             KEY_SYSTEM_FP_IMPROVE_ACCURACY,
@@ -1533,6 +1534,7 @@ public class MainActivity extends AppCompatActivity {
                 || KEY_BATTERY_NO_WAKE_ON_CHARGE.equals(key)
                 || KEY_SHADE_LAG_FIX.equals(key)
                 || KEY_SYSTEM_SETTINGS_HOME_ROW.equals(key)
+                || KEY_SETTINGS_SEARCH_AI.equals(key)
                 || KEY_SYSTEM_DISABLE_OTA_UPDATES.equals(key)) {
             return false;
         }
@@ -2910,6 +2912,7 @@ public class MainActivity extends AppCompatActivity {
             switchPref(cat, ctx, KEY_SYSTEM_FLAG_SECURE, R.string.title_flag_secure, R.string.desc_flag_secure, true);
             switchPref(cat, ctx, KEY_SYSTEM_TELEMETRY, R.string.title_telemetry, R.string.desc_telemetry, true);
             switchPref(cat, ctx, KEY_SYSTEM_SETTINGS_HOME_ROW, R.string.title_settings_home_row, R.string.desc_settings_home_row, false);
+            switchPref(cat, ctx, KEY_SETTINGS_SEARCH_AI, R.string.title_settings_search_ai, R.string.desc_settings_search_ai, false);
             switchPref(cat, ctx, KEY_SYSTEM_APP_INFO_DETAILS, R.string.title_app_info_details, R.string.desc_app_info_details, true);
             switchPref(cat, ctx, KEY_SYSTEM_APP_LANGUAGE_ALL_APPS, R.string.title_app_language_all_apps, R.string.desc_app_language_all_apps, false);
             switchPref(cat, ctx, KEY_SYSTEM_SHARE_APK, R.string.title_system_share_apk, R.string.desc_system_share_apk, true);

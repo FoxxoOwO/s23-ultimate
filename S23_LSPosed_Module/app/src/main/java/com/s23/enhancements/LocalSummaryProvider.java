@@ -72,6 +72,8 @@ public final class LocalSummaryProvider extends ContentProvider {
             "8b2d4ef09236adb9ead3127325526ba1aa5a59feb7c5de2d3f5958f27479de59";
 
     public static final String METHOD_SUMMARIZE_AI = "summarize_ai";
+    /** AI completion with a caller-supplied system prompt (e.g. Settings search ranking). */
+    public static final String METHOD_AI_COMPLETE = "ai_complete";
     public static final String METHOD_PUT_SCS = "put_scs";
     public static final String METHOD_GET_SCS = "get_scs";
     public static final String METHOD_SHARE_APK = "share_apk";
@@ -90,6 +92,7 @@ public final class LocalSummaryProvider extends ContentProvider {
     public static final String MIME_APK = "application/vnd.android.package-archive";
     public static final String MIME_APKS = "application/octet-stream";
     public static final String ARG_TEXT = "text";
+    public static final String ARG_PROMPT = "prompt";
     public static final String ARG_RESULT_RECEIVER = "result_receiver";
     public static final String RES_OK = "ok";
     public static final String RES_ASYNC = "async";
@@ -203,6 +206,53 @@ public final class LocalSummaryProvider extends ContentProvider {
         return r.ok ? r.text : null;
     }
 
+    /** Same receiver handshake as summarizeAiDetailed(), but with a custom system prompt. */
+    public static AiResult aiCompleteDetailed(Context ctx, String prompt, String text) {
+        if (ctx == null || text == null || text.isEmpty()) {
+            return new AiResult(false, "no text");
+        }
+        try {
+            final java.util.concurrent.CountDownLatch latch =
+                    new java.util.concurrent.CountDownLatch(1);
+            final String[] out = new String[1];
+            final boolean[] okResult = new boolean[1];
+            ResultReceiver receiver = new ResultReceiver(new android.os.Handler(android.os.Looper.getMainLooper())) {
+                @Override
+                protected void onReceiveResult(int code, Bundle data) {
+                    if (data != null) {
+                        okResult[0] = data.getBoolean(RES_OK, false);
+                        out[0] = okResult[0] ? data.getString(RES_SUMMARY) : data.getString(RES_ERROR);
+                    }
+                    latch.countDown();
+                }
+            };
+            Bundle extras = new Bundle();
+            extras.putString(ARG_TEXT, text);
+            extras.putString(ARG_PROMPT, prompt);
+            extras.putParcelable(ARG_RESULT_RECEIVER, receiver);
+            Bundle ack = ctx.getContentResolver().call(URI, METHOD_AI_COMPLETE, null, extras);
+            Log.i(TAG, "AI complete call -> " + (ack == null ? "null" : ack.toString()));
+            if (ack != null && ack.getBoolean(RES_OK, false)) {
+                latch.await(45, java.util.concurrent.TimeUnit.SECONDS);
+                if (!okResult[0]) {
+                    Log.w(TAG, "AI complete rejected: " + out[0]);
+                    return new AiResult(false, out[0]);
+                }
+                return new AiResult(true, out[0]);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "AI complete call failed: " + t);
+            return new AiResult(false, String.valueOf(t.getMessage()));
+        }
+        return new AiResult(false, "no response");
+    }
+
+    /** Hooks use this: never return an error string as if it were a completion. */
+    public static String aiComplete(Context ctx, String prompt, String text) {
+        AiResult r = aiCompleteDetailed(ctx, prompt, text);
+        return r.ok ? r.text : null;
+    }
+
     public static boolean isEnabled(Context ctx) {
         return SummaryBackend.is(ctx, SummaryBackend.LOCAL);
     }
@@ -255,6 +305,11 @@ public final class LocalSummaryProvider extends ContentProvider {
                 || lookup.matches("com.samsung.android.app.notes")
                 || lookup.matches("com.samsung.android.bixby.agent")
                 || lookup.matches("com.android.settings")) {
+            return true;
+        }
+        // Settings Intelligence may only ask for a ranked-settings completion, nothing else.
+        if (METHOD_AI_COMPLETE.equals(method)
+                && lookup.matches("com.android.settings.intelligence")) {
             return true;
         }
         // The launcher's long-press popup only ever asks to share an APK or lock an app.
@@ -455,8 +510,9 @@ public final class LocalSummaryProvider extends ContentProvider {
             out.putBoolean("available", modelAvailable(getContext()));
             return out;
         }
-        if (METHOD_SUMMARIZE_AI.equals(method)) {
+        if (METHOD_SUMMARIZE_AI.equals(method) || METHOD_AI_COMPLETE.equals(method)) {
             String text = extras == null ? null : extras.getString(ARG_TEXT);
+            String prompt = extras == null ? null : extras.getString(ARG_PROMPT);
             // The receiver subclass is loaded from this APK (R8-renamed); the default Bundle
             // classloader cannot resolve it across processes without this.
             if (extras != null) extras.setClassLoader(getContext().getClassLoader());
@@ -480,7 +536,9 @@ public final class LocalSummaryProvider extends ContentProvider {
             try {
                 aiExecutor.execute(() -> {
                     Bundle res = new Bundle();
-                    String summary = AiApiClient.summarize(getContext(), text);
+                    String summary = METHOD_AI_COMPLETE.equals(method)
+                            ? AiApiClient.complete(getContext(), prompt, text)
+                            : AiApiClient.summarize(getContext(), text);
                     boolean ok = !AiApiClient.isErrorOutput(summary);
                     res.putBoolean(RES_OK, ok);
                     res.putString(ok ? RES_SUMMARY : RES_ERROR, summary);

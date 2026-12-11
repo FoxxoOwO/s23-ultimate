@@ -505,6 +505,13 @@ public class ModuleLogicTest {
         assertFalse(LocalSummaryProvider.callerAllowed(
                 "other_method", 10104, 10101, launcher));
         assertFalse(LocalSummaryProvider.callerAllowed(null, 10104, 10101, launcher));
+
+        LocalSummaryProvider.CallerLookup intelligence =
+                pkg -> "com.android.settings.intelligence".equals(pkg);
+        assertTrue(LocalSummaryProvider.callerAllowed(
+                LocalSummaryProvider.METHOD_AI_COMPLETE, 10144, 10101, intelligence));
+        assertFalse(LocalSummaryProvider.callerAllowed(
+                LocalSummaryProvider.METHOD_SUMMARIZE_AI, 10144, 10101, intelligence));
     }
 
     @Test
@@ -537,7 +544,7 @@ public class ModuleLogicTest {
             assertTrue(f.getName(), v.startsWith("pref_"));
             assertTrue("duplicate " + v, values.add(v));
         }
-        assertEquals(109, values.size());
+        assertEquals(110, values.size());
         assertTrue(values.contains(PrefKeys.SB_LONG_PREFIX));
         assertTrue(values.contains(PrefKeys.SB_TAP_PREFIX));
     }
@@ -760,7 +767,7 @@ public class ModuleLogicTest {
 
     @Test
     public void testBoundedReadAndPrefsCount() throws Exception {
-        assertEquals(109, java.util.Arrays.stream(PrefKeys.class.getDeclaredFields())
+        assertEquals(110, java.util.Arrays.stream(PrefKeys.class.getDeclaredFields())
                 .filter(f -> java.lang.reflect.Modifier.isStatic(f.getModifiers())
                         && f.getType() == String.class).count());
         java.io.InputStream big = new java.io.ByteArrayInputStream(

@@ -111,6 +111,7 @@ public final class PrefKeys {
     public static final String SYSTEM_DISABLE_OTA_UPDATES = "pref_system_disable_ota_updates";
     public static final String SYSTEM_DATE_FORMAT = "pref_system_date_format";
     public static final String SYSTEM_SHOW_WIFI_PASSWORDS = "pref_system_show_wifi_passwords";
+    public static final String SETTINGS_SEARCH_AI = "pref_settings_search_ai";
     public static final String SYSTEM_VULKAN_RENDERER = "pref_system_vulkan_renderer";
     public static final String TELEPHONY_CALL_RECORDING = "pref_telephony_call_recording";
     public static final String TELEPHONY_THIRD_PARTY_CALL_LOGS = "pref_telephony_third_party_call_logs";

@@ -98,6 +98,7 @@ public final class RestartRequirements {
                 PrefKeys.SYSTEM_SETTINGS_HOME_ROW, PrefKeys.SYSTEM_DISABLE_OTA_UPDATES,
                 PrefKeys.SYSTEM_DATE_FORMAT,
                 PrefKeys.SUMMARY_BACKEND,
+                PrefKeys.SETTINGS_SEARCH_AI,
                 PrefKeys.SYSTEM_APP_LANGUAGE_ALL_APPS,
                 PrefKeys.SYSTEM_BLOCK_AUTO_UPDATE, PrefKeys.SYSTEM_BLOCK_AUTO_UPDATE_PACKAGES,
                 PrefKeys.SYSTEM_DISABLE_FLAG_SECURE, PrefKeys.SYSTEM_DISABLE_TELEMETRY,

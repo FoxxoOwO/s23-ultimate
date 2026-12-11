@@ -101,7 +101,14 @@ public final class AiApiClient {
     }
 
     public static String summarize(Context ctx, String text) {
-        Config c = config(ctx);
+        return complete(ctx, null, text);
+    }
+
+    /** Like summarize(), but with a caller-supplied system prompt (null keeps the configured one). */
+    public static String complete(Context ctx, String systemPrompt, String userText) {
+        Config base = config(ctx);
+        Config c = (systemPrompt == null || systemPrompt.isEmpty()) ? base
+                : new Config(base.dialect, base.url, base.model, base.apiKey, systemPrompt);
         if (c.apiKey == null || c.apiKey.isEmpty()) return "AI API key not configured";
         if (c.url == null || c.url.isEmpty()) return "AI API URL not configured";
         if (!isAllowedEndpointUrl(c.url)) {
@@ -109,10 +116,10 @@ public final class AiApiClient {
         }
         try {
             String raw = DIALECT_GEMINI.equals(c.dialect)
-                    ? callGemini(c, text) : callOpenAi(c, text);
+                    ? callGemini(c, userText) : callOpenAi(c, userText);
             return sanitize(raw);
         } catch (Throwable t) {
-            Log.w(TAG, "AI API summary failed: " + t);
+            Log.w(TAG, "AI API completion failed: " + t);
             return "AI API error: " + t.getMessage();
         }
     }

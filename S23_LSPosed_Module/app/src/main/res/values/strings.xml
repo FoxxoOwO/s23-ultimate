@@ -245,6 +245,8 @@
     <string name="desc_telemetry">Stops crash log uploads and system diagnostic reporting.</string>
     <string name="title_settings_home_row">S23 Enhancer row in Settings</string>
     <string name="desc_settings_home_row">Adds an S23 Enhancer shortcut to the Settings home screen, between the Samsung account card and Warranty and care.</string>
+    <string name="title_settings_search_ai">AI natural-language search in Settings</string>
+    <string name="desc_settings_search_ai">When searching Settings, also asks your configured AI API which settings match your wording (e.g. "my eyes are tired") and adds them to the results. The query and the settings titles are sent to the AI API. Experimental: slower, needs the AI API key; restart Settings Intelligence once after enabling.</string>
     <string name="title_app_info_details">App info package &amp; install date</string>
     <string name="desc_app_info_details">Shows package name (tap to copy) and install/update date in Settings &gt; Apps &gt; App info.</string>
     <string name="title_app_language_all_apps">Per-app language for all apps</string>
