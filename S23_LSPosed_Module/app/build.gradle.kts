@@ -10,8 +10,8 @@ android {
         applicationId = "com.s23.enhancements"
         minSdk = 30
         targetSdk = 37
-        versionCode = 46
-        versionName = "4.4"
+        versionCode = 47
+        versionName = "4.5"
 
         // MediaPipe Tasks ships native libs for four ABIs; the module targets arm64 devices.
         ndk { abiFilters += listOf("arm64-v8a") }
