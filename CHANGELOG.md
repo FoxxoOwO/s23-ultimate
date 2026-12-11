@@ -2,6 +2,11 @@
 
 All notable changes to **S23 Enhancer** are documented in this file.
 
+## [Unreleased]
+
+### Added
+- **S23 Enhancer row in Settings home** (`pref_system_settings_home_row`): opt-in shortcut placed between the Samsung account card and *Warranty and care* on Samsung Settings' home screen.
+
 ## [4.4] - 2026-12-09
 
 ### Changed

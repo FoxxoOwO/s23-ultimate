@@ -95,6 +95,7 @@ public final class RestartRequirements {
                 PrefKeys.SB_TAP_MOBILE, PrefKeys.SB_TAP_VIBRATE,
                 PrefKeys.SB_TAP_VIBRATE_STRENGTH, PrefKeys.SB_TAP_WIFI,
                 PrefKeys.SHADE_LAG_FIX,
+                PrefKeys.SYSTEM_SETTINGS_HOME_ROW,
                 PrefKeys.SUMMARY_BACKEND,
                 PrefKeys.SYSTEM_APP_LANGUAGE_ALL_APPS,
                 PrefKeys.SYSTEM_BLOCK_AUTO_UPDATE, PrefKeys.SYSTEM_BLOCK_AUTO_UPDATE_PACKAGES,

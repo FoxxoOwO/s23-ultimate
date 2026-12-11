@@ -243,6 +243,8 @@
     <string name="toast_adb_address_unavailable">ADB TCP address not available</string>
     <string name="title_telemetry">Disable Telemetry</string>
     <string name="desc_telemetry">Stops crash log uploads and system diagnostic reporting.</string>
+    <string name="title_settings_home_row">S23 Enhancer row in Settings</string>
+    <string name="desc_settings_home_row">Adds an S23 Enhancer shortcut to the Settings home screen, between the Samsung account card and Warranty and care.</string>
     <string name="title_app_info_details">App info package &amp; install date</string>
     <string name="desc_app_info_details">Shows package name (tap to copy) and install/update date in Settings &gt; Apps &gt; App info.</string>
     <string name="title_app_language_all_apps">Per-app language for all apps</string>

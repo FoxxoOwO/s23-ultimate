@@ -60,7 +60,7 @@ Původně vznikl jako Magisk/KernelSU překryv (`S23_Custom_Enhancer`, modifikac
 
 ---
 
-## 3. Funkce a hooky (17 položek)
+## 3. Funkce a hooky (18 položek)
 
 ### A. Fotoaparát (`com.sec.android.app.camera`)
 | # | Funkce | Pref klíč | Hook |
@@ -118,6 +118,7 @@ Ověřeno na SM-S918B 2026-11-07: po zapnutí přepínače se v **Nastavení fot
 | 13 | **Obejití screenshotu** | `pref_system_disable_flag_secure` | `WindowState.isSecureLocked` → `false`, `SurfaceControl$Builder.setSecure` → `false` |
 | 14 | **Zakázání telemetrie** | `pref_system_disable_telemetry` | `SystemProperties`: `profiler.force_disable_err_rpt`, `profiler.force_disable_ulog` |
 | 15 | **Podrobné informace o baterii** | `pref_system_battery_info` | `BatteryInfoUtils.isAvailableBatteryRegulatory()` → `true`; `getAvailabilityStatus()` → `0` + `supportBatteryCapacity()` → `true` na 7 kontrolerech (detail v sekci 3.D.2) |
+| 18 | **Řádek S23 Enhancer v Nastavení** | `pref_system_settings_home_row` | `TopLevelSettings#onResume` – přidá/odebere `HomepagePreference` + `SecInsetCategoryPreference` na domovskou obrazovku Nastavení mezi účet Samsung a *Warranty and care* (detail v sekci 51) |
 
 
 ### D. Baterie – karta v aplikaci + odemčení detailů v systému
@@ -351,6 +352,7 @@ Současný pipeline: `gradlew -p S23_LSPosed_Module :app:assembleRelease` (AGP 9
 | **Rozcestí `Settings.Global`** | ✅ Opraveno | Dříve selhávalo kvůli framework contextu (`Package android does not belong to <uid>`); `systemContext()` preferuje app kontext |
 | **Quick Share / Now brief / Now nudge / corner gesture / 8K HDR** | ❌ Mrtvé | Detaily v sekcích 9.3 a 11 – nezkoušet znovu bez nového hardwaru/firmware |
 | **K3 – 8K lens switching** | ❌ Vráceno | #22 přidáno, #23/#24 odstraněno – viz sekce 11 |
+| **Řádek S23 Enhancer v Nastavení** | ✅ Funkční | `SettingsHomeRowHook`; samostatná karta mezi účtem Samsung a *Warranty and care*, ověřeno na SM-S918B 2026-12-11 (viz sekce 51) |
 
 ---
 
@@ -1285,3 +1287,40 @@ Rozsah: `git diff v3.3` (9 tracked souborů, +499/−11) + 7 nových Java tříd
 - **`HookEntry#hookSettings`** (335 řádků) rozdělen na osm metod: `hookEad`, `hookUnlockFonts`, `hookScreenModes`, `hookScreenTimeout`, `hookAccessibilityTimeout`, `hookOutdoorModeSettings`, `hookWifiPasswords` (+ stávající `hookBatteryInfo`); `hookSettings` je nyní seznam volání.
 - **`targetSdk` 35 → 37**, `versionCode 39`, `versionName "3.7.1"`; `:app:lintVitalRelease` prošel bez nových chyb.
 - **Úklid pracovní složky:** 9,5 GB → 4,3 GB. Historie APK, ZIPy, rozbalené `jadx_*` stromy, systémové APK/JAR, `.probe` a velké logy/dumpy z `.tools` přesunuty do `D:/repositories/s23ultimate-artifacts/` (mimo repo, nic se nemazalo). Zůstaly `V4_Lite/` a `V4.2_Debloated_Alireza/` (odkazované firmware stromy) a `.tools` skripty.
+
+---
+
+## 50. 200 MP v Pro režimu – průzkum a vrácený experiment (2026-12-06)
+
+- **Zadání:** „zkus zprovoznit 200mp v pro modu". Zařízení SM-S918B, One UI 9 / Android 16–17, Fotoaparát `17.0.00.43`.
+- **Výchozí stav:** v Photo režimu je v nabídce rozlišení `200M / 50M / 12M`; v Pro režimu je pouze toggle `12M ↔ 50M`. V `camera-feature.xml` je `BACK_CAMERA_PRO_RESOLUTION_HIGH_RESOLUTION=8160x6120` (50 MP) a `BACK_CAMERA_RESOLUTION_ULTRA_HIGH_RESOLUTION=16320x12240` (200 MP). `SensorPixelMode` má `MODE_AUTO_RES_200M` (kód 102).
+- **Zkoušené hooky (postupně, vše reinstallováno a otestováno fotkou):**
+  1. `EnumMap.put` – nahrazení hodnot `BACK_CAMERA_PRO_PICTURE_SIZE_HIGH` / `_TOGGLE_MENU` objektem z `BACK_CAMERA_PICTURE_SIZE_ULTRA_HIGH` + vynucení stringu `16320x12240` + un-clamp `BACK_CAMERA_PRO_PICTURE_SIZE` → 3. Výsledek: logy hlásily úspěch (`Un-clamped … -> 3`), ale snímek byl pořád **8160×6120 (50 MP)**.
+  2. Hook `e5.i#d` vracející `16320x12240` pro `BACK_CAMERA_PRO_RESOLUTION_HIGH_RESOLUTION` (protože `e5.f.p1()` čte string přímo odtud, ne z EnumMap). Výsledek: Pro režim přepnul na `12M` a fotka byla **4000×3000 (12 MP)** – fallback. Navíc to **rozbilo výběr 200M v Photo režimu** (tap na `200M` se ignoroval). Hook byl odstraněn.
+  3. Hook `h9.y#p` pro aplikaci příkazu `BACK_CAMERA_PICTURE_SIZE_ULTRA_HIGH` po přepnutí rozlišení v Pro. Hook se **vůbec nevolal** (žádný diag log), takže třída není v tomto buildu na této cestě použitá.
+  4. Hook `d8.q#a` nahrazující příkaz `BACK_CAMERA_PRO_PICTURE_SIZE_HIGH` za `BACK_CAMERA_PICTURE_SIZE_ULTRA_HIGH`. Také se **nevolal**; snímek zůstal 50 MP.
+- **Závěr:** v Pro režimu Samsung nekonfiguruje 200 MP stream. `d8.r` staticky mapuje `BACK_CAMERA_PRO_PICTURE_SIZE_TOGGLE_MENU` jen na `NORMAL`/`HIGH` (hodnoty 1/2) a v `h9.y#p` neexistuje větev pro `ULTRA_HIGH`; změna čísla na 3 ani změna resolution stringu nový stream nevytvoří. Bez úpravy samotného APK/firmware (nová položka menu + stream config) to přes LSPosed hooky na existujících metodách nejde.
+- **Nová informace pro příště:** `e5.f.p1()` čte hodnoty rozlišení přes `e5.i.d(name)` přímo z načteného `camera-feature.xml`, nikoli z EnumMap – hook na EnumMap proto na rozlišení neúčinkuje. `camera-feature.xml` lze vytáhnout z `/system/cameradata/camera-feature.xml`. 200 MP v Photo režimu se dá vybrat tapsem na střed položky z `uiautomator dump` (např. `[432,265][592,425]`), nikoli podle pozice textu na screenshotu.
+- **Stav:** celý experiment (přepínač `pref_camera_pro_200mp`, hooky, stringy, UI řádek, restart mapping, test count 95→96) **vrácen zpět**. Build + 27 testů prošlo, APK v4.1 bez této volby nainstalováno, `Settings.Global` klíč smazán. Nic nebylo commitnuto ani pushnuto.
+
+---
+
+## 51. Řádek S23 Enhancer na domovské obrazovce Nastavení (2026-12-11)
+
+- **Zadání:** „Přidej možnost zobrazit enhancer v nastavení mezi účtem a warranty“ (m00002), následně „přidej to jako možnost do samotného s23 enhancer“ (m00232) – čili ne trvale, ale jako přepínač v aplikaci modulu.
+- **Výsledek:** ✅ funguje. Nová volba **System tweaks → „Řádek S23 Enhancer v Nastavení“** (`pref_system_settings_home_row`, default `false`).
+- **Implementace:** nová třída `S23_LSPosed_Module/app/src/main/java/com/s23/enhancements/SettingsHomeRowHook.java`, hook `com.android.settings.homepage.TopLevelSettings#onResume` (po `proceed()`).
+  - Přepínač zapnutý → najde `top_level_warranty_care`, přečte jeho živé `getOrder()` a vloží `HomepagePreference` na `warrantyOrder - 2` plus `SecInsetCategoryPreference` na `warrantyOrder - 1`.
+  - Přepínač vypnutý → obě preference odebere.
+  - Třídy se načítají přes `screen.getClass().getClassLoader()` (SESL preference třídy patří Nastavení, ne modulu).
+  - `HomepagePreference#setOrder()` je no-op, když `Rune.supportGoodSettings()`; proto se volá i `setOrderByGoodSettings()` (reflexivně, `NoSuchMethodException` ignorována) a pak `setOrder()`.
+  - Řádek nemá click listener – stačí `setIntent(new Intent().setClassName("com.s23.enhancements", "...ui.MainActivity").addFlags(FLAG_ACTIVITY_NEW_TASK))`, framework řádky s intentem spouští sám.
+- **Proč `onResume` a ne `onCreatePreferences`:** `TopLevelSettings` nedeklaruje `onCreatePreferences` (řádky skládá `DashboardFragment`), a `hookAllMethods` prochází jen `getDeclaredMethods()`, takže zděděnou metodu hookovat nelze. `onResume` je deklarovaný a běží při každém návratu na obrazovku → synchronizace musí být idempotentní (kontrola `findPreference(KEY)`).
+- **Pozice/karta:** první pokus s pevným `order = -620001` skončil **uvnitř karty Samsung účtu** (řádek se vykreslil nad účtem, ne pod ním). Druhý pokus s `-690000` skončil ve **společné kartě s Warranty**. Řešení: číst order z `top_level_warranty_care` za běhu a přidat inset kategorii – teprve to dá samostatnou kartu.
+  - Pořadí v `res/xml/top_level_settings.xml` (`.tools/secset/toplevel.xml`): `top_level_samsung_account -800000`, `top_level_buds_unite_top_inset_category -700000`, `top_level_buds_unite -660000`, `top_level_buds_unite_top_inset_category2 -640000`, `top_level_warranty_care -620000`, `top_level_warranty_care_bottom_inset_category -610000`.
+  - `TopLevelSettings` (`.tools/secset/out2/sources/com/android/settings/homepage/TopLevelSettings.java:826`) při GoodSettings layoutu **odstraňuje všechny `SecInsetCategoryPreference`** kromě footeru a skipping sad, a chybějící insety doplňuje z `map2` (order × 10). Proto se order nesmí počítat z XML konstant, ale číst živě.
+- **Doplňky:** `PrefKeys.SYSTEM_SETTINGS_HOME_ROW`, konstanta v `MainActivity` (sekce System & Updates, zařazeno do restart-cílů – `RestartRequirements`), řetězce `title_settings_home_row`/`desc_settings_home_row` v `values` i `values-cs`, instalace v `HookEntry`, test `ModuleLogicTest` 106 → 107 klíčů, README + CHANGELOG (`[Unreleased]`, anglicky).
+- **Důkazy:** `adb shell uiautomator dump` na `com.android.settings/.homepage.SettingsHomepageActivity` – zapnuto: `S23 Enhancer` bounds `[256,1610]`, `Warranty and care` `[256,1785]`, `Connections` `[256,2026]`; tap na řádek → `mCurrentFocus=com.s23.enhancements/.ui.MainActivity`. Vypnuto: `S23 Enhancer` v dumpu není, `Warranty and care` se posune na `[256,1561]`.
+- **Ověření na zařízení:** SM-S918B, One UI 9, release APK. Build `:app:assembleRelease` + JVM testy prošly.
+- **Poznámka k testování:** `adb exec-out screencap` občas zachytí AOD/zámek místo Nastavení; spolehlivější je `am start` + `uiautomator dump`. Zámek displeje (Bouncer) blokuje dump – pomohlo `input keyevent KEYCODE_SLEEP` + `WAKEUP` a swipe.
+- **Zbývá / riziko:** na buildech bez `top_level_warranty_care` (jiné CSC/One UI) se použije fallback konstanta `ORDER = -690000`, která řádek umístí pod kartu účtu, ne nad *Warranty*.
