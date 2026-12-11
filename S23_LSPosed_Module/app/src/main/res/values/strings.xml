@@ -235,8 +235,8 @@
 <string name="title_adb_vpn">Wireless ADB without Wi-Fi (VPN)</string>
     <string name="desc_adb_vpn">Bypasses Android\'s Wi-Fi checks. Requires a system_server restart to take effect.</string>
     <string name="title_aptx_hd">aptX HD audio</string>
-    <string name="desc_aptx_hd">Enables the aptX HD Bluetooth codec Samsung disables (48 kHz / 24-bit), for aptX HD headphones. Patches one byte in the phone\'s own Bluetooth library (exact build checked), adds aptx_hd to the A2DP offload capability and soft-reboots the phone (zygote restart) so Bluetooth loads it. Select aptX HD in Developer options afterwards; Separate app sound must be off for hardware offload. Reapplied when you open the app after a reboot.</string>
-    <string name="toast_aptx_on">aptX HD on - select it in Developer options with an aptX HD device</string>
+    <string name="desc_aptx_hd">Enables the aptX HD Bluetooth codec Samsung disables (48 kHz / 24-bit), for aptX HD headphones. Patches one byte in the phone\'s own Bluetooth library (exact build checked), adds aptx_hd to the A2DP offload capability. It takes effect after you tap Apply below and confirm the restart. Select aptX HD in Developer options afterwards; Separate app sound must be off for hardware offload. After a reboot it is re-prepared when you open the app - tap Apply to activate.</string>
+    <string name="toast_aptx_on">aptX HD prepared - tap Apply to restart and activate</string>
     <string name="toast_aptx_off">aptX HD off</string>
     <string name="toast_aptx_fail">aptX HD failed (unsupported build or no root)</string>
     <string name="row_adb_tcp">Enable ADB on TCP 5555 now</string>

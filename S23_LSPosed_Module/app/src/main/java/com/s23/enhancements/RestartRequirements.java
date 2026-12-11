@@ -54,14 +54,10 @@ public final class RestartRequirements {
         String[] settings = {"com.android.settings"};
         String[] lockscreen = {PatchedAppRestarter.SYSTEMUI_PACKAGE,
                 "com.samsung.android.app.aodservice", "com.samsung.android.app.dressroom"};
-        String[] launcher = {"com.sec.android.app.launcher"};
         String[] telephony = {"com.android.phone", "com.samsung.android.incallui",
                 "com.samsung.android.dialer", "com.samsung.android.app.telephonyui"};
         String[] wallet = {"com.samsung.android.spay", "com.samsung.android.spayfw",
                 "com.samsung.android.spaymini", "com.samsung.android.samsungpass"};
-        String[] oneHand = {"com.sec.android.easyonehand"};
-        String[] galaxyStore = {"com.sec.android.app.samsungapps"};
-        String[] quickShare = {"com.samsung.android.app.sharelive"};
         String[] networkMode = {"com.android.settings", "com.android.phone",
                 "com.samsung.android.app.telephonyui"};
 
@@ -76,6 +72,8 @@ public final class RestartRequirements {
                 PrefKeys.BATTERY_PD_BYPASS, PrefKeys.BATTERY_PSM_REFRESH_RATE,
                 PrefKeys.BATTERY_FORCE_DOZE, PrefKeys.BATTERY_DOZE_EXCLUSIONS,
                 PrefKeys.DISPLAY_OUTDOOR_MODE,
+                PrefKeys.DISPLAY_ONEHAND_BLACK_BG,
+                PrefKeys.SYSTEM_SHOW_WIFI_PASSWORDS,
                 PrefKeys.CSC_ALL_COUNTRY_ISO,
                 PrefKeys.MYFILES_CLOUD_SUMMARY,
                 PrefKeys.NOTI_HIGHLIGHTS_SUMMARY, PrefKeys.NOTI_PRIORITY,
@@ -96,17 +94,21 @@ public final class RestartRequirements {
                 PrefKeys.SB_TAP_VIBRATE_STRENGTH, PrefKeys.SB_TAP_WIFI,
                 PrefKeys.SHADE_LAG_FIX,
                 PrefKeys.SYSTEM_SETTINGS_HOME_ROW, PrefKeys.SYSTEM_DISABLE_OTA_UPDATES,
+                PrefKeys.SYSTEM_APP_INFO_DETAILS, PrefKeys.SYSTEM_FP_IMPROVE_ACCURACY,
+                PrefKeys.LOCKSCREEN_CHARGING_INFO, PrefKeys.LOCKSCREEN_WIDGET_ROWS,
+                PrefKeys.RECENTS_CLEAR_CACHE, PrefKeys.RECENTS_FORCE_STOP,
+                PrefKeys.RECENTS_RESTART, PrefKeys.RECENTS_SCREENSHOT,
+                PrefKeys.GALAXY_STORE_NO_ADS, PrefKeys.QUICKSHARE_TAP_TO_SHARE,
                 PrefKeys.SYSTEM_DATE_FORMAT,
                 PrefKeys.SUMMARY_BACKEND,
                 PrefKeys.SETTINGS_SEARCH_AI,
-                PrefKeys.APTX_HD,
                 PrefKeys.SYSTEM_APP_LANGUAGE_ALL_APPS,
                 PrefKeys.SYSTEM_BLOCK_AUTO_UPDATE, PrefKeys.SYSTEM_BLOCK_AUTO_UPDATE_PACKAGES,
                 PrefKeys.SYSTEM_DISABLE_FLAG_SECURE, PrefKeys.SYSTEM_DISABLE_TELEMETRY,
                 PrefKeys.SYSTEM_DUAL_MESSENGER_ALL_APPS,
                 PrefKeys.SYSTEM_EXTENDED_POWER_MENU,
                 PrefKeys.SYSTEM_GBOARD_RAMBLER,
-                PrefKeys.SYSTEM_SHARE_APK, PrefKeys.SYSTEM_VULKAN_RENDERER,
+                PrefKeys.SYSTEM_SHARE_APK,
                 PrefKeys.TELEPHONY_THIRD_PARTY_CALL_LOGS);
 
         // Process-start reads.
@@ -119,29 +121,23 @@ public final class RestartRequirements {
                 PrefKeys.CAMERA_SHUTTER_MUTE, PrefKeys.CAMERA_SKIP_POSTPROC,
                 PrefKeys.CAMERA_24FPS, PrefKeys.CAMERA_ULTRAWIDE_FLASH,
                 PrefKeys.CAMERA_VIDEO_ZOOM_ROCKER);
+        // Battery-info controllers are only hooked when the preference is on at Settings
+        // process start (hookBatteryInfo returns early otherwise).
         appsFor(settings,
                 PrefKeys.DISPLAY_ACTION_TIMEOUT, PrefKeys.DISPLAY_ADAPTIVE_COLOR_TONE,
                 PrefKeys.DISPLAY_SCREEN_MODE, PrefKeys.DISPLAY_SCREEN_TIMEOUT,
-                PrefKeys.DISPLAY_UNLOCK_FONTS,
-                PrefKeys.SYSTEM_APP_INFO_DETAILS, PrefKeys.SYSTEM_BATTERY_INFO,
-                PrefKeys.SYSTEM_FP_IMPROVE_ACCURACY, PrefKeys.SYSTEM_SHOW_WIFI_PASSWORDS);
+                PrefKeys.DISPLAY_UNLOCK_FONTS, PrefKeys.SYSTEM_BATTERY_INFO);
         appsFor(lockscreen,
-                PrefKeys.LOCKSCREEN_CHARGING_INFO, PrefKeys.LOCKSCREEN_WIDGET_ROWS);
-        appsFor(launcher,
-                PrefKeys.RECENTS_CLEAR_CACHE, PrefKeys.RECENTS_FORCE_STOP,
-                PrefKeys.RECENTS_RESTART, PrefKeys.RECENTS_SCREENSHOT);
+                PrefKeys.AOD_CLOCK_WEIGHT, PrefKeys.AOD_CLOCK_WALLPAPER);
         appsFor(telephony, PrefKeys.TELEPHONY_CALL_RECORDING);
         appsFor(wallet,
                 PrefKeys.SYSTEM_SAMSUNG_WALLET_CSC, PrefKeys.SYSTEM_SAMSUNG_WALLET_REGION);
-        appsFor(oneHand, PrefKeys.DISPLAY_ONEHAND_BLACK_BG);
-        appsFor(galaxyStore, PrefKeys.GALAXY_STORE_NO_ADS);
-        appsFor(quickShare, PrefKeys.QUICKSHARE_TAP_TO_SHARE);
         appsFor(networkMode, PrefKeys.NETWORK_MODE_UNLOCK);
 
-        // SemFloatingFeature flags are read while the framework is preloaded, so every forked
-        // process inherits the value the flag had at boot.
-        zygote(PrefKeys.AOD_CLOCK_WEIGHT, PrefKeys.AOD_CLOCK_WALLPAPER,
-                PrefKeys.WIFI_HOTSPOT_6GHZ);
+        // Read once at framework/process-group start: the 6 GHz hotspot props (incl.
+        // ro.product_ship, frozen in Build at zygote init) and the HWUI renderer prop,
+        // which every app process reads when its HWUI initializes.
+        zygote(PrefKeys.WIFI_HOTSPOT_6GHZ, PrefKeys.SYSTEM_VULKAN_RENDERER, PrefKeys.APTX_HD);
     }
 
     public static Target forKey(String key) {

@@ -597,8 +597,22 @@ public class ModuleLogicTest {
             if (!RestartRequirements.allKeys().contains(key)) missing.add(key);
         }
         assertTrue("missing restart requirements: " + missing, missing.isEmpty());
-        assertEquals(RestartRequirements.Kind.ZYGOTE,
+        assertEquals(RestartRequirements.Kind.PACKAGES,
                 RestartRequirements.forKey(PrefKeys.AOD_CLOCK_WALLPAPER).kind);
+        assertTrue(RestartRequirements.forKey(PrefKeys.AOD_CLOCK_WALLPAPER).packages
+                .contains("com.samsung.android.app.aodservice"));
+        assertEquals(RestartRequirements.Kind.ZYGOTE,
+                RestartRequirements.forKey(PrefKeys.SYSTEM_VULKAN_RENDERER).kind);
+        assertEquals(RestartRequirements.Kind.PACKAGES,
+                RestartRequirements.forKey(PrefKeys.DISPLAY_ADAPTIVE_COLOR_TONE).kind);
+        assertTrue(RestartRequirements.forKey(PrefKeys.DISPLAY_ADAPTIVE_COLOR_TONE).packages
+                .contains("com.android.settings"));
+        assertEquals(RestartRequirements.Kind.PACKAGES,
+                RestartRequirements.forKey(PrefKeys.SYSTEM_BATTERY_INFO).kind);
+        assertEquals(RestartRequirements.Kind.PACKAGES,
+                RestartRequirements.forKey(PrefKeys.CAMERA_MOTION_PHOTO_EXTRAS).kind);
+        assertEquals(RestartRequirements.Kind.ZYGOTE,
+                RestartRequirements.forKey(PrefKeys.APTX_HD).kind);
         assertEquals(RestartRequirements.Kind.LIVE,
                 RestartRequirements.forKey(PrefKeys.ADB_VPN).kind);
         assertEquals(RestartRequirements.Kind.PACKAGES,

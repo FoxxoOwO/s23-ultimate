@@ -410,11 +410,15 @@ public class MainActivity extends AppCompatActivity {
             new Thread(() -> writeNetworkModeUnlock(true), "s23enh-netmode-refresh").start();
         }
 
-        // The aptX HD bind mount does not survive a reboot; re-apply when the app opens.
+        // The aptX HD bind mount does not survive a reboot; re-prepare it on open and queue
+        // the zygote restart (the user confirms via Apply - never restart from here).
         if (getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
                 .getBoolean(KEY_APTX_HD, false)) {
             new Thread(() -> {
-                if (!AptxHdUnlock.isApplied()) AptxHdUnlock.apply();
+                if (!AptxHdUnlock.isApplied()) {
+                    AptxHdUnlock.prepareApply();
+                    runOnUiThread(() -> noteRestartTargets(KEY_APTX_HD));
+                }
             }, "s23enh-aptxhd-refresh").start();
         }
 
@@ -924,13 +928,14 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /**
-     * Enables aptX HD: patches one byte in the phone's own Bluetooth library, bind-mounts
-     * the patched copy, adds aptx_hd to the A2DP offload capability and restarts Bluetooth
-     * (see {@link AptxHdUnlock}). Build-gated by exact MD5.
+     * Enables aptX HD: patches one byte in the phone's own Bluetooth library and bind-mounts
+     * the patched copy, adds aptx_hd to the A2DP offload capability (see {@link AptxHdUnlock}).
+     * Build-gated by exact MD5. The switch is a ZYGOTE key, so the restart itself goes through
+     * the pending-restart Apply flow; prepareForRestart() runs right before it.
      */
     void applyAptxHd(boolean enable) {
         new Thread(() -> {
-            boolean ok = enable ? AptxHdUnlock.apply() : AptxHdUnlock.remove();
+            boolean ok = enable ? AptxHdUnlock.prepareApply() : AptxHdUnlock.prepareRemove();
             final boolean done = ok;
             runOnUiThread(() -> Toast.makeText(this,
                     done ? (enable ? R.string.toast_aptx_on : R.string.toast_aptx_off)
@@ -1376,6 +1381,8 @@ public class MainActivity extends AppCompatActivity {
         new Thread(() -> {
             boolean ok = false;
             try {
+                AptxHdUnlock.prepareForRestart(getSharedPreferences(PREF_NAME,
+                        Context.MODE_PRIVATE).getBoolean(KEY_APTX_HD, false));
                 String script = PatchedAppRestarter.buildZygoteRestartScript(
                         PENDING_ZYGOTE_KEY, PENDING_RESTART_KEY, APPLIED_AT_KEY,
                         System.currentTimeMillis());

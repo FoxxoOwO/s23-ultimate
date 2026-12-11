@@ -1445,3 +1445,40 @@ Rozsah: `git diff v3.3` (9 tracked souborů, +499/−11) + 7 nových Java tříd
 - **Ověření na zařízení:** build + 40 testů OK (nový test cap tokenu). Po aplikaci: cap = `sbc-aptx-ssc-hifi-aptx_hd`, MD5 cílové cesty = patched, inode v maps BT procesu sedí, log stacku už nehlásí „Disable APTX HD" a registruje offloading capability `APTX_HD (44100/48000 Hz, stereo, 24 bit)`. Dumpsys priorita aptX HD zůstává −1 (uložená priorita ze stock éry) — skutečná volba vyžaduje připojené aptX HD sluchátka v Developer options (MultiSound vypnutý pro HW offload), což bez receiveru nejde živě otestovat. Stejné důkazy jako u tweaks modulu.
 - **Stav:** kód v pracovním stromě (nový `AptxHdUnlock` + PrefKeys/MainActivity/RestartRequirements/stringy/testy + poznámky sekcí 56–59), **necommitnuto**. Na zařízení je aptX HD aplikované (pref v lokálních prefs true z testu, mount aktivní).
 
+---
+
+## 60. Audit restart požadavků (RestartRequirements) – opravené klasifikace (2026-12-11)
+
+- **Zadání:** „zkontroluj, jestli všechny funkce mají správně nastavené tagy co restartovat při vypnutí/zapnutí". Metoda: pro každý klíč se ověřilo, kde/kdy se čte (install-time gate vs per-call `isPref` vs ContentObserver vs přímý zápis/actions) a porovnalo s třídou LIVE/PACKAGES/ZYGOTE.
+- **Špatně (funkčně vadné) – opraveno:**
+  - `SYSTEM_VULKAN_RENDERER`: bylo LIVE, je **ZYGOTE**. `applyVulkanRenderer` jen nastaví prop `debug.hwui.renderer`; HWUI ji čte při inicializaci procesu, běžící aplikace se nepřepnou. Zygote restart je praktická cesta (jako u hotspotu).
+  - `AOD_CLOCK_WEIGHT/WALLPAPER`: bylo ZYGOTE, je **PACKAGES(lockscreen)**. Hodnoty se počítají v `aod.ha6.<clinit>` z `SemFloatingFeature.getInt` — stačí restart AOD služby (tu `applyAodClock` při přepnutí stejně killalluje), celý zygote není potřeba.
+- **Zbytečné restarty odstraněny (PACKAGES→LIVE, hooky instalované bezpodmínečně + per-call čtení):** `DISPLAY_ONEHAND_BLACK_BG` (per-call helper v EasyOneHand), `SYSTEM_SHOW_WIFI_PASSWORDS` + `SYSTEM_APP_INFO_DETAILS` + `SYSTEM_FP_IMPROVE_ACCURACY` (per-call v Settings hoocích/controllers), `LOCKSCREEN_CHARGING_INFO` (ContentObserver na mirroru), `LOCKSCREEN_WIDGET_ROWS` (per-call `getIntPref` v `getRow/isBiggerSize`), `RECENTS_*` ×4 (per-call při tvorbě menu v `insertBelowAnchor`), `GALAXY_STORE_NO_ADS` a `QUICKSHARE_TAP_TO_SHARE` (per-call `isPref` v hoocích). Tyto přepínače už nevyvolají Apply restart.
+- **Ponecháno záměrně:**
+  - `CAMERA_*` PACKAGES(camera) – hodnoty se latchují v `reloadCamPrefs` (process-start čtení).
+  - `DISPLAY_ACTION_TIMEOUT/ADAPTIVE_COLOR_TONE/SCREEN_MODE/SCREEN_TIMEOUT/UNLOCK_FONTS` PACKAGES(settings) – původní záměrný pin (test `testAllPrefKeysCoveredByExportImportAndRestartTargets`), byť hooky vypadají per-call; bezpečnější varianta, restart Nastavení je levný.
+  - `SYSTEM_BATTERY_INFO` PACKAGES(settings) – `hookBatteryInfo` při vypnuté preferenci vůbec neinstaluje hooky (early return).
+  - `TELEPHONY_CALL_RECORDING`, `NETWORK_MODE_UNLOCK`, `SYSTEM_SAMSUNG_WALLET_*` PACKAGES – CSC/hodnoty čtené při startu procesů + carrier file mount.
+  - `WIFI_HOTSPOT_6GHZ` ZYGOTE (props vč. `ro.product_ship` zmrazeného v Build při initu zygotu).
+  - `CSC_ALL_COUNTRY_ISO` LIVE – CSC hook sám per-call vrací TRUE; spotřebitelé jsou UI kontroly běhové dostupnosti. (Kdyby nějaký proces hodnotu snapshotoval při preload, bylo by potřeba ZYGOTE — u tohoto klíče není známý takový konzument.)
+  - Zbytek LIVE ověřen jako per-call (`SB_*`/`NOTIF_*`/`SHADE_LAG_FIX` vč. observerů, `ADB_VPN`, summary backendy, `SETTINGS_SEARCH_AI`, `APTX_HD` jako akce při přepnutí, přímé zápisy do Settings jako `SYSTEM_DATE_FORMAT`) nebo jako interní stavové klíče.
+- **Testy:** asserce v `testEveryPreferenceHasRestartRequirement` rozšířeny o auditované klíče (Vulkan ZYGOTE, AOD PACKAGES+balíček, AdaptiveTone PACKAGES+settings, BatteryInfo PACKAGES, MotionExtras PACKAGES, AptxHd LIVE). Build + 40 testů OK, APK nainstalováno, aplikace startuje. Změny necommitnuté (sedí s předchozími sekcemi 56–59).
+
+---
+
+## 61. Neustálé restarty zygotu – příčina v aptX re-apply kontrole (2026-12-11)
+
+- **Zadání:** „co způsobuje neustálé zygote restarty na telefonu".
+- **Příčina (v našem kódu):** `MainActivity.onCreate` při zapnuté `pref_aptx_hd` volá re-apply, pokud `AptxHdUnlock.isApplied()` vrátí false. `isApplied()` (původně) spoléhal na porovnání inode souboru z `stat` v našem mount namespace s inode v `/proc/<btpid>/maps` — stejný soubor ale přes APEX dm mount a přes bind mount vykazuje různá inode čísla, takže kontrola vracela false **i v korektně aplikovaném stavu**. Následný `apply()` pak přes patched větev volal `restartZygote()` při každém otevření aplikace (log „aptX HD: restarting zygote…", např. 21:53:19, 21:55:46, 21:56:52 — pokaždé těsně po startu MainActivity).
+- **Oprava:** `btLoadedPatched()` místo inode porovnání ověřuje MD5 přímo přes namespace BT procesu (`md5sum /proc/<pid>/root<apex cesta>`) pro všechny pidy z `pidof com.android.bluetooth`; `isApplied()` navíc vyžaduje `sbc` token v cap prop (oprava případné ořízlé hodnoty z dřívějšího bugu s reflexí). Po opravě se re-apply v ustáleném stavu nespouští.
+- **Ověření:** po instalaci opraveného buildu zůstal PID zygotu64 při dvou po sobě jdoucích spuštěních aplikace stabilní (žádné nové „restarting zygote" logy), cap je `sbc-aptx-ssc-hifi-aptx_hd`, BT má patchnutou knihovnu namapovanou. Build + 40 testů OK; změny (sekce 60 + tento fix) zatím necommitnuté.
+
+---
+
+## 62. aptX HD podle standardního ZYGOTE toku (Apply → potvrzení → restart) (2026-12-11)
+
+- **Zadání:** „pokud funkce potřebuje restart zygote, tak to udělej jako u ostatních: zápis do tabulky → tlačítko apply → dotaz na restart → restart" (navazuje na sekci 61).
+- **Změna toku:** `pref_aptx_hd` přeřazena z LIVE do **ZYGOTE** v `RestartRequirements` (přepínač nese suffix „(Restart)", změna zapíše pending zygote flag přes `noteRestartTargets`). `AptxHdUnlock` už sám nikdy nerestartuje: `prepareApply()` jen připraví patched kopii + mount + cap, `prepareRemove()` jen odmontuje a obnoví cap; skutečný restart dělá až `restartZygoteNow()` v Apply toku, který před spuštěním restartovacího skriptu volá `prepareForRestart(pref)` (přípravu podle aktuální hodnoty přepínače — mount tedy vznikne/obnoví se vždy těsně před restartem, i po rebootu). Po rebootu se při otevření aplikace příprava obnoví a pending zygote restart se označí (FAB), ale **nerestartuje** — čeká na ruční Apply (tím je smyčka ze sekce 61 odstraněná konstrukčně, ne jen lepší kontrolou). `btLoadedPatched()` (root-md5 přes `/proc/<pid>/root`) zůstal jen pro `isApplied()` detekci při startu.
+- **Další nalezený bug při ověření:** toybox `mountpoint -q` hlásí false i pro platný file bind mount nad APEX cestou → kontroly vázané na mountpoint mount vídávaly jako nepřítomný a vrstvily další mounty a `umount` pak nestačil. `isMounted()` teď čte `/proc/self/mountinfo` (su -M capture), `prepareRemove()` odmontovává ve smyčce (max 3×), dokud mountpoint z mountinfo nezmizí.
+- **Ověření celého cyklu přes UI na zařízení:** ON: přepínač zapnut → příprava (cap doplněn, mount aktivní, zygote PID beze změny) → Apply → dialog „Restart zygote?" → Restart → po restartu BT registruje `APTX_HD` capability, log „Disable APTX HD" chybí. OFF: přepínač vypnut → příprava (stock MD5 zpět, cap obnoven na `sbc-aptx-ssc-hifi`, zygote PID beze změny) → Apply → potvrzení → restart → stack opět loguje „Disable APTX HD", priorita −1, MD5/cap stock. Build + 40 testů OK; na zařízení necháno ve stavu OFF (přepínač vypnutý). Změny necommitnuté (se sekcemi 60–61).
+

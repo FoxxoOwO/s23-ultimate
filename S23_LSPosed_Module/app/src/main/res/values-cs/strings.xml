@@ -235,8 +235,8 @@
 <string name="title_adb_vpn">Bezdrátové ADB bez Wi-Fi (VPN)</string>
     <string name="desc_adb_vpn">Obchází kontroly Wi-Fi v Androidu. Účinné po restartu system_serveru.</string>
     <string name="title_aptx_hd">Zvuk aptX HD</string>
-    <string name="desc_aptx_hd">Zapne Bluetooth kodek aptX HD, který Samsung vypíná (48 kHz / 24 bitů), pro sluchátka aptX HD. Opraví jeden bajt v knihovně Bluetooth telefonu (přesná kontrola buildu), přidá aptx_hd do A2DP offload capability a soft-restartuje telefon (restart zygotu), aby ho Bluetooth načetl. Poté vyberte aptX HD v možnostech pro vývojáře; oddělený zvuk aplikací musí být vypnutý pro hardwarový offload. Po restartu telefonu se znovu aplikuje při otevření aplikace.</string>
-    <string name="toast_aptx_on">aptX HD zapnuto - vyberte ho v možnostech pro vývojáře se zařízením aptX HD</string>
+    <string name="desc_aptx_hd">Zapne Bluetooth kodek aptX HD, který Samsung vypíná (48 kHz / 24 bitů), pro sluchátka aptX HD. Opraví jeden bajt v knihovně Bluetooth telefonu (přesná kontrola buildu), přidá aptx_hd do A2DP offload capability. Účinné je to až po klepnutí na Použít a potvrzení restartu. Poté vyberte aptX HD v možnostech pro vývojáře; oddělený zvuk aplikací musí být vypnutý pro hardwarový offload. Po restartu telefonu se příprava obnoví při otevření aplikace - aktivace klepnutím na Použít.</string>
+    <string name="toast_aptx_on">aptX HD připraveno - klepněte na Použít pro restart a aktivaci</string>
     <string name="toast_aptx_off">aptX HD vypnuto</string>
     <string name="toast_aptx_fail">aptX HD se nezdařilo (nepodporovaný build nebo chybí root)</string>
     <string name="row_adb_tcp">Okamžitě zapnout ADB na TCP 5555</string>
