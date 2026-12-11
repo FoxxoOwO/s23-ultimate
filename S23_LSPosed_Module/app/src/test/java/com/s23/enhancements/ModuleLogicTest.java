@@ -486,6 +486,18 @@ public class ModuleLogicTest {
     }
 
     @Test
+    public void testAptxHdCapabilityToken() {
+        assertEquals("aptx_hd", AptxHdUnlock.capWithAptxHd(""));
+        assertEquals("aptx_hd", AptxHdUnlock.capWithAptxHd(null));
+        assertEquals("sbc-aptx-aptx_hd", AptxHdUnlock.capWithAptxHd("sbc-aptx"));
+        assertEquals("sbc-aptx-aptx_hd", AptxHdUnlock.capWithAptxHd("sbc-aptx-aptx_hd"));
+        assertEquals("sbc-aptx", AptxHdUnlock.capWithoutAptxHd("sbc-aptx-aptx_hd"));
+        assertEquals("sbc-aptx", AptxHdUnlock.capWithoutAptxHd("aptx_hd-sbc-aptx"));
+        assertEquals("", AptxHdUnlock.capWithoutAptxHd("aptx_hd"));
+        assertEquals("", AptxHdUnlock.capWithoutAptxHd(null));
+    }
+
+    @Test
     public void testCallerAllowed() {
         LocalSummaryProvider.CallerLookup none = pkg -> false;
         assertTrue(LocalSummaryProvider.callerAllowed("anything", 10101, 10101, none));
@@ -544,7 +556,7 @@ public class ModuleLogicTest {
             assertTrue(f.getName(), v.startsWith("pref_"));
             assertTrue("duplicate " + v, values.add(v));
         }
-        assertEquals(110, values.size());
+        assertEquals(112, values.size());
         assertTrue(values.contains(PrefKeys.SB_LONG_PREFIX));
         assertTrue(values.contains(PrefKeys.SB_TAP_PREFIX));
     }
@@ -767,7 +779,7 @@ public class ModuleLogicTest {
 
     @Test
     public void testBoundedReadAndPrefsCount() throws Exception {
-        assertEquals(110, java.util.Arrays.stream(PrefKeys.class.getDeclaredFields())
+        assertEquals(112, java.util.Arrays.stream(PrefKeys.class.getDeclaredFields())
                 .filter(f -> java.lang.reflect.Modifier.isStatic(f.getModifiers())
                         && f.getType() == String.class).count());
         java.io.InputStream big = new java.io.ByteArrayInputStream(

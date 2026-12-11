@@ -32,6 +32,8 @@
     <string name="desc_camera_skip_postproc">Unlocks the Skip post-processing switch inside Camera Settings (stills only; video is not affected). When disabled here, the switch is hidden and post-processing is untouched.</string>
     <string name="title_camera_pro_200mp">200 MP in Pro mode</string>
     <string name="desc_camera_pro_200mp">Adds 200 MP (16320x12240) alongside 12 MP and 50 MP in Pro mode\'s resolution picker on the main lens. Note: 16-bit RAW (DNG) is hardware-limited to 50 MP.</string>
+    <string name="title_camera_motion_photo_extras">Motion Photo extras (auto trim, capture range, shutter sound)</string>
+    <string name="desc_camera_motion_photo_extras">Unlocks the Motion Photo extras Samsung hides on this model: AUTO trim mode (OFF/AUTO/ON instead of a plain toggle), motion capture range (before/after shutter), shutter-sound type and timing settings, and VDIS info for the motion clip. Restart Camera after enabling.</string>
     <string name="folder_back">← Back</string>
     <string name="folder_connections">Connections</string>
     <string name="folder_statusbar">Status bar</string>
@@ -232,6 +234,11 @@
     <string name="toast_rambler_locked">Gboard storage is locked; open Gboard and try again</string>
 <string name="title_adb_vpn">Wireless ADB without Wi-Fi (VPN)</string>
     <string name="desc_adb_vpn">Bypasses Android\'s Wi-Fi checks. Requires a system_server restart to take effect.</string>
+    <string name="title_aptx_hd">aptX HD audio</string>
+    <string name="desc_aptx_hd">Enables the aptX HD Bluetooth codec Samsung disables (48 kHz / 24-bit), for aptX HD headphones. Patches one byte in the phone\'s own Bluetooth library (exact build checked), adds aptx_hd to the A2DP offload capability and soft-reboots the phone (zygote restart) so Bluetooth loads it. Select aptX HD in Developer options afterwards; Separate app sound must be off for hardware offload. Reapplied when you open the app after a reboot.</string>
+    <string name="toast_aptx_on">aptX HD on - select it in Developer options with an aptX HD device</string>
+    <string name="toast_aptx_off">aptX HD off</string>
+    <string name="toast_aptx_fail">aptX HD failed (unsupported build or no root)</string>
     <string name="row_adb_tcp">Enable ADB on TCP 5555 now</string>
     <string name="desc_adb_tcp">Immediate alternative via root/Shizuku; ADB then works over VPN with no Wi-Fi. Reconnect to your VPN IP:5555.</string>
     <string name="toast_adb_tcp_ok">adbd restarted on TCP 5555 — reconnect over VPN</string>

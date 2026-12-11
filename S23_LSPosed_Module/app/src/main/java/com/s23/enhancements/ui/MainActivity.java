@@ -55,6 +55,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.appbar.AppBarLayout;
 import com.google.android.material.appbar.CollapsingToolbarLayout;
+import com.s23.enhancements.AptxHdUnlock;
 import com.s23.enhancements.CcFeatureUnlock;
 import com.s23.enhancements.PrefKeys;
 import com.s23.enhancements.RestartRequirements;
@@ -143,6 +144,7 @@ public class MainActivity extends AppCompatActivity {
     public static final String KEY_CAMERA_ULTRAWIDE_FLASH = PrefKeys.CAMERA_ULTRAWIDE_FLASH;
     public static final String KEY_CAMERA_VIDEO_ZOOM_ROCKER = PrefKeys.CAMERA_VIDEO_ZOOM_ROCKER;
     public static final String KEY_CAMERA_PRO_200MP = PrefKeys.CAMERA_PRO_200MP;
+    public static final String KEY_CAMERA_MOTION_PHOTO_EXTRAS = PrefKeys.CAMERA_MOTION_PHOTO_EXTRAS;
     public static final String KEY_MYFILES_CLOUD_SUMMARY = PrefKeys.MYFILES_CLOUD_SUMMARY;
     public static final String KEY_NOTI_HIGHLIGHTS_SUMMARY = PrefKeys.NOTI_HIGHLIGHTS_SUMMARY;
     public static final String KEY_NOTI_PRIORITY = PrefKeys.NOTI_PRIORITY;
@@ -172,6 +174,7 @@ public class MainActivity extends AppCompatActivity {
     public static final String KEY_SYSTEM_SAMSUNG_WALLET_CSC = SamsungWalletCscHook.PREF_ENABLED;
     public static final String KEY_SYSTEM_SAMSUNG_WALLET_REGION = SamsungWalletCscHook.PREF_REGION;
     public static final String KEY_ADB_VPN = AdbVpnHook.PREF;
+    public static final String KEY_APTX_HD = PrefKeys.APTX_HD;
     public static final String KEY_SYSTEM_TELEMETRY = PrefKeys.SYSTEM_DISABLE_TELEMETRY;
     public static final String KEY_SYSTEM_DUAL_MESSENGER_ALL_APPS = PrefKeys.SYSTEM_DUAL_MESSENGER_ALL_APPS;
     public static final String KEY_SYSTEM_EXTENDED_POWER_MENU = ExtendedPowerMenuHook.PREF;
@@ -312,6 +315,7 @@ public class MainActivity extends AppCompatActivity {
             KEY_CAMERA_SHUTTER_MUTE, KEY_CAMERA_SKIP_POSTPROC, KEY_CAMERA_AGGRESSIVE_SKIP,
             KEY_CAMERA_24FPS, KEY_CAMERA_ULTRAWIDE_FLASH, KEY_CAMERA_VIDEO_ZOOM_ROCKER,
             KEY_CAMERA_PRO_200MP,
+            KEY_CAMERA_MOTION_PHOTO_EXTRAS,
             KEY_MYFILES_CLOUD_SUMMARY,
             KEY_NOTI_HIGHLIGHTS_SUMMARY, KEY_NOTI_PRIORITY,
             KEY_DISPLAY_OUTDOOR, KEY_DISPLAY_SCREEN_MODE, KEY_DISPLAY_SCREEN_TIMEOUT,
@@ -323,7 +327,7 @@ public class MainActivity extends AppCompatActivity {
             KEY_SYSTEM_CALL_RECORDING, KEY_TELEPHONY_THIRD_PARTY_CALL_LOGS, KEY_SYSTEM_WIFI_PASSWORDS,
             KEY_SYSTEM_FLAG_SECURE, KEY_SYSTEM_ALL_COUNTRY_ISO, KEY_WIFI_HOTSPOT_6GHZ,
             KEY_NETWORK_MODE_UNLOCK,
-            KEY_SYSTEM_SAMSUNG_WALLET_CSC, KEY_ADB_VPN,
+            KEY_SYSTEM_SAMSUNG_WALLET_CSC, KEY_ADB_VPN, KEY_APTX_HD,
             KEY_SYSTEM_TELEMETRY, KEY_SYSTEM_DUAL_MESSENGER_ALL_APPS,
             KEY_SYSTEM_EXTENDED_POWER_MENU,
             KEY_SYSTEM_SETTINGS_HOME_ROW, KEY_SYSTEM_DISABLE_OTA_UPDATES, KEY_SETTINGS_SEARCH_AI,
@@ -404,6 +408,14 @@ public class MainActivity extends AppCompatActivity {
         if (getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
                 .getBoolean(KEY_NETWORK_MODE_UNLOCK, false)) {
             new Thread(() -> writeNetworkModeUnlock(true), "s23enh-netmode-refresh").start();
+        }
+
+        // The aptX HD bind mount does not survive a reboot; re-apply when the app opens.
+        if (getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_APTX_HD, false)) {
+            new Thread(() -> {
+                if (!AptxHdUnlock.isApplied()) AptxHdUnlock.apply();
+            }, "s23enh-aptxhd-refresh").start();
         }
 
         Toolbar toolbar = findViewById(R.id.toolbar);
@@ -909,6 +921,21 @@ public class MainActivity extends AppCompatActivity {
             } catch (Throwable ignored) {
             }
         }, "s23enh-hotspot6g").start();
+    }
+
+    /**
+     * Enables aptX HD: patches one byte in the phone's own Bluetooth library, bind-mounts
+     * the patched copy, adds aptx_hd to the A2DP offload capability and restarts Bluetooth
+     * (see {@link AptxHdUnlock}). Build-gated by exact MD5.
+     */
+    void applyAptxHd(boolean enable) {
+        new Thread(() -> {
+            boolean ok = enable ? AptxHdUnlock.apply() : AptxHdUnlock.remove();
+            final boolean done = ok;
+            runOnUiThread(() -> Toast.makeText(this,
+                    done ? (enable ? R.string.toast_aptx_on : R.string.toast_aptx_off)
+                            : R.string.toast_aptx_fail, Toast.LENGTH_LONG).show());
+        }, "s23enh-aptxhd").start();
     }
 
     /**
@@ -1507,6 +1534,7 @@ public class MainActivity extends AppCompatActivity {
         if (KEY_CAMERA_SKIP_POSTPROC.equals(key)
                 || KEY_CAMERA_AGGRESSIVE_SKIP.equals(key)
                 || KEY_CAMERA_PRO_200MP.equals(key)
+                || KEY_CAMERA_MOTION_PHOTO_EXTRAS.equals(key)
                 || KEY_GALAXY_STORE_NO_ADS.equals(key)
                 || KEY_QUICKSHARE_TAP_TO_SHARE.equals(key)
                 || KEY_SYSTEM_BLOCK_AUTO_UPDATE.equals(key)
@@ -1515,6 +1543,7 @@ public class MainActivity extends AppCompatActivity {
                 || KEY_NOTI_HIGHLIGHTS_SUMMARY.equals(key)
                 || KEY_NOTI_PRIORITY.equals(key)
                 || KEY_ADB_VPN.equals(key)
+                || KEY_APTX_HD.equals(key)
                 || KEY_SB_ONE_CONN_ICON.equals(key)
                 || KEY_SB_BACK_BUTTON.equals(key)
                 || KEY_SB_NET_SPEED.equals(key)
@@ -1929,6 +1958,9 @@ public class MainActivity extends AppCompatActivity {
                 if (validated.containsKey(KEY_WIFI_HOTSPOT_6GHZ)) {
                     host().applyHotspot6Ghz(
                             (Boolean) validated.get(KEY_WIFI_HOTSPOT_6GHZ));
+                }
+                if (validated.containsKey(KEY_APTX_HD)) {
+                    host().applyAptxHd((Boolean) validated.get(KEY_APTX_HD));
                 }
                 if (validated.containsKey(KEY_SYSTEM_DISABLE_OTA_UPDATES)) {
                     host().applyOtaUpdatesDisabled(
@@ -2634,6 +2666,7 @@ public class MainActivity extends AppCompatActivity {
             switchPref(cat, ctx, KEY_CAMERA_SKIP_POSTPROC, R.string.title_camera_skip_postproc, R.string.desc_camera_skip_postproc, false);
             switchPref(cat, ctx, KEY_CAMERA_AGGRESSIVE_SKIP, R.string.title_camera_aggressive_skip, R.string.desc_camera_aggressive_skip, false);
             switchPref(cat, ctx, KEY_CAMERA_PRO_200MP, R.string.title_camera_pro_200mp, R.string.desc_camera_pro_200mp, false);
+            switchPref(cat, ctx, KEY_CAMERA_MOTION_PHOTO_EXTRAS, R.string.title_camera_motion_photo_extras, R.string.desc_camera_motion_photo_extras, false);
         }
 
         private void addDisplaySection(PreferenceScreen screen, Context ctx) {
@@ -2857,6 +2890,8 @@ public class MainActivity extends AppCompatActivity {
             });
 
             switchPref(cat, ctx, KEY_ADB_VPN, R.string.title_adb_vpn, R.string.desc_adb_vpn, false);
+            switchPref(cat, ctx, KEY_APTX_HD, R.string.title_aptx_hd, R.string.desc_aptx_hd, false,
+                    checked -> host().applyAptxHd(checked));
 
             Preference adbTcp = actionPref(cat, ctx, R.string.row_adb_tcp);
             adbTcp.setSummary(R.string.desc_adb_tcp);

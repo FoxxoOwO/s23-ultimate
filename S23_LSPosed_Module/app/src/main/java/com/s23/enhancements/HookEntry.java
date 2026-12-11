@@ -117,6 +117,7 @@ public class HookEntry extends XposedModule {
     private volatile boolean mCamUltraFlash = true;
     private volatile boolean mCamZoomRocker = true;
     private volatile boolean mCamPro200Mp = false;
+    private volatile boolean mCamMotionExtras = false;
     private final java.util.concurrent.atomic.AtomicBoolean mPro200MpLogged =
             new java.util.concurrent.atomic.AtomicBoolean(false);
     private final java.util.concurrent.atomic.AtomicBoolean mTelecomCallLogsHooked =
@@ -659,6 +660,15 @@ public class HookEntry extends XposedModule {
         "SUPPORT_VIDEO_MODE_ZOOM_ROCKER"
     };
 
+    /** Motion Photo extras Samsung gates behind floating features the S23 does not ship:
+     * AUTO trim mode (OFF/AUTO/ON select menu instead of a toggle), capture-range choice,
+     * shutter-sound timing/type settings and VDIS info for the motion clip. */
+    private static final String[] CAM_MOTION_PHOTO_TAGS = {
+        "SUPPORT_MOTION_PHOTO_AUTO_TRIM_MODE", "SUPPORT_MOTION_PHOTO_CAPTURE_MODE",
+        "SUPPORT_MOTION_PHOTO_SHUTTER_SOUND_TIMING", "SUPPORT_MOTION_PHOTO_SHUTTER_SOUND_TYPE",
+        "SUPPORT_MOTION_PHOTO_VDIS"
+    };
+
     /** Zoom levels of the 3x and 10x tele lenses. */
     private static final String CAM_TELE_ZOOM_TAG = "BACK_TELE_CAMERA_ZOOM_LEVEL";
     private static final String CAM_SECOND_TELE_ZOOM_TAG = "BACK_SECOND_TELE_CAMERA_ZOOM_LEVEL";
@@ -725,6 +735,11 @@ public class HookEntry extends XposedModule {
                 if (t.equals(tag)) return Boolean.TRUE;
             }
         }
+        if (mCamMotionExtras) {
+            for (String t : CAM_MOTION_PHOTO_TAGS) {
+                if (t.equals(tag)) return Boolean.TRUE;
+            }
+        }
         return null;
     }
 
@@ -788,6 +803,7 @@ public class HookEntry extends XposedModule {
         mCamUltraFlash = isPref(PrefKeys.CAMERA_ULTRAWIDE_FLASH, false);
         mCamZoomRocker = isPref(PrefKeys.CAMERA_VIDEO_ZOOM_ROCKER, false);
         mCamPro200Mp = isPref(PrefKeys.CAMERA_PRO_200MP, false);
+        mCamMotionExtras = isPref(PrefKeys.CAMERA_MOTION_PHOTO_EXTRAS, false);
         try {
             hookAllMethods(EnumMap.class, "put", chain -> {
                 List<Object> args = chain.getArgs();
@@ -984,13 +1000,14 @@ public class HookEntry extends XposedModule {
         mCamUltraFlash = isPref(PrefKeys.CAMERA_ULTRAWIDE_FLASH, false);
         mCamZoomRocker = isPref(PrefKeys.CAMERA_VIDEO_ZOOM_ROCKER, false);
         mCamPro200Mp = isPref(PrefKeys.CAMERA_PRO_200MP, false);
+        mCamMotionExtras = isPref(PrefKeys.CAMERA_MOTION_PHOTO_EXTRAS, false);
         mCamPrefsLoaded = true;
         Log.i(TAG, "Camcorder prefs loaded: logVideo=" + mCamLogVideo
                 + " jpeg100=" + mCamJpeg100 + " shutterMute=" + mCamShutterMute
                 + " 4k60=" + mCamLenses + " 4k120=" + mCam4k120SlowMo
                 + " front4k60=" + mCamFront4k60 + " 24fps=" + mCam24Fps
                 + " ultraFlash=" + mCamUltraFlash + " zoomRocker=" + mCamZoomRocker
-                + " pro200Mp=" + mCamPro200Mp);
+                + " pro200Mp=" + mCamPro200Mp + " motionExtras=" + mCamMotionExtras);
     }
 
     /**

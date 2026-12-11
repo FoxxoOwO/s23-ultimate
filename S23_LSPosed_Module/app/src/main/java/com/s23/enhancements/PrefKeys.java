@@ -37,6 +37,7 @@ public final class PrefKeys {
     public static final String CAMERA_ULTRAWIDE_FLASH = "pref_camera_ultrawide_flash";
     public static final String CAMERA_VIDEO_ZOOM_ROCKER = "pref_camera_video_zoom_rocker";
     public static final String CAMERA_PRO_200MP = "pref_camera_pro_200mp";
+    public static final String CAMERA_MOTION_PHOTO_EXTRAS = "pref_camera_motion_photo_extras";
     public static final String CSC_ALL_COUNTRY_ISO = "pref_csc_all_country_iso";
     public static final String WIFI_HOTSPOT_6GHZ = "pref_wifi_hotspot_6ghz";
     public static final String NETWORK_MODE_UNLOCK = "pref_network_mode_unlock";
@@ -112,6 +113,7 @@ public final class PrefKeys {
     public static final String SYSTEM_DATE_FORMAT = "pref_system_date_format";
     public static final String SYSTEM_SHOW_WIFI_PASSWORDS = "pref_system_show_wifi_passwords";
     public static final String SETTINGS_SEARCH_AI = "pref_settings_search_ai";
+    public static final String APTX_HD = "pref_aptx_hd";
     public static final String SYSTEM_VULKAN_RENDERER = "pref_system_vulkan_renderer";
     public static final String TELEPHONY_CALL_RECORDING = "pref_telephony_call_recording";
     public static final String TELEPHONY_THIRD_PARTY_CALL_LOGS = "pref_telephony_third_party_call_logs";

@@ -30,6 +30,8 @@
     <string name="desc_camera_skip_postproc">Odemkne přepínač Přeskočit post-procesing přímo v Nastavení fotoaparátu (pouze statické fotky; video není ovlivněno). Pokud je zde vypnuto, přepínač se skryje a do post-procesingu se nezasahuje.</string>
     <string name="title_camera_pro_200mp">200 MP v režimu Pro</string>
     <string name="desc_camera_pro_200mp">Přidá rozlišení 200 MP (16320x12240) vedle 12 MP a 50 MP do výběru rozlišení v režimu Pro na hlavním objektivu. Poznámka: 16bit RAW (DNG) je hardwarově omezen na 50 MP.</string>
+    <string name="title_camera_motion_photo_extras">Přídavky Motion Photo (auto-trim, rozsah zachycení, zvuk závěrky)</string>
+    <string name="desc_camera_motion_photo_extras">Odemkne přídavky Motion Photo, které Samsung na tomto modelu skrývá: režim AUTO trim (OFF/AUTO/ON místo prostého přepínače), rozsah zachycení pohybu (před/po závěrce), nastavení typu a načasování zvuku závěrky a VDIS info ke klipu pohybu. Po zapnutí restartujte Fotoaparát.</string>
     <string name="folder_back">← Zpět</string>
     <string name="folder_connections">Připojení</string>
     <string name="folder_statusbar">Stavový řádek</string>
@@ -232,6 +234,11 @@
     <string name="toast_rambler_locked">Úložiště Gboardu je zamčené; otevři Gboard a zkus to znovu</string>
 <string name="title_adb_vpn">Bezdrátové ADB bez Wi-Fi (VPN)</string>
     <string name="desc_adb_vpn">Obchází kontroly Wi-Fi v Androidu. Účinné po restartu system_serveru.</string>
+    <string name="title_aptx_hd">Zvuk aptX HD</string>
+    <string name="desc_aptx_hd">Zapne Bluetooth kodek aptX HD, který Samsung vypíná (48 kHz / 24 bitů), pro sluchátka aptX HD. Opraví jeden bajt v knihovně Bluetooth telefonu (přesná kontrola buildu), přidá aptx_hd do A2DP offload capability a soft-restartuje telefon (restart zygotu), aby ho Bluetooth načetl. Poté vyberte aptX HD v možnostech pro vývojáře; oddělený zvuk aplikací musí být vypnutý pro hardwarový offload. Po restartu telefonu se znovu aplikuje při otevření aplikace.</string>
+    <string name="toast_aptx_on">aptX HD zapnuto - vyberte ho v možnostech pro vývojáře se zařízením aptX HD</string>
+    <string name="toast_aptx_off">aptX HD vypnuto</string>
+    <string name="toast_aptx_fail">aptX HD se nezdařilo (nepodporovaný build nebo chybí root)</string>
     <string name="row_adb_tcp">Okamžitě zapnout ADB na TCP 5555</string>
     <string name="desc_adb_tcp">Okamžitá alternativa přes root/Shizuku; ADB pak funguje přes VPN bez Wi-Fi. Připoj se na VPN IP:5555.</string>
     <string name="toast_adb_tcp_ok">adbd restartován na TCP 5555 — připoj se znovu přes VPN</string>

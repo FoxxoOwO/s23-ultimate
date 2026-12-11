@@ -99,6 +99,7 @@ public final class RestartRequirements {
                 PrefKeys.SYSTEM_DATE_FORMAT,
                 PrefKeys.SUMMARY_BACKEND,
                 PrefKeys.SETTINGS_SEARCH_AI,
+                PrefKeys.APTX_HD,
                 PrefKeys.SYSTEM_APP_LANGUAGE_ALL_APPS,
                 PrefKeys.SYSTEM_BLOCK_AUTO_UPDATE, PrefKeys.SYSTEM_BLOCK_AUTO_UPDATE_PACKAGES,
                 PrefKeys.SYSTEM_DISABLE_FLAG_SECURE, PrefKeys.SYSTEM_DISABLE_TELEMETRY,
@@ -114,6 +115,7 @@ public final class RestartRequirements {
                 PrefKeys.CAMERA_AGGRESSIVE_SKIP, PrefKeys.CAMERA_FRONT_4K60,
                 PrefKeys.CAMERA_JPEG_100, PrefKeys.CAMERA_LOG_VIDEO,
                 PrefKeys.CAMERA_PRO_200MP,
+                PrefKeys.CAMERA_MOTION_PHOTO_EXTRAS,
                 PrefKeys.CAMERA_SHUTTER_MUTE, PrefKeys.CAMERA_SKIP_POSTPROC,
                 PrefKeys.CAMERA_24FPS, PrefKeys.CAMERA_ULTRAWIDE_FLASH,
                 PrefKeys.CAMERA_VIDEO_ZOOM_ROCKER);
