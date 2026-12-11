@@ -384,6 +384,15 @@
     <string name="ls_rows_3">3 rows (up to 12 widgets)</string>
     <string name="title_ls_charging_info">Charging details</string>
     <string name="desc_ls_charging_info">Shows live wattage, current, voltage, and temperature on the lock screen and AOD while charging.</string>
+    <string name="title_sys_disable_ota_updates">Disable system (firmware) updates</string>
+    <string name="desc_sys_disable_ota_updates">Disables Samsung\'s OTA updater packages so firmware updates are neither checked nor downloaded. Turning this off re-enables them. Requires root or Shizuku; the Software update screen in Settings may show an error while disabled.</string>
+    <string name="toast_sys_ota_disabled">System updates disabled</string>
+    <string name="toast_sys_ota_enabled">System updates enabled</string>
+    <string name="toast_sys_ota_fail">Could not change system updates (root or Shizuku required)</string>
+    <string name="row_sys_date_format">Date format</string>
+    <string name="desc_sys_date_format">System-wide date format (Settings.System date_format). Applies immediately to apps that read it; “System default” follows the language/region.</string>
+    <string name="date_format_system">System default</string>
+    <string name="toast_date_format_fail">Could not set the date format (permission required)</string>
     <string name="title_ls_aod_clock">AOD clock like lock screen</string>
     <string name="desc_ls_aod_clock">Uses the lock screen clock style on the AOD (same stroke weight, like on the S24 Ultra) without showing the wallpaper. This also enables the AOD brightness animation, which stock only uses together with the full screen AOD. Samsung reads the support flag while the framework boots, so the change appears only after Apply restarts it.</string>
     <string name="title_ls_aod_clock_wallpaper">AOD clock like lock screen, with wallpaper</string>

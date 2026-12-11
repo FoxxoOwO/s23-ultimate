@@ -384,6 +384,15 @@
     <string name="ls_rows_3">3 řádky (až 12 widgetů)</string>
     <string name="title_ls_charging_info">Podrobnosti o nabíjení</string>
     <string name="desc_ls_charging_info">Během nabíjení zobrazí na zamykací obrazovce a AOD aktuální výkon, proud, napětí a teplotu.</string>
+    <string name="title_sys_disable_ota_updates">Zakázat systémové (firmwarové) aktualizace</string>
+    <string name="desc_sys_disable_ota_updates">Zakáže OTA balíčky Samsungu, takže se firmwarové aktualizace ani nekontrolují, ani nestahují. Vypnutí je zase povolí. Vyžaduje root nebo Shizuku; obrazovka Aktualizace softwaru v Nastavení může po dobu zakázání hlásit chybu.</string>
+    <string name="toast_sys_ota_disabled">Systémové aktualizace zakázány</string>
+    <string name="toast_sys_ota_enabled">Systémové aktualizace povoleny</string>
+    <string name="toast_sys_ota_fail">Nepodařilo se změnit systémové aktualizace (vyžaduje root nebo Shizuku)</string>
+    <string name="row_sys_date_format">Formát data</string>
+    <string name="desc_sys_date_format">Celý systém formát data (Settings.System date_format). Projeví se okamžitě v aplikacích, které ho čtou; „Výchozí systémový“ se řídí jazykem/regionem.</string>
+    <string name="date_format_system">Výchozí systémový</string>
+    <string name="toast_date_format_fail">Nepodařilo se nastavit formát data (vyžaduje oprávnění)</string>
     <string name="title_ls_aod_clock">Hodiny na AOD jako na zamykací obrazovce</string>
     <string name="desc_ls_aod_clock">Použije na AOD styl hodin ze zamykací obrazovky (stejná tloušťka, jako na S24 Ultra) bez zobrazení tapety. Zapne tím i animaci jasu AOD, kterou stock používá jen s celoobrazovkovým AOD. Samsung načítá příznak při startu frameworku, takže změna se projeví až po restartu přes tlačítko Aplikovat.</string>
     <string name="title_ls_aod_clock_wallpaper">Hodiny na AOD jako na zamykací obrazovce, s tapetou</string>

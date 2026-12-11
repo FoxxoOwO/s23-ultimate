@@ -108,6 +108,8 @@ public final class PrefKeys {
     public static final String SYSTEM_SAMSUNG_WALLET_REGION = "pref_system_samsung_wallet_region";
     public static final String SYSTEM_SHARE_APK = "pref_system_share_apk";
     public static final String SYSTEM_SETTINGS_HOME_ROW = "pref_system_settings_home_row";
+    public static final String SYSTEM_DISABLE_OTA_UPDATES = "pref_system_disable_ota_updates";
+    public static final String SYSTEM_DATE_FORMAT = "pref_system_date_format";
     public static final String SYSTEM_SHOW_WIFI_PASSWORDS = "pref_system_show_wifi_passwords";
     public static final String SYSTEM_VULKAN_RENDERER = "pref_system_vulkan_renderer";
     public static final String TELEPHONY_CALL_RECORDING = "pref_telephony_call_recording";

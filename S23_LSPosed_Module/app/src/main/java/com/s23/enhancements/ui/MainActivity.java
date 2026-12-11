@@ -159,6 +159,9 @@ public class MainActivity extends AppCompatActivity {
     public static final String KEY_TELEPHONY_THIRD_PARTY_CALL_LOGS = PrefKeys.TELEPHONY_THIRD_PARTY_CALL_LOGS;
     public static final String KEY_SYSTEM_WIFI_PASSWORDS = PrefKeys.SYSTEM_SHOW_WIFI_PASSWORDS;
     public static final String KEY_SYSTEM_SETTINGS_HOME_ROW = PrefKeys.SYSTEM_SETTINGS_HOME_ROW;
+    public static final String KEY_SYSTEM_DISABLE_OTA_UPDATES = PrefKeys.SYSTEM_DISABLE_OTA_UPDATES;
+    public static final String KEY_SYSTEM_DATE_FORMAT = PrefKeys.SYSTEM_DATE_FORMAT;
+    public static final String KEY_SYSTEM_DATE_FORMAT_SETTING = "date_format";
     public static final String KEY_SYSTEM_FLAG_SECURE = PrefKeys.SYSTEM_DISABLE_FLAG_SECURE;
     public static final String KEY_SYSTEM_ALL_COUNTRY_ISO = PrefKeys.CSC_ALL_COUNTRY_ISO;
     public static final String KEY_WIFI_HOTSPOT_6GHZ = PrefKeys.WIFI_HOTSPOT_6GHZ;
@@ -320,7 +323,7 @@ public class MainActivity extends AppCompatActivity {
             KEY_SYSTEM_SAMSUNG_WALLET_CSC, KEY_ADB_VPN,
             KEY_SYSTEM_TELEMETRY, KEY_SYSTEM_DUAL_MESSENGER_ALL_APPS,
             KEY_SYSTEM_EXTENDED_POWER_MENU,
-            KEY_SYSTEM_SETTINGS_HOME_ROW,
+            KEY_SYSTEM_SETTINGS_HOME_ROW, KEY_SYSTEM_DISABLE_OTA_UPDATES,
             KEY_SYSTEM_APP_INFO_DETAILS, KEY_SYSTEM_APP_LANGUAGE_ALL_APPS, KEY_SYSTEM_SHARE_APK,
             KEY_QUICKSHARE_TAP_TO_SHARE,
             KEY_SYSTEM_FP_IMPROVE_ACCURACY,
@@ -363,7 +366,10 @@ public class MainActivity extends AppCompatActivity {
     /** Companion-app-only config. Importable from the user's own backup, but never mirrored. */
     private static final String[] LOCAL_STRING_KEYS = {
             AiApiClient.KEY_DIALECT, AiApiClient.KEY_URL, AiApiClient.KEY_MODEL,
-            AiApiClient.KEY_PROMPT
+            AiApiClient.KEY_PROMPT,
+            // Date format is applied straight to Settings.System by the companion app;
+            // no hook reads a mirror of it, so it stays local (still exportable).
+            KEY_SYSTEM_DATE_FORMAT
     };
 
     /** Never written to an export file and never restored from one. */
@@ -1024,6 +1030,111 @@ public class MainActivity extends AppCompatActivity {
                 Toast.LENGTH_LONG).show());
     }
 
+    private static final String[] OTA_PACKAGES = {
+            "com.samsung.android.app.updatecenter",
+            "com.sec.android.soagent"
+    };
+
+    private volatile boolean mOtaDisable;
+
+    private final ServiceConnection mOtaConnection = new ServiceConnection() {
+        @Override
+        public void onServiceConnected(ComponentName name, IBinder service) {
+            IGrantService remote = IGrantService.Stub.asInterface(service);
+            boolean disable = mOtaDisable;
+            new Thread(() -> {
+                boolean ok = false;
+                try {
+                    ok = remote.setOtaUpdatesDisabled(disable) == 0;
+                } catch (Throwable ignored) {
+                }
+                showOtaResult(ok, disable);
+                try {
+                    Shizuku.unbindUserService(grantServiceArgs(), mOtaConnection, false);
+                } catch (Throwable ignored) {
+                }
+            }, "s23enh-ota").start();
+        }
+
+        @Override
+        public void onServiceDisconnected(ComponentName name) {
+        }
+    };
+
+    /** Root first, then the Shizuku user service; same shape as the Vulkan switch. */
+    void applyOtaUpdatesDisabled(boolean disable) {
+        new Thread(() -> {
+            boolean ok = false;
+            try {
+                String verb = disable ? "disable-user" : "enable";
+                StringBuilder cmd = new StringBuilder();
+                for (String pkg : OTA_PACKAGES) {
+                    if (cmd.length() > 0) cmd.append(" && ");
+                    cmd.append("pm ").append(verb).append(" --user 0 ").append(pkg);
+                }
+                Process p = Runtime.getRuntime().exec(new String[]{"su", "-c", cmd.toString()});
+                ok = p.waitFor() == 0;
+            } catch (Throwable ignored) {
+            }
+            if (ok) {
+                showOtaResult(true, disable);
+                return;
+            }
+            if (shizukuReady()) {
+                mOtaDisable = disable;
+                try {
+                    Shizuku.bindUserService(grantServiceArgs(), mOtaConnection);
+                    return;
+                } catch (Throwable ignored) {
+                }
+            }
+            showOtaResult(false, disable);
+        }, "s23enh-ota-root").start();
+    }
+
+    void showOtaResult(boolean ok, boolean disable) {
+        runOnUiThread(() -> Toast.makeText(this,
+                ok ? (disable ? R.string.toast_sys_ota_disabled : R.string.toast_sys_ota_enabled)
+                        : R.string.toast_sys_ota_fail,
+                Toast.LENGTH_LONG).show());
+    }
+
+    /** Formats offered in the picker; "" is the system default (no date_format key). */
+    static final String[] DATE_FORMAT_VALUES = {
+            "", "dd.MM.yyyy", "dd/MM/yyyy", "MM/dd/yyyy", "yyyy-MM-dd"
+    };
+
+    /** Write Settings.System date_format directly; fall back to root on failure. */
+    void applyDateFormat(String format) {
+        boolean ok;
+        try {
+            ok = format.isEmpty()
+                    ? (Settings.System.putString(getContentResolver(), KEY_SYSTEM_DATE_FORMAT_SETTING, null)
+                            && Settings.System.getString(getContentResolver(), KEY_SYSTEM_DATE_FORMAT_SETTING) == null)
+                    : Settings.System.putString(getContentResolver(), KEY_SYSTEM_DATE_FORMAT_SETTING, format);
+        } catch (Throwable ignored) {
+            ok = false;
+        }
+        if (ok) {
+            runOnUiThread(() -> Toast.makeText(this, R.string.toast_saved, Toast.LENGTH_LONG).show());
+            return;
+        }
+        new Thread(() -> {
+            boolean rootOk = false;
+            try {
+                String cmd = format.isEmpty()
+                        ? "settings delete system " + KEY_SYSTEM_DATE_FORMAT_SETTING
+                        : "settings put system " + KEY_SYSTEM_DATE_FORMAT_SETTING + " " + format;
+                rootOk = Runtime.getRuntime().exec(new String[]{"su", "-c", cmd}).waitFor() == 0;
+            } catch (Throwable ignored) {
+            }
+            boolean okFinal = rootOk;
+            runOnUiThread(() -> Toast.makeText(this,
+                    okFinal ? R.string.toast_saved : R.string.toast_date_format_fail,
+                    Toast.LENGTH_LONG).show());
+        }, "s23enh-date-format").start();
+    }
+
     private void startAdbTcp() {
         new Thread(() -> {
             boolean ok = false;
@@ -1441,7 +1552,8 @@ public class MainActivity extends AppCompatActivity {
                 || KEY_SYSTEM_APP_LANGUAGE_ALL_APPS.equals(key)
                 || KEY_BATTERY_NO_WAKE_ON_CHARGE.equals(key)
                 || KEY_SHADE_LAG_FIX.equals(key)
-                || KEY_SYSTEM_SETTINGS_HOME_ROW.equals(key)) {
+                || KEY_SYSTEM_SETTINGS_HOME_ROW.equals(key)
+                || KEY_SYSTEM_DISABLE_OTA_UPDATES.equals(key)) {
             return false;
         }
         return true;
@@ -1459,6 +1571,7 @@ public class MainActivity extends AppCompatActivity {
     private static String defaultStringFor(String key) {
         if (SummaryBackend.PREF.equals(key)) return SummaryBackend.SAMSUNG;
         if (KEY_SYSTEM_SAMSUNG_WALLET_REGION.equals(key)) return SamsungWalletCscHook.DEFAULT_REGION;
+        if (KEY_SYSTEM_DATE_FORMAT.equals(key)) return "";
         if (KEY_SB_HIDDEN_ICONS.equals(key) || KEY_APPLOCK_PACKAGES.equals(key)
                 || KEY_BATTERY_DOZE_EXCLUSIONS.equals(key)
                 || KEY_SYSTEM_BLOCK_AUTO_UPDATE_PACKAGES.equals(key)) return "";
@@ -1520,6 +1633,7 @@ public class MainActivity extends AppCompatActivity {
         private Preference mPsmRateRow;
         private Preference mDozeExclusionsRow;
         private Preference mBlockAutoUpdateAppsRow;
+        private Preference mDateFormatRow;
         private Preference mAdbAddressRow;
         private Preference mHeroPref;
         private PreferenceScreen mRootScreen;
@@ -2803,6 +2917,17 @@ public class MainActivity extends AppCompatActivity {
             });
             syncBlockedAutoUpdateAppsSummary();
 
+            switchPref(cat, ctx, KEY_SYSTEM_DISABLE_OTA_UPDATES, R.string.title_sys_disable_ota_updates,
+                    R.string.desc_sys_disable_ota_updates, false,
+                    checked -> host().applyOtaUpdatesDisabled(checked));
+
+            mDateFormatRow = actionPref(cat, ctx, R.string.row_sys_date_format);
+            mDateFormatRow.setOnPreferenceClickListener(p -> {
+                pickDateFormat();
+                return true;
+            });
+            syncDateFormatSummary();
+
             SwitchPreferenceCompat vulkan = switchPref(cat, ctx, KEY_SYSTEM_VULKAN_RENDERER,
                     R.string.title_vulkan, R.string.desc_vulkan, false);
             vulkan.setOnPreferenceChangeListener((pref, newVal) -> {
@@ -3136,6 +3261,35 @@ public class MainActivity extends AppCompatActivity {
                         host().mirrorIntToGlobal(KEY_BATTERY_PSM_REFRESH_RATE, val);
                         syncPsmRefreshSummary();
                         toast(getString(R.string.toast_saved));
+                    });
+        }
+
+        private void syncDateFormatSummary() {
+            if (mDateFormatRow == null) return;
+            String fmt = prefs().getString(KEY_SYSTEM_DATE_FORMAT, "");
+            mDateFormatRow.setSummary(fmt.isEmpty()
+                    ? getString(R.string.date_format_system) : fmt);
+        }
+
+        private void pickDateFormat() {
+            final String[] values = DATE_FORMAT_VALUES;
+            final CharSequence[] labels = new CharSequence[values.length];
+            String cur = prefs().getString(KEY_SYSTEM_DATE_FORMAT, "");
+            int checked = 0;
+            for (int i = 0; i < values.length; i++) {
+                labels[i] = values[i].isEmpty() ? getString(R.string.date_format_system) : values[i];
+                if (values[i].equals(cur)) checked = i;
+            }
+            OneUiDialog.showSingleChoice(
+                    host(),
+                    getString(R.string.row_sys_date_format),
+                    labels,
+                    checked,
+                    index -> {
+                        String chosen = values[index];
+                        prefs().edit().putString(KEY_SYSTEM_DATE_FORMAT, chosen).apply();
+                        host().applyDateFormat(chosen);
+                        syncDateFormatSummary();
                     });
         }
 

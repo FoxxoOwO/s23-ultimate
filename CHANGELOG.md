@@ -6,6 +6,8 @@ All notable changes to **S23 Enhancer** are documented in this file.
 
 ### Added
 - **S23 Enhancer row in Settings home** (`pref_system_settings_home_row`): opt-in shortcut placed between the Samsung account card and *Warranty and care* on Samsung Settings' home screen.
+- **Disable system (firmware) updates** (`pref_system_disable_ota_updates`): disables Samsung's OTA updater packages (`com.samsung.android.app.updatecenter` + `com.sec.android.soagent`) via root or the Shizuku grant service, so firmware updates are neither checked nor downloaded; turning the switch off re-enables them.
+- **System-wide date format** (`pref_system_date_format`): picker for the `Settings.System` `date_format` key (system default, `dd.MM.yyyy`, `dd/MM/yyyy`, `MM/dd/yyyy`, `yyyy-MM-dd`), written directly by the companion app with a root fallback.
 
 ## [4.4] - 2026-12-09
 

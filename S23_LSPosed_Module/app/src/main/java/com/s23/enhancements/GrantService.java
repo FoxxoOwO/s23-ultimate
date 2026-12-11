@@ -103,6 +103,23 @@ public class GrantService extends IGrantService.Stub {
         return (!attempted || anyOk) ? 0 : -1;
     }
 
+    /** Samsung firmware OTA agents; fixed list, never caller-supplied. */
+    private static final String[] OTA_PACKAGES = {
+            "com.samsung.android.app.updatecenter",
+            "com.sec.android.soagent"
+    };
+
+    @Override
+    public int setOtaUpdatesDisabled(boolean disable) {
+        if (!callerAllowed()) return -1;
+        String verb = disable ? "disable-user" : "enable";
+        for (String pkg : OTA_PACKAGES) {
+            int res = run(new String[]{"pm", verb, "--user", "0", pkg});
+            if (res != 0) return res;
+        }
+        return 0;
+    }
+
     private static int run(String[] argv) {
         Process process = null;
         try {

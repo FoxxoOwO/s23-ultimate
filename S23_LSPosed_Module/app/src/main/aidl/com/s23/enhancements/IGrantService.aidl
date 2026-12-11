@@ -12,4 +12,7 @@ interface IGrantService {
 
     /** Restart hooked target apps and services from the fixed scope list. */
     int restartPatchedApps(in String[] forceStopPackages, in String[] serviceKillPackages);
+
+    /** Disable/enable Samsung's fixed OTA updater packages (firmware updates). */
+    int setOtaUpdatesDisabled(boolean disable);
 }

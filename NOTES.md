@@ -60,7 +60,7 @@ Původně vznikl jako Magisk/KernelSU překryv (`S23_Custom_Enhancer`, modifikac
 
 ---
 
-## 3. Funkce a hooky (18 položek)
+## 3. Funkce a hooky (20 položek)
 
 ### A. Fotoaparát (`com.sec.android.app.camera`)
 | # | Funkce | Pref klíč | Hook |
@@ -119,6 +119,8 @@ Ověřeno na SM-S918B 2026-11-07: po zapnutí přepínače se v **Nastavení fot
 | 14 | **Zakázání telemetrie** | `pref_system_disable_telemetry` | `SystemProperties`: `profiler.force_disable_err_rpt`, `profiler.force_disable_ulog` |
 | 15 | **Podrobné informace o baterii** | `pref_system_battery_info` | `BatteryInfoUtils.isAvailableBatteryRegulatory()` → `true`; `getAvailabilityStatus()` → `0` + `supportBatteryCapacity()` → `true` na 7 kontrolerech (detail v sekci 3.D.2) |
 | 18 | **Řádek S23 Enhancer v Nastavení** | `pref_system_settings_home_row` | `TopLevelSettings#onResume` – přidá/odebere `HomepagePreference` + `SecInsetCategoryPreference` na domovskou obrazovku Nastavení mezi účet Samsung a *Warranty and care* (detail v sekci 51) |
+| 19 | **Zakázání systémových (firmwarových) aktualizací** | `pref_system_disable_ota_updates` | přepínač v System tweaks; `pm disable-user --user 0` balíčků `com.samsung.android.app.updatecenter` + `com.sec.android.soagent` přes root (`su`) nebo pevnou Shizuku operaci `IGrantService#setOtaUpdatesDisabled`; bez hooku, bez restartu (detail v sekci 52) |
+| 20 | **Formát data celého systému** | `pref_system_date_format` | picker v System tweaks; zapíše `Settings.System` klíč `date_format` přímo z companion apky (prázdné = klíč smaže → dle lokalizace), fallback root `settings put/delete system date_format`; bez hooku (detail v sekci 52) |
 
 
 ### D. Baterie – karta v aplikaci + odemčení detailů v systému
@@ -353,6 +355,7 @@ Současný pipeline: `gradlew -p S23_LSPosed_Module :app:assembleRelease` (AGP 9
 | **Quick Share / Now brief / Now nudge / corner gesture / 8K HDR** | ❌ Mrtvé | Detaily v sekcích 9.3 a 11 – nezkoušet znovu bez nového hardwaru/firmware |
 | **K3 – 8K lens switching** | ❌ Vráceno | #22 přidáno, #23/#24 odstraněno – viz sekce 11 |
 | **Řádek S23 Enhancer v Nastavení** | ✅ Funkční | `SettingsHomeRowHook`; samostatná karta mezi účtem Samsung a *Warranty and care*, ověřeno na SM-S918B 2026-12-11 (viz sekce 51) |
+| **Zakázání systémových aktualizací + formát data** | ✅ Implementováno | přepínač a picker v System tweaks; OTA přes root/Shizuku `pm disable-user`, datum přes `Settings.System date_format`; build + JVM testy prošly 2026-12-11, ruční ověření na zařízení zatím neproběhlo (viz sekce 52) |
 
 ---
 
@@ -1324,3 +1327,16 @@ Rozsah: `git diff v3.3` (9 tracked souborů, +499/−11) + 7 nových Java tříd
 - **Ověření na zařízení:** SM-S918B, One UI 9, release APK. Build `:app:assembleRelease` + JVM testy prošly.
 - **Poznámka k testování:** `adb exec-out screencap` občas zachytí AOD/zámek místo Nastavení; spolehlivější je `am start` + `uiautomator dump`. Zámek displeje (Bouncer) blokuje dump – pomohlo `input keyevent KEYCODE_SLEEP` + `WAKEUP` a swipe.
 - **Zbývá / riziko:** na buildech bez `top_level_warranty_care` (jiné CSC/One UI) se použije fallback konstanta `ORDER = -690000`, která řádek umístí pod kartu účtu, ne nad *Warranty*.
+
+---
+
+## 52. Zakázání systémových (OTA) aktualizací + formát data celého systému (2026-12-11)
+
+- **Zadání:** „Přidej možnost zakázat systémové aktualizace" a „Přidej možnost změnit formát data system wide".
+- **Rozhodnutí uživatele:** OTA = vypnout OTA balíčky (ne blokovat v `PackageInstaller`/`system_server`, ne hook v updatecenter); datum = sada Systém + CZ + ISO + US, bez vlastního patternu.
+- **Proč ne stávající blokátor:** `pref_system_block_auto_update` blokuje jen tiché `PackageInstaller` session vybraných aplikací z Obchodu Play/Galaxy Store. Firmware OTA stahuje `com.samsung.android.app.updatecenter` (a `com.sec.android.soagent`) vlastním downloaderem, takže přes `PackageInstaller` session neprochází a blokátor na ni nestačí.
+- **OTA — implementace:** `PrefKeys.SYSTEM_DISABLE_OTA_UPDATES` (`pref_system_disable_ota_updates`, výchozí vypnuto, `RestartRequirements: live`). Přepínač v sekci System tweaks s `afterSave` callbackem existujícího `switchPref` overloadu. Aplikace kopíruje vzor `applyVulkanRenderer`: root `su -c "pm disable-user --user 0 <pkg> && pm disable-user --user 0 <pkg>"` (resp. `pm enable` při vypnutí přepínače), fallback pevná Shizuku operace `IGrantService#setOtaUpdatesDisabled(boolean)` v `GrantService` (pevný seznam balíčků, žádný caller-supplied příkaz). Toasty `toast_sys_ota_disabled/enabled/fail`. Poznámka: obrazovka Aktualizace softwaru v Nastavení může po dobu zakázání hlásit chybu (balíček je zakázaný pro uživatele 0).
+- **Datum — implementace:** `PrefKeys.SYSTEM_DATE_FORMAT` (`pref_system_date_format`, výchozí `""`). Picker řádek v System tweaks (vzor `pickWalletRegion`/`OneUiDialog.showSingleChoice`): hodnoty `""` (Systém – klíč se smaže), `dd.MM.yyyy`, `dd/MM/yyyy`, `MM/dd/yyyy`, `yyyy-MM-dd` (`DATE_FORMAT_VALUES` v `MainActivity`). Aplikace: `Settings.System.putString(..., "date_format", hodnota)` přímo z companion apky; pro systémovou variantu `putString(..., null)` + ověření `getString(...) == null` (`Settings.System.delete` v SDK chybí). Při selhání fallback root `settings put/delete system date_format`. Klíč je v `LOCAL_STRING_KEYS` (exportovatelný, nemirrorovaný – žádný hook ho nečte; zrcadlo by jen duplikovalo stav `Settings.System`).
+- **Doplňky:** klíče v `ALL_KEYS` (OTA) / `LOCAL_STRING_KEYS` (datum) + `defaultFor`/`defaultStringFor` v `MainActivity`, řetězce `title_sys_disable_ota_updates`/`desc_sys_disable_ota_updates`/`toast_sys_ota_*`/`row_sys_date_format`/`desc_sys_date_format`/`date_format_system`/`toast_date_format_fail` v `values` i `values-cs`, test `ModuleLogicTest` 107 → 109 klíčů, CHANGELOG `[Unreleased]` (anglicky).
+- **Ověření:** `:app:testDebugUnitTest` + `:app:assembleRelease` prošly 2026-12-11 (JDK 25), release APK nainstalován na SM-S918B (`adb install -r` Success). Ruční ověření přepínačů na zařízení (toast + skutečné zakázání balíčků / změna `date_format`) zatím neproběhlo.
+- **Představovaná rizika:** bez rootu ani Shizuku přepínač jen zobrazí toast o selhání (stav v prefs se zapíše před pokusem o aplikaci – při příštím spuštění se OTA znovu neaplikuje automaticky, ruční přepnutí znovu zkusí); `pm disable-user` na systémových balíčcích může na některých buildech vyžadovat root a selhat i přes Shizuku shell.
