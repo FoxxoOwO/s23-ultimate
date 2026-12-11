@@ -55,7 +55,7 @@ public final class CcFeatureUnlock {
 
     private static void mount(String command) {
         try {
-            Runtime.getRuntime().exec(new String[]{"su", "-M", "-c", command}).waitFor();
+            ShellExec.runSuM(command, ShellExec.DEFAULT_TIMEOUT_MS);
         } catch (Throwable ignored) {
         }
     }

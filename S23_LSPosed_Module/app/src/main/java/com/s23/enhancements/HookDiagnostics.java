@@ -39,6 +39,8 @@ public final class HookDiagnostics {
     private static final String[] SUBSYSTEMS = {
             "camera", "settings", "systemui", "aod", "recents", "system_server", "telephony"
     };
+    /** Per-PID rows older than this are dropped even when /proc is not readable. */
+    static final long MAX_ROW_AGE_MS = 7L * 24L * 60L * 60L * 1000L;
     private static boolean sLegacyPurged;
 
     private HookDiagnostics() {
@@ -195,6 +197,35 @@ public final class HookDiagnostics {
         return new File("/proc/1").exists();
     }
 
+    /**
+     * Keys of PIDs whose last report is older than {@code maxAgeMs}. Rows of a PID share
+     * the {@code updated_at} timestamp key; a PID without a parseable timestamp is kept.
+     */
+    static Set<String> staleKeys(Map<String, String> all, long nowMs, long maxAgeMs) {
+        Set<Integer> stalePids = new LinkedHashSet<>();
+        for (Map.Entry<String, String> e : all.entrySet()) {
+            if (!matches(e.getKey(), KEY_UPDATED_AT)) continue;
+            int pid = pidFrom(e.getKey());
+            if (pid <= 0) continue;
+            try {
+                if (nowMs - Long.parseLong(e.getValue()) > maxAgeMs) stalePids.add(pid);
+            } catch (Throwable ignored) {
+            }
+        }
+        Set<String> stale = new LinkedHashSet<>();
+        for (String key : all.keySet()) {
+            int pid = pidFrom(key);
+            if (pid > 0 && stalePids.contains(pid)) stale.add(key);
+        }
+        return stale;
+    }
+
+    /** Age-based purge: works also when /proc hides other PIDs (hidepid mounts). */
+    private static void purgeStaleRows(Context ctx, Map<String, String> all) {
+        Set<String> stale = staleKeys(all, System.currentTimeMillis(), MAX_ROW_AGE_MS);
+        if (!stale.isEmpty()) SettingsMirror.delete(ctx, stale.toArray(new String[0]));
+    }
+
     /** Drop rows left behind by processes that are gone, so the table cannot grow forever. */
     private static void purgeDeadPids(Context ctx, Map<String, String> all) {
         if (!canSeeOtherPids()) return;
@@ -212,6 +243,7 @@ public final class HookDiagnostics {
         purgeLegacy(ctx);
         Map<String, String> all = readAll(ctx);
         purgeDeadPids(ctx, all);
+        purgeStaleRows(ctx, all);
         StringBuilder sb = new StringBuilder();
         for (String subsystem : SUBSYSTEMS) {
             int s = status(all, subsystem);
@@ -230,6 +262,7 @@ public final class HookDiagnostics {
         purgeLegacy(ctx);
         Map<String, String> all = readAll(ctx);
         purgeDeadPids(ctx, all);
+        purgeStaleRows(ctx, all);
         StringBuilder sb = new StringBuilder(ctx.getString(R.string.diag_hooks_detail_title))
                 .append('\n');
         for (String subsystem : SUBSYSTEMS) {

@@ -275,18 +275,43 @@ public final class LauncherAppLockHook {
     }
 
     private static void launchUnlockToRemove(Context ctx, String pkg) {
-        try {
-            Intent intent = new Intent();
-            intent.setClassName(AppLockPolicy.SELF_PACKAGE,
-                    "com.s23.enhancements.ui.AppLockActivity");
-            intent.putExtra(AppLockPolicy.EXTRA_TARGET_PACKAGE, pkg);
-            intent.putExtra(AppLockPolicy.EXTRA_REMOVE_LOCK, true);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                    | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
-                    | Intent.FLAG_ACTIVITY_NO_ANIMATION);
-            ctx.startActivity(intent);
-        } catch (Throwable t) {
-            Log.w(TAG, "Launcher remove App Lock failed for " + pkg + ": " + t);
-        }
+        // Remove mode needs a provider-minted single-use nonce; AppLockActivity refuses
+        // to prompt without one. The provider call may start our process, so do it off
+        // the popup's thread and launch from there.
+        new Thread(() -> {
+            String nonce = null;
+            try {
+                Bundle extras = new Bundle();
+                extras.putString(LocalSummaryProvider.ARG_PACKAGE, pkg);
+                Bundle res = ctx.getContentResolver().call(
+                        LocalSummaryProvider.URI,
+                        LocalSummaryProvider.METHOD_REMOVE_APPLOCK_NONCE,
+                        null,
+                        extras);
+                if (res != null && res.getBoolean(LocalSummaryProvider.RES_OK, false)) {
+                    nonce = res.getString(LocalSummaryProvider.RES_NONCE);
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "Launcher remove App Lock nonce failed for " + pkg + ": " + t);
+            }
+            if (nonce == null || nonce.isEmpty()) {
+                Log.w(TAG, "Launcher remove App Lock: no nonce for " + pkg);
+                return;
+            }
+            try {
+                Intent intent = new Intent();
+                intent.setClassName(AppLockPolicy.SELF_PACKAGE,
+                        "com.s23.enhancements.ui.AppLockActivity");
+                intent.putExtra(AppLockPolicy.EXTRA_TARGET_PACKAGE, pkg);
+                intent.putExtra(AppLockPolicy.EXTRA_NONCE, nonce);
+                intent.putExtra(AppLockPolicy.EXTRA_REMOVE_LOCK, true);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
+                        | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+                ctx.startActivity(intent);
+            } catch (Throwable t) {
+                Log.w(TAG, "Launcher remove App Lock failed for " + pkg + ": " + t);
+            }
+        }, "s23enh-applock-remove").start();
     }
 }

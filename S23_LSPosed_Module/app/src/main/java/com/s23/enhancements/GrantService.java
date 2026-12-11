@@ -103,17 +103,11 @@ public class GrantService extends IGrantService.Stub {
         return (!attempted || anyOk) ? 0 : -1;
     }
 
-    /** Samsung firmware OTA agents; fixed list, never caller-supplied. */
-    private static final String[] OTA_PACKAGES = {
-            "com.samsung.android.app.updatecenter",
-            "com.sec.android.soagent"
-    };
-
     @Override
     public int setOtaUpdatesDisabled(boolean disable) {
         if (!callerAllowed()) return -1;
         String verb = disable ? "disable-user" : "enable";
-        for (String pkg : OTA_PACKAGES) {
+        for (String pkg : OtaDatePolicy.OTA_PACKAGES) {
             int res = run(new String[]{"pm", verb, "--user", "0", pkg});
             if (res != 0) return res;
         }
@@ -132,7 +126,19 @@ public class GrantService extends IGrantService.Stub {
                     // Drain merged stdout/stderr without logging command output.
                 }
             }
-            int exit = process.waitFor();
+            int exit;
+            try {
+                if (!process.waitFor(30, java.util.concurrent.TimeUnit.SECONDS)) {
+                    process.destroyForcibly();
+                    exit = -1;
+                } else {
+                    exit = process.exitValue();
+                }
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                process.destroyForcibly();
+                return -1;
+            }
             // Never log command output: it can contain package/permission details and is not
             // needed by the UI. The command itself is a fixed array built above.
             Log.i(TAG, "Shizuku grant " + argv[0] + " -> " + exit);

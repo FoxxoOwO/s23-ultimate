@@ -1627,15 +1627,7 @@ final class SystemUiHooks {
     // ------------------------------------------------------------------ reflection utils
 
     private static Field findField(Class<?> cls, String name) {
-        for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
-            try {
-                Field f = c.getDeclaredField(name);
-                f.setAccessible(true);
-                return f;
-            } catch (NoSuchFieldException ignored) {
-            }
-        }
-        return null;
+        return HookEntry.findField(cls, name);
     }
 
     private static Method findMethod(Class<?> cls, String name, Class<?>... paramTypes) {
@@ -1656,7 +1648,7 @@ final class SystemUiHooks {
 
     private static void setFieldInt(Object target, String name, int value) {
         if (target == null) return;
-        Field f = findField(target.getClass(), name);
+        Field f = HookEntry.findField(target.getClass(), name);
         if (f == null) return;
         try {
             f.setInt(target, value);

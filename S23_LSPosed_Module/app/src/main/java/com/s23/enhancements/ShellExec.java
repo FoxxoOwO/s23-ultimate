@@ -1,0 +1,160 @@
+package com.s23.enhancements;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Runs a shell command with merged stdout/stderr drained on a helper thread
+ * and a hard timeout, so a chatty or hanging child can neither fill its pipe
+ * nor block the caller forever. Returns the exit code, or -1 on failure.
+ */
+public final class ShellExec {
+
+    public static final long DEFAULT_TIMEOUT_MS = 30000;
+
+    public static final class Result {
+        public final int exitCode;
+        public final String output;
+
+        Result(int exitCode, String output) {
+            this.exitCode = exitCode;
+            this.output = output;
+        }
+    }
+
+    private ShellExec() {
+    }
+
+    /** {@code su -c <command>} with merged output drained, output discarded. */
+    public static int runSu(String command) throws IOException, InterruptedException {
+        return runSu(command, null, DEFAULT_TIMEOUT_MS);
+    }
+
+    public static int runSu(String command, byte[] stdin, long timeoutMs)
+            throws IOException, InterruptedException {
+        return run(new String[]{"su", "-c", command}, stdin, timeoutMs).exitCode;
+    }
+
+    /** {@code su -M -c <command>} (global mount namespace) with merged output drained. */
+    public static int runSuM(String command, long timeoutMs)
+            throws IOException, InterruptedException {
+        return run(new String[]{"su", "-M", "-c", command}, null, timeoutMs).exitCode;
+    }
+
+    /** Capture merged stdout/stderr as text. */
+    public static Result runCapture(String[] argv, byte[] stdin, long timeoutMs)
+            throws IOException, InterruptedException {
+        return run(argv, stdin, timeoutMs);
+    }
+
+    private static Result run(String[] argv, byte[] stdin, long timeoutMs)
+            throws IOException, InterruptedException {
+        ProcessBuilder pb = new ProcessBuilder(argv);
+        pb.redirectErrorStream(true);
+        Process process = pb.start();
+        ByteArrayOutputStream capture = new ByteArrayOutputStream();
+        Thread drainer = startDrainer(process.getInputStream(), capture);
+        writeStdinAsync(process, stdin);
+        Integer exit = await(process, timeoutMs);
+        joinQuietly(drainer);
+        try {
+            process.getOutputStream().close();
+        } catch (IOException ignored) {
+        }
+        byte[] bytes;
+        synchronized (capture) {
+            bytes = capture.toByteArray();
+        }
+        return new Result(exit == null ? -1 : exit, decode(bytes));
+    }
+
+    /**
+     * Capture raw stdout bytes (stderr drained and discarded separately so a
+     * full stderr pipe cannot stall the child). Returns null on failure.
+     */
+    public static byte[] runCaptureBytes(String[] argv, long timeoutMs)
+            throws IOException, InterruptedException {
+        Process process = new ProcessBuilder(argv).start();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        Thread drainer = startDrainer(process.getInputStream(), out);
+        Thread errDrainer = startDrainer(process.getErrorStream(), null);
+        Integer exit = await(process, timeoutMs);
+        joinQuietly(drainer);
+        joinQuietly(errDrainer);
+        if (exit == null || exit == 0) {
+            synchronized (out) {
+                return exit == null ? null : out.toByteArray();
+            }
+        }
+        return null;
+    }
+
+    /** Write stdin bytes on a side thread so a full pipe cannot deadlock us. */
+    public static Thread writeStdinAsync(Process process, byte[] stdin) {
+        if (stdin == null || stdin.length == 0) {
+            return null;
+        }
+        Thread t = new Thread(() -> {
+            try (OutputStream os = process.getOutputStream()) {
+                os.write(stdin);
+                os.flush();
+            } catch (IOException ignored) {
+            }
+        }, "s23enh-stdin");
+        t.setDaemon(true);
+        t.start();
+        return t;
+    }
+
+    private static Thread startDrainer(InputStream in, ByteArrayOutputStream capture) {
+        Thread t = new Thread(() -> {
+            byte[] buf = new byte[8192];
+            try {
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    if (capture != null) {
+                        synchronized (capture) {
+                            capture.write(buf, 0, n);
+                        }
+                    }
+                }
+            } catch (IOException ignored) {
+            }
+        }, "s23enh-drain");
+        t.setDaemon(true);
+        t.start();
+        return t;
+    }
+
+    private static Integer await(Process process, long timeoutMs) throws InterruptedException {
+        boolean finished = process.waitFor(timeoutMs, TimeUnit.MILLISECONDS);
+        if (!finished) {
+            process.destroy();
+            if (!process.waitFor(1, TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                process.waitFor(1, TimeUnit.SECONDS);
+            }
+            return null;
+        }
+        return process.exitValue();
+    }
+
+    private static void joinQuietly(Thread t) {
+        if (t == null) {
+            return;
+        }
+        try {
+            t.join(1000);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    public static String decode(byte[] data) {
+        return data == null ? "" : new String(data, StandardCharsets.UTF_8);
+    }
+}

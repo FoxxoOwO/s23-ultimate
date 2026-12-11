@@ -50,6 +50,8 @@ public final class AppUpdater {
     private static final long CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L;
     private static final int TIMEOUT_MS = 10_000;
     private static final long MAX_APK_BYTES = 150L * 1024L * 1024L;
+    /** Upper bound for the release JSON; a normal latest-release payload is a few KB. */
+    static final int MAX_JSON_BYTES = 2 * 1024 * 1024;
     private static final AtomicBoolean sChecking = new AtomicBoolean(false);
     private static final AtomicBoolean sDownloading = new AtomicBoolean(false);
 
@@ -145,14 +147,8 @@ public final class AppUpdater {
             throw new IllegalStateException("HTTP " + code);
         }
         String raw;
-        try (InputStream in = conn.getInputStream();
-             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) > 0) {
-                out.write(buf, 0, n);
-            }
-            raw = out.toString(StandardCharsets.UTF_8.name());
+        try (InputStream in = conn.getInputStream()) {
+            raw = decodeBounded(readBounded(in, MAX_JSON_BYTES), StandardCharsets.UTF_8);
         } finally {
             conn.disconnect();
         }
@@ -184,6 +180,26 @@ public final class AppUpdater {
             throw new IllegalStateException("Missing release tag");
         }
         return new ReleaseInfo(tag, body, htmlUrl, apkUrl, apkSha256);
+    }
+
+    /** Read at most {@code maxBytes}; throws instead of buffering an unbounded response. */
+    static byte[] readBounded(InputStream in, int maxBytes) throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int total = 0;
+        int n;
+        while ((n = in.read(buf)) > 0) {
+            total += n;
+            if (total > maxBytes) {
+                throw new IllegalStateException("response too large");
+            }
+            out.write(buf, 0, n);
+        }
+        return out.toByteArray();
+    }
+
+    private static String decodeBounded(byte[] data, java.nio.charset.Charset charset) {
+        return new String(data, charset);
     }
 
     static boolean isNewerVersion(String remoteTag, String localVersion) {

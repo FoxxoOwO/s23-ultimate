@@ -8,9 +8,10 @@ import android.provider.Settings;
 import android.util.Log;
 
 /**
- * Receives power-menu action requests dispatched from SystemUI and executes the privileged
- * reboot command after verifying the command token stored in {@code Settings.Global} (writable
- * only by the system or apps holding {@code WRITE_SECURE_SETTINGS}).
+ * Pure helpers for extended power-menu actions. The receiver itself is no longer
+ * registered in the manifest: the authenticated path is a ContentProvider call from
+ * the SystemUI hook process to {@code LocalSummaryProvider.METHOD_POWER_MENU}, which
+ * re-checks the caller UID before building the same command here.
  */
 public class PowerMenuActionReceiver extends BroadcastReceiver {
 
@@ -66,37 +67,8 @@ public class PowerMenuActionReceiver extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context context, Intent intent) {
-        if (context == null || intent == null || !ACTION_POWER_MENU.equals(intent.getAction())) {
-            return;
-        }
-        ContentResolver cr = context.getContentResolver();
-        String raw;
-        try {
-            raw = Settings.Global.getString(cr, CMD_KEY);
-            Settings.Global.putString(cr, CMD_KEY, "");
-        } catch (Throwable t) {
-            Log.w(TAG, "PowerMenuActionReceiver failed reading cmd: " + t.getMessage());
-            return;
-        }
-        long now = System.currentTimeMillis();
-        String action = validateCommand(raw, now);
-        if (action == null) {
-            Log.w(TAG, "PowerMenuActionReceiver rejected invalid/stale command");
-            return;
-        }
-        String shellCmd = buildShellCommand(action, now);
-        if (shellCmd == null) return;
-
-        final PendingResult pr = goAsync();
-        new Thread(() -> {
-            try {
-                Log.i(TAG, "Executing extended power menu action: " + action);
-                Runtime.getRuntime().exec(new String[]{"su", "-c", shellCmd}).waitFor();
-            } catch (Throwable t) {
-                Log.w(TAG, "PowerMenuActionReceiver exec failed: " + t.getMessage());
-            } finally {
-                if (pr != null) pr.finish();
-            }
-        }, "s23enh-power-action").start();
+        // Dead path: not registered in the manifest. Kept as a no-op so a stray explicit
+        // broadcast can never execute anything.
+        Log.w(TAG, "PowerMenuActionReceiver invoked but not registered; ignoring");
     }
 }

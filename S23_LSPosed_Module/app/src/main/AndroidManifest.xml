@@ -126,7 +126,7 @@
 
         <receiver
             android:name="com.s23.enhancements.ui.PdBypassReceiver"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="com.s23.enhancements.PD_BYPASS_STATE" />
             </intent-filter>
@@ -138,12 +138,7 @@
 
         <receiver
             android:name="com.s23.enhancements.PowerMenuActionReceiver"
-            android:exported="true"
-            tools:ignore="ExportedReceiver">
-            <intent-filter>
-                <action android:name="com.s23.enhancements.ACTION_POWER_MENU" />
-            </intent-filter>
-        </receiver>
+            android:exported="false" />
 
         <!-- Experimental on-device summarization (MediaPipe TextSummarizer 200M). -->
         <provider

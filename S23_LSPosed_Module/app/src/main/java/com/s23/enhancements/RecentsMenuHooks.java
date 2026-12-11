@@ -461,29 +461,14 @@ final class RecentsMenuHooks {
     }
 
     private static String runSu(String cmd) {
-        Process p = null;
+        // ShellExec drains stdout AND stderr concurrently (merged), with a timeout.
         try {
-            p = Runtime.getRuntime().exec(new String[]{"su", "-c", cmd});
-            StringBuilder out = new StringBuilder();
-            try (BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
-                String line;
-                while ((line = br.readLine()) != null) {
-                    if (out.length() > 0) out.append('\n');
-                    out.append(line);
-                }
-            }
-            p.waitFor(10, TimeUnit.SECONDS);
-            return out.toString();
+            ShellExec.Result r = ShellExec.runCapture(
+                    new String[]{"su", "-c", cmd}, null, 10000);
+            return r.exitCode == 0 ? r.output : null;
         } catch (Throwable t) {
             Log.w(TAG, "su command failed: " + t.getMessage());
             return null;
-        } finally {
-            if (p != null) {
-                try {
-                    p.destroy();
-                } catch (Throwable ignored) {
-                }
-            }
         }
     }
 

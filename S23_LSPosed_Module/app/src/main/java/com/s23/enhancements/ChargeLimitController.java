@@ -93,7 +93,7 @@ public final class ChargeLimitController {
         }
         new Thread(() -> {
             try {
-                Runtime.getRuntime().exec(new String[]{"su", "-c", cmd}).waitFor();
+                ShellExec.runSu(cmd);
             } catch (Throwable t) {
                 Log.w(TAG, "ChargeLimitController su fallback failed: " + t.getMessage());
             }
