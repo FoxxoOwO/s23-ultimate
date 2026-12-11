@@ -10,6 +10,7 @@ import android.database.ContentObserver;
 import android.net.Uri;
 import android.os.BatteryManager;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -190,14 +191,20 @@ public final class PdBypassHook {
             return;
         }
         sLastNotified = shouldNotify;
-        try {
-            Intent i = new Intent(PdBypassPolicy.ACTION_STATE_CHANGED);
-            i.setPackage(PdBypassPolicy.SELF_PACKAGE);
-            i.putExtra(PdBypassPolicy.EXTRA_BYPASS_ACTIVE, shouldNotify);
-            ctx.sendBroadcast(i);
-        } catch (Throwable t) {
-            Log.w(TAG, "PdBypass broadcast failed: " + t.getMessage());
-        }
+        // Authenticated path: provider call from this (system_uid) process; the provider
+        // recomputes the state itself and ignores the extra, so the exported receiver
+        // no longer needs to trust a broadcast.
+        new Thread(() -> {
+            try {
+                Bundle extras = new Bundle();
+                extras.putBoolean(LocalSummaryProvider.ARG_ACTIVE, shouldNotify);
+                ctx.getContentResolver().call(
+                        LocalSummaryProvider.URI, LocalSummaryProvider.METHOD_PD_STATE,
+                        null, extras);
+            } catch (Throwable t) {
+                Log.w(TAG, "PdBypass provider call failed: " + t.getMessage());
+            }
+        }, "s23enh-pd-state").start();
     }
 
     private static void writeSystemPassThrough(Context ctx, boolean enabled) {

@@ -176,15 +176,7 @@ public final class LauncherShareHook {
     }
 
     static Field findField(Class<?> type, String name) {
-        Class<?> c = type;
-        while (c != null) {
-            try {
-                return c.getDeclaredField(name);
-            } catch (NoSuchFieldException ignored) {
-                c = c.getSuperclass();
-            }
-        }
-        return null;
+        return HookEntry.findField(type, name);
     }
 
     private static Method findMethod(Class<?> type, String name) {

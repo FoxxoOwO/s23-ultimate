@@ -176,13 +176,16 @@ public final class AppLockActivity extends AppCompatActivity {
         mTargetPackage = intent.getStringExtra(AppLockPolicy.EXTRA_TARGET_PACKAGE);
         mNonce = intent.getStringExtra(AppLockPolicy.EXTRA_NONCE);
         mRemoveLockMode = intent.getBooleanExtra(AppLockPolicy.EXTRA_REMOVE_LOCK, false);
-        if (mRemoveLockMode) {
-            if (!AppLockPolicy.canLockPackage(mTargetPackage)) {
-                finish();
-                return;
-            }
-        } else if (mTargetPackage == null || mTargetPackage.isEmpty()
-                || mNonce == null || mNonce.isEmpty()) {
+        // Both modes need a nonce: lock mode's is issued by the in-process hook, remove
+        // mode's by the provider for the launcher hook. Without one this activity must
+        // never show a prompt (any app can start an exported activity).
+        if (mTargetPackage == null || mTargetPackage.isEmpty()
+                || mNonce == null || mNonce.isEmpty()
+                || !AppLockPolicy.canLockPackage(mTargetPackage)) {
+            finish();
+            return;
+        }
+        if (mRemoveLockMode && !AppLockPolicy.consumeRemoveNonce(mTargetPackage, mNonce)) {
             finish();
             return;
         }
@@ -220,11 +223,14 @@ public final class AppLockActivity extends AppCompatActivity {
             return;
         }
         if (!canAuthenticateDevice(this)) {
+            // Fail closed: no credential means no way to prove the user owns the device,
+            // so never unlock/remove here. Remove mode just closes; lock mode goes home.
             Toast.makeText(this, R.string.applock_no_credential, Toast.LENGTH_LONG).show();
             if (mRemoveLockMode) {
-                removeLockAndFinish();
+                finish();
+                overridePendingTransition(0, 0);
             } else {
-                notifyUnlockedAndFinish();
+                cancelToHome();
             }
             return;
         }

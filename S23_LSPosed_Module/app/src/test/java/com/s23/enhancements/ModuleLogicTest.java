@@ -30,6 +30,7 @@ import java.util.zip.ZipFile;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
@@ -693,6 +694,91 @@ public class ModuleLogicTest {
         assertTrue(script.indexOf("settings put global k1 0") < script.indexOf("sleep 1"));
         assertTrue(script.indexOf("settings put global k2 ''") < script.indexOf("sleep 1"));
         assertTrue(script.indexOf("settings put global k3 12345") < script.indexOf("sleep 1"));
+    }
+
+    @Test
+    public void testRemoveNonces() {
+        long now = 1_700_000_000_000L;
+        String nonce = AppLockPolicy.mintRemoveNonce("com.example.mail", now);
+        assertNotNull(nonce);
+        assertFalse(AppLockPolicy.consumeRemoveNonce("com.example.bank", nonce, now));
+        assertFalse(AppLockPolicy.consumeRemoveNonce("com.example.mail", nonce, now)); // single-use
+        String fresh = AppLockPolicy.mintRemoveNonce("com.example.mail", now);
+        assertNotNull(fresh);
+        assertFalse(AppLockPolicy.consumeRemoveNonce("com.example.mail", null, now));
+        assertFalse(AppLockPolicy.consumeRemoveNonce(null, fresh, now));
+        assertTrue(AppLockPolicy.consumeRemoveNonce("com.example.mail", fresh, now));
+        String stale = AppLockPolicy.mintRemoveNonce("com.example.mail", now);
+        assertNotNull(stale);
+        assertFalse(AppLockPolicy.consumeRemoveNonce("com.example.mail", stale, now + 120_000L));
+        assertEquals(null, AppLockPolicy.mintRemoveNonce("android", now));
+        assertEquals(null, AppLockPolicy.mintRemoveNonce(null, now));
+    }
+
+    @Test
+    public void testOtaAndDatePolicy() {
+        assertTrue(OtaDatePolicy.buildOtaCommand(true)
+                .contains("com.samsung.android.app.updatecenter"));
+        assertTrue(OtaDatePolicy.buildOtaCommand(true)
+                .contains("com.sec.android.soagent"));
+        assertTrue(OtaDatePolicy.buildOtaCommand(true).contains("com.wssyncmldm"));
+        assertTrue(OtaDatePolicy.buildOtaCommand(false).contains(" enable --user 0 "));
+        assertFalse(OtaDatePolicy.buildOtaCommand(false).contains("disable-user"));
+        assertEquals("settings put system date_format 'dd/MM/yyyy'",
+                OtaDatePolicy.buildDateFormatCommand("dd/MM/yyyy"));
+        assertEquals("settings delete system date_format",
+                OtaDatePolicy.buildDateFormatCommand(""));
+        assertTrue(OtaDatePolicy.isKnownDateFormat("MM/dd/yyyy"));
+        assertFalse(OtaDatePolicy.isKnownDateFormat("yyyy-dd-MM"));
+        assertFalse(OtaDatePolicy.isKnownDateFormat(null));
+        // The store blockers and the OTA switch share one package list.
+        assertTrue(AutoUpdateBlockPolicy.STORE_INSTALLERS
+                .contains("com.samsung.android.app.updatecenter"));
+        assertTrue(AutoUpdateBlockPolicy.STORE_INSTALLERS
+                .contains("com.wssyncmldm"));
+    }
+
+    @Test
+    public void testDiagnosticsStaleKeys() {
+        long now = 1_700_000_000_000L;
+        Map<String, String> all = new LinkedHashMap<>();
+        all.put(HookDiagnostics.PREFIX + "updated_at_101", String.valueOf(now - 10L * 24 * 3600 * 1000));
+        all.put(HookDiagnostics.PREFIX + "camera_101", "1");
+        all.put(HookDiagnostics.PREFIX + "updated_at_202", String.valueOf(now));
+        all.put(HookDiagnostics.PREFIX + "camera_202", "1");
+        all.put(HookDiagnostics.PREFIX + "camera", "1"); // no PID: kept
+        all.put(HookDiagnostics.PREFIX + "updated_at_303", "not-a-number"); // kept
+        all.put(HookDiagnostics.PREFIX + "camera_303", "1");
+        Set<String> stale = HookDiagnostics.staleKeys(all, now, 7L * 24 * 3600 * 1000);
+        assertTrue(stale.contains(HookDiagnostics.PREFIX + "updated_at_101"));
+        assertTrue(stale.contains(HookDiagnostics.PREFIX + "camera_101"));
+        assertFalse(stale.contains(HookDiagnostics.PREFIX + "camera_202"));
+        assertFalse(stale.contains(HookDiagnostics.PREFIX + "camera"));
+        assertFalse(stale.contains(HookDiagnostics.PREFIX + "camera_303"));
+        assertEquals(2, stale.size());
+    }
+
+    @Test
+    public void testBoundedReadAndPrefsCount() throws Exception {
+        assertEquals(109, java.util.Arrays.stream(PrefKeys.class.getDeclaredFields())
+                .filter(f -> java.lang.reflect.Modifier.isStatic(f.getModifiers())
+                        && f.getType() == String.class).count());
+        java.io.InputStream big = new java.io.ByteArrayInputStream(
+                new byte[OtaDatePolicy.OTA_PACKAGES.length + 3]);
+        boolean thrown = false;
+        try {
+            AppUpdater.readBounded(big, 1024);
+        } catch (IllegalStateException expected) {
+            thrown = true;
+        }
+        assertFalse(thrown); // small input still reads fine
+        boolean tooBig = false;
+        try {
+            AppUpdater.readBounded(new java.io.ByteArrayInputStream(new byte[2048]), 1024);
+        } catch (IllegalStateException expected) {
+            tooBig = true;
+        }
+        assertTrue(tooBig);
     }
 
     @Test

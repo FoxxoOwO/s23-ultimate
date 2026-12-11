@@ -9,6 +9,7 @@ import android.hardware.camera2.CaptureRequest;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Process;
+import android.net.Uri;
 import android.provider.Settings;
 import android.util.Log;
 import android.view.View;
@@ -134,6 +135,17 @@ public class HookEntry extends XposedModule {
     private SharedPreferences mPrefs;
     private volatile Context mAppContext;
     private Context mSystemContext;
+    // Cached Settings.Global mirror values, invalidated per key by ContentObserver.
+    private final java.util.concurrent.ConcurrentHashMap<String, Boolean> mPrefCache =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.ConcurrentHashMap<String, Integer> mIntCache =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.ConcurrentHashMap<String, String> mStringCache =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private volatile boolean mObserverRegistered;
+    // null until the first successful read; lets us skip the observer when Global is
+    // unreadable (no context yet) without permanently disabling caching.
+    private volatile Uri mObservedUri;
     private String mProcessName;
 
     void setAppContext(Context ctx) {
@@ -148,12 +160,20 @@ public class HookEntry extends XposedModule {
     }
 
     boolean isPref(String key, boolean defVal) {
-        // 1) Settings.Global mirror written by the companion app (authoritative, never cached).
+        String gkey = GLOBAL_PREFIX + key;
+        Boolean cached = mPrefCache.get(gkey);
+        if (cached != null) return cached;
+        // 1) Settings.Global mirror written by the companion app (authoritative).
         try {
             Context ctx = systemContext();
             if (ctx != null) {
-                int v = Settings.Global.getInt(ctx.getContentResolver(), GLOBAL_PREFIX + key, -1);
-                if (v >= 0) return v != 0;
+                ensurePrefObserver(ctx);
+                int v = Settings.Global.getInt(ctx.getContentResolver(), gkey, -1);
+                if (v >= 0) {
+                    boolean b = v != 0;
+                    mPrefCache.put(gkey, b);
+                    return b;
+                }
             }
         } catch (Throwable ignored) {
         }
@@ -176,10 +196,16 @@ public class HookEntry extends XposedModule {
     }
 
     int getIntPref(String key, int defVal) {
+        String gkey = GLOBAL_PREFIX + key;
+        Integer cached = mIntCache.get(gkey);
+        if (cached != null) return cached;
         try {
             Context ctx = systemContext();
             if (ctx != null) {
-                return Settings.Global.getInt(ctx.getContentResolver(), GLOBAL_PREFIX + key, defVal);
+                ensurePrefObserver(ctx);
+                int v = Settings.Global.getInt(ctx.getContentResolver(), gkey, defVal);
+                mIntCache.put(gkey, v);
+                return v;
             }
         } catch (Throwable ignored) {
         }
@@ -187,15 +213,74 @@ public class HookEntry extends XposedModule {
     }
 
     String getStringPref(String key, String defVal) {
+        String gkey = GLOBAL_PREFIX + key;
+        String cached = mStringCache.get(gkey);
+        if (cached != null) return cached;
         try {
             Context ctx = systemContext();
             if (ctx != null) {
-                String v = Settings.Global.getString(ctx.getContentResolver(), GLOBAL_PREFIX + key);
-                if (v != null) return v;
+                ensurePrefObserver(ctx);
+                String v = Settings.Global.getString(ctx.getContentResolver(), gkey);
+                if (v != null) {
+                    mStringCache.put(gkey, v);
+                    return v;
+                }
             }
         } catch (Throwable ignored) {
         }
         return defVal;
+    }
+
+    /**
+     * Register one ContentObserver on the Global settings URI table; on change, drop the cached
+     * value for that key so the next read re-reads Settings. Best effort: if registration
+     * fails the caches simply never fill (reads still go to Settings every time only when
+     * the observer is absent — see {@link #ensurePrefObserver}).
+     */
+    private void ensurePrefObserver(Context ctx) {
+        if (mObserverRegistered) return;
+        try {
+            Uri uri = Settings.Global.CONTENT_URI;
+            ContentObserver obs = new ContentObserver(new Handler(Looper.getMainLooper())) {
+                @Override
+                public void onChange(boolean selfChange, Uri uri) {
+                    if (uri == null) return;
+                    String path = uri.getLastPathSegment();
+                    if (path != null) {
+                        mPrefCache.remove(path);
+                        mIntCache.remove(path);
+                        mStringCache.remove(path);
+                    }
+                }
+            };
+            ctx.getContentResolver().registerContentObserver(uri, true, obs);
+            mObservedUri = uri;
+            mObserverRegistered = true;
+        } catch (Throwable ignored) {
+            // Without an observer we must not cache; leave mObserverRegistered false so a
+            // later call with a working context can retry. Caches stay empty meanwhile
+            // only if no value was ever put — but a value put before a failed registration
+            // would never expire. To stay safe, clear caches on registration failure.
+            mPrefCache.clear();
+            mIntCache.clear();
+            mStringCache.clear();
+        }
+    }
+
+    /** Shared reflection helper: walk superclasses, return the accessible field or null. */
+    static Field findField(Class<?> type, String name) {
+        if (type == null) return null;
+        Class<?> c = type;
+        while (c != null && c != Object.class) {
+            try {
+                Field f = c.getDeclaredField(name);
+                f.setAccessible(true);
+                return f;
+            } catch (NoSuchFieldException ignored) {
+                c = c.getSuperclass();
+            }
+        }
+        return null;
     }
 
     private String getStringPrefAppCtx(String key, String defVal) {

@@ -14,14 +14,16 @@ public final class AutoUpdateBlockPolicy {
     public static final String PREF_ENABLED = PrefKeys.SYSTEM_BLOCK_AUTO_UPDATE;
     public static final String PREF_PACKAGES = PrefKeys.SYSTEM_BLOCK_AUTO_UPDATE_PACKAGES;
 
-    public static final Set<String> STORE_INSTALLERS = Collections.unmodifiableSet(new HashSet<>(
-            Arrays.asList(
-                    "com.android.vending",
-                    "com.sec.android.app.samsungapps",
-                    "com.samsung.android.app.updatecenter",
-                    "com.sec.android.soagent",
-                    "com.wssyncmldm"
-            )));
+    public static final Set<String> STORE_INSTALLERS = buildStoreInstallers();
+
+    private static Set<String> buildStoreInstallers() {
+        // Firmware OTA agents double as app stores, so they share the single OTA list.
+        Set<String> installers = new HashSet<>(Arrays.asList(
+                "com.android.vending",
+                "com.sec.android.app.samsungapps"));
+        installers.addAll(OtaDatePolicy.otaPackages());
+        return Collections.unmodifiableSet(installers);
+    }
 
     private AutoUpdateBlockPolicy() {
     }

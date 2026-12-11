@@ -1,10 +1,7 @@
 package com.s23.enhancements;
 
-import android.content.ComponentName;
 import android.content.Context;
-import android.content.Intent;
-import android.os.UserHandle;
-import android.provider.Settings;
+import android.os.Bundle;
 import android.util.Log;
 
 import java.lang.reflect.Field;
@@ -201,25 +198,23 @@ public final class ExtendedPowerMenuHook {
             Log.w(TAG, "ExtendedPowerMenuHook: null context for " + cmd);
             return;
         }
-        try {
-            Settings.Global.putString(
-                    ctx.getContentResolver(),
-                    PowerMenuActionReceiver.CMD_KEY,
-                    cmd + ":" + System.currentTimeMillis());
-            Intent intent = new Intent(PowerMenuActionReceiver.ACTION_POWER_MENU);
-            intent.setComponent(new ComponentName(
-                    "com.s23.enhancements", PowerMenuActionReceiver.class.getName()));
-            intent.addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES);
+        // Authenticated path: a provider call from this (system_uid) process. The provider
+        // re-checks the calling UID and validates the action before executing anything,
+        // so no exported component can trigger a reboot.
+        new Thread(() -> {
             try {
-                Method sendAsUser = ctx.getClass().getMethod(
-                        "sendBroadcastAsUser", Intent.class, UserHandle.class);
-                sendAsUser.invoke(ctx, intent, UserHandle.getUserHandleForUid(0));
-            } catch (Throwable ignored) {
-                ctx.sendBroadcast(intent);
+                Bundle extras = new Bundle();
+                extras.putString(LocalSummaryProvider.ARG_ACTION, cmd);
+                Bundle res = ctx.getContentResolver().call(
+                        LocalSummaryProvider.URI, LocalSummaryProvider.METHOD_POWER_MENU,
+                        null, extras);
+                if (res == null || !res.getBoolean(LocalSummaryProvider.RES_OK, false)) {
+                    Log.w(TAG, "ExtendedPowerMenuHook dispatch rejected for " + cmd);
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "ExtendedPowerMenuHook dispatch failed: " + t.getMessage());
             }
-        } catch (Throwable t) {
-            Log.w(TAG, "ExtendedPowerMenuHook dispatch failed: " + t.getMessage());
-        }
+        }, "s23enh-power-dispatch").start();
     }
 
     private static int findRestartIcon(Object presenter) {

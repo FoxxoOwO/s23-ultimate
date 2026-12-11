@@ -69,6 +69,8 @@ import com.s23.enhancements.BixbySummaryBridge;
 import com.s23.enhancements.ChargeLimitController;
 import com.s23.enhancements.ChargeWakeHook;
 import com.s23.enhancements.ExtendedPowerMenuHook;
+import com.s23.enhancements.OtaDatePolicy;
+import com.s23.enhancements.ShellExec;
 import com.s23.enhancements.GboardRambler;
 import com.s23.enhancements.GrantService;
 import com.s23.enhancements.NotesMyFilesBridge;
@@ -562,6 +564,14 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /** Explains the out-of-band permissions and offers automatic (root/Shizuku) or ADB grant. */
+    boolean hasWriteSecureSettings() {
+        try {
+            return SettingsMirror.canWrite(this);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     void showPermissionDialog() {
         String pkg = getPackageName();
         String message = getString(R.string.perm_message_auto,
@@ -657,27 +667,13 @@ public class MainActivity extends AppCompatActivity {
     /** Executes a shell command as root via su. Shizuku uses GrantService instead. */
     private boolean runPrivileged(String command) {
         hasRootOutput = false;
-        Process process = null;
         try {
-            process = Runtime.getRuntime().exec(new String[]{"su", "-c", command});
-            StringBuilder out = new StringBuilder();
-            try (BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(process.getInputStream()))) {
-                String line;
-                while ((line = reader.readLine()) != null) out.append(line).append('\n');
-            }
-            try (BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(process.getErrorStream()))) {
-                String line;
-                while ((line = reader.readLine()) != null) out.append(line).append('\n');
-            }
-            int exit = process.waitFor();
-            if ("id".equals(command) && out.toString().contains("uid=0")) hasRootOutput = true;
-            return exit == 0;
+            ShellExec.Result r = ShellExec.runCapture(new String[]{"su", "-c", command},
+                    null, ShellExec.DEFAULT_TIMEOUT_MS);
+            if ("id".equals(command) && r.output.contains("uid=0")) hasRootOutput = true;
+            return r.exitCode == 0;
         } catch (Throwable t) {
             return false;
-        } finally {
-            if (process != null) process.destroy();
         }
     }
 
@@ -831,10 +827,9 @@ public class MainActivity extends AppCompatActivity {
         new Thread(() -> {
             boolean ok = false;
             try {
-                Process p = Runtime.getRuntime().exec(new String[]{"su", "-c", enable
+                ok = ShellExec.runSu(enable
                         ? "setprop debug.hwui.renderer skiavk"
-                        : "resetprop -d debug.hwui.renderer 2>/dev/null || setprop debug.hwui.renderer ''"});
-                ok = p.waitFor() == 0;
+                        : "resetprop -d debug.hwui.renderer 2>/dev/null || setprop debug.hwui.renderer ''") == 0;
             } catch (Throwable ignored) {
             }
             if (ok) {
@@ -861,7 +856,7 @@ public class MainActivity extends AppCompatActivity {
                 // Always write the value: turning the wallpaper switch off must clear a stale 1.
                 String cmd = "settings put system aod_show_lockscreen_wallpaper "
                         + (wallpaper ? 1 : 0) + "; killall com.samsung.android.app.aodservice";
-                Runtime.getRuntime().exec(new String[]{"su", "-c", cmd}).waitFor();
+                ShellExec.runSu(cmd);
             } catch (Throwable ignored) {
             }
         }, "s23enh-aod-clock").start();
@@ -872,11 +867,9 @@ public class MainActivity extends AppCompatActivity {
         new Thread(() -> {
             int code = -1;
             try {
-                Process p = Runtime.getRuntime().exec(new String[]{"su", "-c", "sh -s"});
-                try (OutputStream in = p.getOutputStream()) {
-                    in.write(GboardRambler.script(enable).getBytes("UTF-8"));
-                }
-                code = p.waitFor();
+                code = ShellExec.runSu("sh -s",
+                        GboardRambler.script(enable).getBytes("UTF-8"),
+                        ShellExec.DEFAULT_TIMEOUT_MS);
             } catch (Throwable ignored) {
             }
             final int result = code;
@@ -901,18 +894,15 @@ public class MainActivity extends AppCompatActivity {
             try {
                 String rp = "/data/adb/ksu/bin/resetprop";
                 if (enable) {
-                    Runtime.getRuntime().exec(new String[]{"su", "-c",
-                            rp + " vendor.wifiap.6gbandcountry 1"}).waitFor();
+                    ShellExec.runSu(rp + " vendor.wifiap.6gbandcountry 1");
                     String ship = readProp("ro.product_ship");
                     if (!"false".equals(ship)) {
                         getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
                                 .putString("s23enh_hotspot6g_ship_backup", ship).apply();
-                        Runtime.getRuntime().exec(new String[]{"su", "-c",
-                                rp + " ro.product_ship false"}).waitFor();
+                        ShellExec.runSu(rp + " ro.product_ship false");
                     }
                 } else {
-                    Runtime.getRuntime().exec(new String[]{"su", "-c",
-                            rp + " -d vendor.wifiap.6gbandcountry"}).waitFor();
+                    ShellExec.runSu(rp + " -d vendor.wifiap.6gbandcountry");
                     restoreProductShip();
                 }
             } catch (Throwable ignored) {
@@ -964,7 +954,7 @@ public class MainActivity extends AppCompatActivity {
     /** Root shell in the global mount namespace; a bind mount from the app namespace stays invisible. */
     private static boolean runPrivilegedMount(String command) {
         try {
-            return Runtime.getRuntime().exec(new String[]{"su", "-M", "-c", command}).waitFor() == 0;
+            return ShellExec.runSuM(command, ShellExec.DEFAULT_TIMEOUT_MS) == 0;
         } catch (Throwable ignored) {
             return false;
         }
@@ -972,14 +962,9 @@ public class MainActivity extends AppCompatActivity {
 
     private static byte[] readRootFile(String path) {
         try {
-            Process p = Runtime.getRuntime().exec(new String[]{"su", "-c", "cat " + path});
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            int n;
-            try (InputStream in = p.getInputStream()) {
-                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-            }
-            return p.waitFor() == 0 && out.size() > 0 ? out.toByteArray() : null;
+            byte[] data = ShellExec.runCaptureBytes(new String[]{"su", "-c", "cat " + path},
+                    ShellExec.DEFAULT_TIMEOUT_MS);
+            return data != null && data.length > 0 ? data : null;
         } catch (Throwable ignored) {
             return null;
         }
@@ -987,11 +972,7 @@ public class MainActivity extends AppCompatActivity {
 
     private static boolean writeRootFile(String path, byte[] data) {
         try {
-            Process p = Runtime.getRuntime().exec(new String[]{"su", "-c", "cat > " + path});
-            try (OutputStream in = p.getOutputStream()) {
-                in.write(data);
-            }
-            return p.waitFor() == 0;
+            return ShellExec.runSu("cat > " + path, data, ShellExec.DEFAULT_TIMEOUT_MS) == 0;
         } catch (Throwable ignored) {
             return false;
         }
@@ -999,10 +980,11 @@ public class MainActivity extends AppCompatActivity {
 
     private static String readProp(String name) {
         try {
-            Process p = Runtime.getRuntime().exec(new String[]{"getprop", name});
-            try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
-                return r.readLine();
-            }
+            ShellExec.Result r = ShellExec.runCapture(new String[]{"getprop", name}, null, 5000);
+            if (r.exitCode != 0) return null;
+            int nl = r.output.indexOf('\n');
+            String line = nl >= 0 ? r.output.substring(0, nl) : r.output;
+            return line.isEmpty() ? null : line;
         } catch (Throwable ignored) {
             return null;
         }
@@ -1017,8 +999,7 @@ public class MainActivity extends AppCompatActivity {
                 .remove("s23enh_hotspot6g_ship_backup").apply();
         new Thread(() -> {
             try {
-                Runtime.getRuntime().exec(new String[]{"su", "-c",
-                        "/data/adb/ksu/bin/resetprop ro.product_ship " + backup}).waitFor();
+                ShellExec.runSu("/data/adb/ksu/bin/resetprop ro.product_ship " + backup);
             } catch (Throwable ignored) {
             }
         }, "s23enh-hotspot6g-restore").start();
@@ -1029,11 +1010,6 @@ public class MainActivity extends AppCompatActivity {
                 ok ? R.string.toast_vulkan_ok : R.string.toast_vulkan_fail,
                 Toast.LENGTH_LONG).show());
     }
-
-    private static final String[] OTA_PACKAGES = {
-            "com.samsung.android.app.updatecenter",
-            "com.sec.android.soagent"
-    };
 
     private volatile boolean mOtaDisable;
 
@@ -1066,14 +1042,7 @@ public class MainActivity extends AppCompatActivity {
         new Thread(() -> {
             boolean ok = false;
             try {
-                String verb = disable ? "disable-user" : "enable";
-                StringBuilder cmd = new StringBuilder();
-                for (String pkg : OTA_PACKAGES) {
-                    if (cmd.length() > 0) cmd.append(" && ");
-                    cmd.append("pm ").append(verb).append(" --user 0 ").append(pkg);
-                }
-                Process p = Runtime.getRuntime().exec(new String[]{"su", "-c", cmd.toString()});
-                ok = p.waitFor() == 0;
+                ok = ShellExec.runSu(OtaDatePolicy.buildOtaCommand(disable)) == 0;
             } catch (Throwable ignored) {
             }
             if (ok) {
@@ -1100,9 +1069,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /** Formats offered in the picker; "" is the system default (no date_format key). */
-    static final String[] DATE_FORMAT_VALUES = {
-            "", "dd.MM.yyyy", "dd/MM/yyyy", "MM/dd/yyyy", "yyyy-MM-dd"
-    };
+    static final String[] DATE_FORMAT_VALUES = OtaDatePolicy.DATE_FORMAT_VALUES;
 
     /** Write Settings.System date_format directly; fall back to root on failure. */
     void applyDateFormat(String format) {
@@ -1122,10 +1089,7 @@ public class MainActivity extends AppCompatActivity {
         new Thread(() -> {
             boolean rootOk = false;
             try {
-                String cmd = format.isEmpty()
-                        ? "settings delete system " + KEY_SYSTEM_DATE_FORMAT_SETTING
-                        : "settings put system " + KEY_SYSTEM_DATE_FORMAT_SETTING + " " + format;
-                rootOk = Runtime.getRuntime().exec(new String[]{"su", "-c", cmd}).waitFor() == 0;
+                rootOk = ShellExec.runSu(OtaDatePolicy.buildDateFormatCommand(format)) == 0;
             } catch (Throwable ignored) {
             }
             boolean okFinal = rootOk;
@@ -1139,9 +1103,8 @@ public class MainActivity extends AppCompatActivity {
         new Thread(() -> {
             boolean ok = false;
             try {
-                Process p = Runtime.getRuntime().exec(new String[]{"su", "-c",
-                        "setprop service.adb.tcp.port 5555; setprop ctl.restart adbd"});
-                ok = p.waitFor() == 0;
+                ok = ShellExec.runSu(
+                        "setprop service.adb.tcp.port 5555; setprop ctl.restart adbd") == 0;
             } catch (Throwable ignored) {
             }
             if (ok) {
@@ -1388,8 +1351,7 @@ public class MainActivity extends AppCompatActivity {
                 String script = PatchedAppRestarter.buildZygoteRestartScript(
                         PENDING_ZYGOTE_KEY, PENDING_RESTART_KEY, APPLIED_AT_KEY,
                         System.currentTimeMillis());
-                Process p = Runtime.getRuntime().exec(new String[]{"su", "-c", script});
-                ok = p.waitFor() == 0;
+                ok = ShellExec.runSu(script) == 0;
             } catch (Throwable ignored) {
             }
             if (ok) runOnUiThread(onStarted);
@@ -1419,10 +1381,7 @@ public class MainActivity extends AppCompatActivity {
         new Thread(() -> {
             try {
                 Thread.sleep(400L);
-                Process p = Runtime.getRuntime().exec(new String[]{
-                        "su", "-c", "killall com.android.systemui 2>/dev/null || pkill -x com.android.systemui 2>/dev/null"
-                });
-                p.waitFor();
+                ShellExec.runSu("killall com.android.systemui 2>/dev/null || pkill -x com.android.systemui 2>/dev/null");
             } catch (Throwable ignored) {
             }
         }, "s23enh-restart-sysui").start();
@@ -1436,10 +1395,7 @@ public class MainActivity extends AppCompatActivity {
         new Thread(() -> {
             boolean ok = false;
             try {
-                Process p = Runtime.getRuntime().exec(new String[]{
-                        "su", "-c", PatchedAppRestarter.buildRootShellScript(plan)
-                });
-                ok = p.waitFor() == 0;
+                ok = ShellExec.runSu(PatchedAppRestarter.buildRootShellScript(plan)) == 0;
             } catch (Throwable ignored) {
             }
             if (ok) {
@@ -1475,30 +1431,54 @@ public class MainActivity extends AppCompatActivity {
         }, "s23enh-restart-apps").start();
     }
 
-    private void mirrorToGlobal(String key, boolean value) {
-        int before = Settings.Global.getInt(getContentResolver(), GLOBAL_PREFIX + key,
-                Integer.MIN_VALUE);
-        if (!SettingsMirror.putBoolean(this, key, value)) {
+    boolean mirrorToGlobal(String key, boolean value) {
+        try {
+            int before = Settings.Global.getInt(getContentResolver(), GLOBAL_PREFIX + key,
+                    Integer.MIN_VALUE);
+            if (before == (value ? 1 : 0)) return true;
+            if (!SettingsMirror.putBoolean(this, key, value)) {
+                warnMirrorFailure();
+                return false;
+            }
+            if (before != Integer.MIN_VALUE) noteRestartTargets(key);
+            return true;
+        } catch (Throwable t) {
             warnMirrorFailure();
+            return false;
         }
-        if (before != Integer.MIN_VALUE && before != (value ? 1 : 0)) noteRestartTargets(key);
     }
 
-    private void mirrorIntToGlobal(String key, int value) {
-        int before = Settings.Global.getInt(getContentResolver(), GLOBAL_PREFIX + key,
-                Integer.MIN_VALUE);
-        if (!SettingsMirror.putInt(this, key, value)) {
+    boolean mirrorIntToGlobal(String key, int value) {
+        try {
+            int before = Settings.Global.getInt(getContentResolver(), GLOBAL_PREFIX + key,
+                    Integer.MIN_VALUE);
+            if (before == value) return true;
+            if (!SettingsMirror.putInt(this, key, value)) {
+                warnMirrorFailure();
+                return false;
+            }
+            if (before != Integer.MIN_VALUE) noteRestartTargets(key);
+            return true;
+        } catch (Throwable t) {
             warnMirrorFailure();
+            return false;
         }
-        if (before != Integer.MIN_VALUE && before != value) noteRestartTargets(key);
     }
 
-    private void mirrorStringToGlobal(String key, String value) {
-        String before = Settings.Global.getString(getContentResolver(), GLOBAL_PREFIX + key);
-        if (!SettingsMirror.putString(this, key, value)) {
+    boolean mirrorStringToGlobal(String key, String value) {
+        try {
+            String before = Settings.Global.getString(getContentResolver(), GLOBAL_PREFIX + key);
+            if (value == null ? before == null : value.equals(before)) return true;
+            if (!SettingsMirror.putString(this, key, value)) {
+                warnMirrorFailure();
+                return false;
+            }
+            if (before != null) noteRestartTargets(key);
+            return true;
+        } catch (Throwable t) {
             warnMirrorFailure();
+            return false;
         }
-        if (before != null && !before.equals(value)) noteRestartTargets(key);
     }
 
     private void syncAllPrefsToGlobal() {
@@ -2367,8 +2347,20 @@ public class MainActivity extends AppCompatActivity {
             sw.setChecked(prefs().getBoolean(key, def));
             sw.setOnPreferenceChangeListener((pref, newVal) -> {
                 boolean checked = Boolean.TRUE.equals(newVal);
+                // Without secure-settings write access the mirror cannot land and the
+                // hooks would never see the change; refuse instead of lying to the user.
+                if (!host().hasWriteSecureSettings()) {
+                    host().showPermissionDialog();
+                    return false;
+                }
+                boolean previous = prefs().getBoolean(key, def);
                 prefs().edit().putBoolean(key, checked).apply();
-                host().mirrorToGlobal(key, checked);
+                if (!host().mirrorToGlobal(key, checked)) {
+                    // Roll back: UI must match what the hooks actually read.
+                    prefs().edit().putBoolean(key, previous).apply();
+                    syncDependencies();
+                    return false;
+                }
                 if (host().systemUiOutdated()) host().markRestartPending();
                 syncDependencies();
                 toast(getString(R.string.toast_saved));
@@ -4187,8 +4179,8 @@ public class MainActivity extends AppCompatActivity {
         private static void runSettingsPutAsync(String namespace, String key, String value) {
             new Thread(() -> {
                 try {
-                    Process p = Runtime.getRuntime().exec(new String[]{"settings", "put", namespace, key, value});
-                    p.waitFor();
+                    ShellExec.runCapture(new String[]{"settings", "put", namespace, key, value},
+                            null, ShellExec.DEFAULT_TIMEOUT_MS);
                 } catch (Throwable ignored) {
                 }
             }, "s23enh-settings-put").start();

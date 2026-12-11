@@ -279,15 +279,7 @@ public final class AppInfoShareHook {
     }
 
     private static java.lang.reflect.Field findField(Class<?> type, String name) {
-        Class<?> c = type;
-        while (c != null) {
-            try {
-                return c.getDeclaredField(name);
-            } catch (NoSuchFieldException ignored) {
-                c = c.getSuperclass();
-            }
-        }
-        return null;
+        return HookEntry.findField(type, name);
     }
 
     private static java.lang.reflect.Method findMethod(Class<?> type, String name) {

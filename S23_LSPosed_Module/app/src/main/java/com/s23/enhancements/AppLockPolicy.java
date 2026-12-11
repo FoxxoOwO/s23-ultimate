@@ -5,8 +5,10 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Pure-Java state machine and preference helpers for App Lock.
@@ -31,6 +33,53 @@ public final class AppLockPolicy {
 
     static final String SELF_PACKAGE = "com.s23.enhancements";
     private static final long PROMPT_DEBOUNCE_MS = 1500L;
+
+    /** How long a minted remove-lock nonce stays valid. */
+    public static final long REMOVE_NONCE_TTL_MS = 60_000L;
+
+    // Pending remove-lock nonces, minted by the provider for the launcher hook and
+    // consumed by AppLockActivity in this (the module app's) process. Any registered
+    // nonce is single-use; entries expire after REMOVE_NONCE_TTL_MS.
+    private static final Map<String, RemoveNonce> REMOVE_NONCES = new ConcurrentHashMap<>();
+
+    private static final class RemoveNonce {
+        final String pkg;
+        final long expiresAtMs;
+
+        RemoveNonce(String pkg, long expiresAtMs) {
+            this.pkg = pkg;
+            this.expiresAtMs = expiresAtMs;
+        }
+    }
+
+    /** Mint a single-use nonce that allows one remove-lock prompt for {@code pkg}. */
+    public static String mintRemoveNonce(String pkg) {
+        return mintRemoveNonce(pkg, System.currentTimeMillis());
+    }
+
+    static String mintRemoveNonce(String pkg, long nowMs) {
+        if (!canLockPackage(pkg)) return null;
+        purgeRemoveNonces(nowMs);
+        String nonce = UUID.randomUUID().toString();
+        REMOVE_NONCES.put(nonce, new RemoveNonce(pkg, nowMs + REMOVE_NONCE_TTL_MS));
+        return nonce;
+    }
+
+    /** Consume a remove-lock nonce; true only the first time, for the right package. */
+    public static boolean consumeRemoveNonce(String pkg, String nonce) {
+        return consumeRemoveNonce(pkg, nonce, System.currentTimeMillis());
+    }
+
+    static boolean consumeRemoveNonce(String pkg, String nonce, long nowMs) {
+        if (pkg == null || nonce == null || nonce.isEmpty()) return false;
+        RemoveNonce entry = REMOVE_NONCES.remove(nonce);
+        if (entry == null) return false;
+        return entry.expiresAtMs >= nowMs && pkg.equals(entry.pkg);
+    }
+
+    private static void purgeRemoveNonces(long nowMs) {
+        REMOVE_NONCES.entrySet().removeIf(e -> e.getValue().expiresAtMs < nowMs);
+    }
 
     private static final Set<String> TRANSIENT_PACKAGES = Collections.unmodifiableSet(
             new HashSet<>(Arrays.asList(
