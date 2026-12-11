@@ -243,6 +243,8 @@
     <string name="toast_adb_address_unavailable">ADB TCP adresa není dostupná</string>
     <string name="title_telemetry">Zakázat telemetrii</string>
     <string name="desc_telemetry">Zastaví odesílání záznamů o pádech a diagnostických hlášení systému.</string>
+    <string name="title_settings_home_row">Řádek S23 Enhancer v Nastavení</string>
+    <string name="desc_settings_home_row">Přidá zástupce S23 Enhancer na domovskou obrazovku Nastavení, mezi kartu účtu Samsung a Záruku a péči.</string>
     <string name="title_app_info_details">Název balíčku a datum instalace v Informacích o aplikaci</string>
     <string name="desc_app_info_details">Zobrazí název balíčku (klepnutím zkopírujete) a datum instalace/aktualizace v Nastavení &gt; Aplikace &gt; Informace o aplikaci.</string>
     <string name="title_app_language_all_apps">Volba jazyka u každé aplikace</string>

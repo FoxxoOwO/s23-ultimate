@@ -1655,6 +1655,7 @@ public class HookEntry extends XposedModule {
         hookAppInfoDetails(cl);
         hookFingerprintImproveAccuracy(cl);
         hookAiNetworkGuardVisibility(cl);
+        SettingsHomeRowHook.install(this, cl);
     }
 
     /** Ensures AI Network Guard stays visible in Intelligent Wi-Fi Connectivity Labs. */
