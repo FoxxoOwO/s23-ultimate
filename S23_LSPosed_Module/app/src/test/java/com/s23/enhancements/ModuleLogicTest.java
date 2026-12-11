@@ -907,14 +907,14 @@ public class ModuleLogicTest {
                 new AdbEndpointHelper.InterfaceIpv4("lo", "127.0.0.1"),
                 new AdbEndpointHelper.InterfaceIpv4("wlan0", "169.254.1.2"),
                 new AdbEndpointHelper.InterfaceIpv4("eth0", "198.51.100.5"),
-                new AdbEndpointHelper.InterfaceIpv4("wlan0", "192.168.1.42"),
+                new AdbEndpointHelper.InterfaceIpv4("wlan0", "172.16.5.42"),
                 new AdbEndpointHelper.InterfaceIpv4("tun0", "192.0.2.10")
         );
         assertEquals("192.0.2.10", AdbEndpointHelper.selectBestIpv4(candidates));
-        assertEquals("192.168.1.42", AdbEndpointHelper.selectBestIpv4(Arrays.asList(
+        assertEquals("172.16.5.42", AdbEndpointHelper.selectBestIpv4(Arrays.asList(
                 new AdbEndpointHelper.InterfaceIpv4("rmnet_data0", "10.0.0.5"),
                 new AdbEndpointHelper.InterfaceIpv4("eth0", "198.51.100.5"),
-                new AdbEndpointHelper.InterfaceIpv4("wlan0", "192.168.1.42")
+                new AdbEndpointHelper.InterfaceIpv4("wlan0", "172.16.5.42")
         )));
         assertNull(AdbEndpointHelper.selectBestIpv4(Arrays.asList(
                 new AdbEndpointHelper.InterfaceIpv4("lo", "127.0.0.1"),
