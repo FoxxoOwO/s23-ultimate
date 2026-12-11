@@ -2,6 +2,20 @@
 
 All notable changes to **S23 Enhancer** are documented in this file.
 
+## [4.6] - 2026-12-11
+
+### Changed
+- `versionCode 48`, `versionName "4.6"`.
+
+### Added
+- **AI natural-language Settings search** (`pref_settings_search_ai`): searching Settings in your own words ("my eyes are tired") also asks the configured AI API which settings match and adds them to the results. The stock semantic task never runs on the S23 (`Rune.supportInAppAssist()` gate), so the module forces it and ranks the `prefs_index` corpus (screens first, then entries) through the AI API; results are materialised through the stock internal-index lookup. Requires the AI API key and network; experimental.
+- **Motion Photo extras** (`pref_camera_motion_photo_extras`): forces the five motion-photo device-feature tags Samsung gates behind floating features the S23 does not ship, unlocking the AUTO trim mode (OFF/AUTO/ON instead of a plain toggle), motion capture range (before/after shutter), shutter-sound type and timing settings, and VDIS info for the motion clip. Camera restart applies.
+- **aptX HD audio** (`pref_aptx_hd`): enables the aptX HD Bluetooth codec Samsung disables (48 kHz / 24-bit) by patching one byte in the phone's own `libbluetooth_jni.so` (exact MD5 for S918BXXSAGZK4), bind-mounting the patched copy, adding `aptx_hd` to the A2DP offload capability and restarting zygote through the Apply flow. Ported from s23-ultra-tweaks #50; select aptX HD in Developer options with an aptX HD device (Separate app sound must be off for hardware offload).
+
+### Fixed
+- **Restart requirement audit**: the Vulkan renderer switch now correctly queues a zygote restart (the renderer prop is read at process start), the AOD clock switches only need the lockscreen packages restarted instead of all of zygote, and per-call-read switches (Wi-Fi passwords, app-info details, fingerprint accuracy, lockscreen charging info/widgets, recents actions, Galaxy Store ads, Quick Share, one-hand black background) no longer ask for an unnecessary restart.
+- **aptX HD flow**: enabling/disabling now goes through the standard Apply → confirmation → zygote restart flow instead of restarting zygote on toggle/app open (which looped), mount detection no longer stacks duplicate bind mounts, and the capability property can no longer be truncated.
+
 ## [4.5] - 2026-12-11
 
 ### Changed
