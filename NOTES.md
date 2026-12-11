@@ -477,6 +477,7 @@ Tato sekce je vědomě „seznamem vad“. Slouží k tomu, aby se žádná zji�
 | No-root warning toast | Přidán v #14, vrácen v #15 – uživatele zbytečně znervózňoval. | 2026-11-28 |
 | Ruční AAPT2/D8 build pipeline | Nahrazen Gradlem v 2.3; `d8 --min-api 31` neodpovídá `minSdk 30`. Starý postup v sekci 6 je historie. | 2026-11-25 |
 | `PrefProvider` ContentProvider | Odstraněn v 2.8 kvůli bezpečnosti; CI nyní jeho návrat zakazuje. Jediný kanál je `Settings.Global`. | 2026-11-27 |
+| **Vypnutí Now Bar média + návrat starého media playeru** | ❌ Mrtvý konec (2026-12-11): dvě slabiky dobrá zpráva neplatí – vypnout chip šlo (Settings.System `key_now_bar_servicebox_music=0`, `SettingsHelper.isMediaOngoingAllowed()`), ale návrat starého media playeru nešel: brána `media_controls_lock_screen=1` neexistuje cestou `MediaCarouselController`/`KeyguardMediaController` ani přes `Neo`-proces, klasický carousel na zamykací obrazovce se neobjevil; AOD cestu malují `com.samsung.android.app.aodservice`/`dressroom`, floating-feature přepínač pro Now Bar na S23U neexistuje. Prototyp `NowBarMediaHook` kompletně vrácen, nastavení na zařízení obnoveno. | 2026-12-11 |
 
 ---
 
@@ -1340,3 +1341,20 @@ Rozsah: `git diff v3.3` (9 tracked souborů, +499/−11) + 7 nových Java tříd
 - **Doplňky:** klíče v `ALL_KEYS` (OTA) / `LOCAL_STRING_KEYS` (datum) + `defaultFor`/`defaultStringFor` v `MainActivity`, řetězce `title_sys_disable_ota_updates`/`desc_sys_disable_ota_updates`/`toast_sys_ota_*`/`row_sys_date_format`/`desc_sys_date_format`/`date_format_system`/`toast_date_format_fail` v `values` i `values-cs`, test `ModuleLogicTest` 107 → 109 klíčů, CHANGELOG `[Unreleased]` (anglicky).
 - **Ověření:** `:app:testDebugUnitTest` + `:app:assembleRelease` prošly 2026-12-11 (JDK 25), release APK nainstalován na SM-S918B (`adb install -r` Success). Ruční ověření přepínačů na zařízení (toast + skutečné zakázání balíčků / změna `date_format`) zatím neproběhlo.
 - **Představovaná rizika:** bez rootu ani Shizuku přepínač jen zobrazí toast o selhání (stav v prefs se zapíše před pokusem o aplikaci – při příštím spuštění se OTA znovu neaplikuje automaticky, ruční přepnutí znovu zkusí); `pm disable-user` na systémových balíčcích může na některých buildech vyžadovat root a selhat i přes Shizuku shell.
+
+
+---
+
+## 53. Now Bar vypnutí média + návrat starého media playeru – mrtvý konec (2026-12-11)
+
+- **Zadání:** „Přidej možnost vypnout Now Bar a vrátit starý media player" (10. 12.).
+- **Výsledek:** ❌ **Nefunguje / mrtvý konec.** Do modulu se žádný přepínač nedostal; prototyp byl kompletně vrácen a nastavení na zařízení obnoveno do stock stavu ještě před uzavřením tohoto záznamu.
+- **Co fungovalo (ale samo o sobě nestačilo):**
+  - Vypnutí media chipu v status baru: `Settings.System[key_now_bar_servicebox_music] = 0` – čteno `SettingsHelper#isMediaOngoingAllowed()` (`INDEX_MEDIA_ONGOING`, SYSTEM/INT default `1`). Chování se projevilo živě (SettingsHelper nastavuje posluchač), později ověřeno živým dumpом: text „Collapsed" zmizel.
+  - `Settings.Secure[media_controls_lock_screen] = 1` se přes `MediaCarouselController`/`MediaPipelineRepository` jen přečte; přepínání hodnoty nic nezměnilo – na zamykací obrazovce se klasický media carousel neobjevil. Stejný výsledek i přes Neo-proces, přes který část cesty měla vést. `Klíč` sám je jen podmínkou pro zobrazení, ne voličem starého AOSP playeru.
+- **Proč to nejde:**
+  - Na One UI 9 je lockscreen media cesta přestavěná (Compose `KeyguardMediaViewModel`, `MediaElementProvider`/`MediaCarouselElement`); starý AOSP `MediaCarouselController`/`KeyguardMediaController` buď není na této cestě vůbec nasazen, nebo je jeho viditelnost odvozená jinak. Žádné nastavení ani floating-feature flag (`SEC_FLOATING_FEATURE_*`, `NotiRune`, `LsRune`) pro „klasický media player" na S23U v `floating_feature.xml` neexistuje – ověřeno grepem (`SEC_FLOATING_FEATURE_FRAMEWORK_CONFIG_NOW_NUDGE_VERSION` je jediný nalezený „now" klíč a jen určuje verzi Now nudge), žádný `ScRune`/`LsRune` media flag také neexistuje.
+  - Now Bar karty na AOD kreslí `aodservice` (`nowbar_card_container`, `prefsShowNowbar`), tedy proces mimo SystemUI – i kdyby chip v status baru šlo vypnout přes SystemUI hook, AOD cesta by zůstala. `now_bar_aod_enabled` (Settings.System) ovlivňuje jen AOD zaškrtávací pole, ne status-bar chip.
+- **Prototyp a revert:** rozšíření v `NowBarMediaHook.java` (hook `SettingsHelper#isMediaOngoingAllowed` + zápisy obou klíčů) bylo smazáno, pref klíče, řetězce, `RestartRequirements` položky i testy vráceny; žádný commit/PR nevznikl. Na zařízení: `key_now_bar_servicebox_music` `0 → 1`, `now_bar_aod_enabled` `0 → 1`, `media_controls_lock_screen` už byl stock `1` (nedotčen), globální `s23enh_nowbar_*` a obě zrcadla prefů smazána, SystemUI PID se nezměnil (SettingsHelper změny pozoruje živě, `killall` nebyl potřeba).
+- **Závěr:** nezkoušet znovu bez nové cesty (např. nového Samsung flagu v budoucím firmwaru). Pokud se někdy vrátí požadavek „starý media player", musí se nejdřív najít skutečná brána v Compose cestě (`KeyguardMediaViewModel`/`MediaCarouselInteractor`), ne nastavení výše.
+
