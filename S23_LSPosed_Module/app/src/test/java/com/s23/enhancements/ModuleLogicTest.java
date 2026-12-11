@@ -852,7 +852,6 @@ public class ModuleLogicTest {
         Set<String> internalOnly = new HashSet<>(Arrays.asList(
                 PrefKeys.AI_API_KEY,
                 PrefKeys.AI_TEST_RESULT,
-                PrefKeys.APP_AUTO_UPDATE,
                 PrefKeys.APP_LAST_UPDATE_CHECK_MS,
                 PrefKeys.PERMISSIONS_WARNED,
                 PrefKeys.SB_LONG_PREFIX,

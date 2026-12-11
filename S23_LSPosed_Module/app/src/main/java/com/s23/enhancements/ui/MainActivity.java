@@ -1559,7 +1559,9 @@ public class MainActivity extends AppCompatActivity {
     }
 
     public static Set<String> exportableBooleanKeys() {
-        return new LinkedHashSet<>(Arrays.asList(ALL_KEYS));
+        Set<String> keys = new LinkedHashSet<>(Arrays.asList(ALL_KEYS));
+        keys.add(KEY_AUTO_UPDATE);
+        return keys;
     }
 
     public static Set<String> exportableIntKeys() {
@@ -1874,7 +1876,6 @@ public class MainActivity extends AppCompatActivity {
                 }
 
                 Set<String> booleans = exportableBooleanKeys();
-                booleans.add(KEY_AUTO_UPDATE);
                 Set<String> ints = exportableIntKeys();
                 Set<String> strings = exportableStringKeys();
                 Map<String, Object> validated = SettingsImportValidator.validate(
@@ -1918,6 +1919,22 @@ public class MainActivity extends AppCompatActivity {
                     host().applyAodClock(
                             prefs().getBoolean(KEY_LOCKSCREEN_AOD_CLOCK, false),
                             prefs().getBoolean(KEY_LOCKSCREEN_AOD_CLOCK_WALLPAPER, false));
+                }
+                if (validated.containsKey(KEY_NETWORK_MODE_UNLOCK)) {
+                    host().applyNetworkModeUnlock(
+                            (Boolean) validated.get(KEY_NETWORK_MODE_UNLOCK));
+                }
+                if (validated.containsKey(KEY_WIFI_HOTSPOT_6GHZ)) {
+                    host().applyHotspot6Ghz(
+                            (Boolean) validated.get(KEY_WIFI_HOTSPOT_6GHZ));
+                }
+                if (validated.containsKey(KEY_SYSTEM_DISABLE_OTA_UPDATES)) {
+                    host().applyOtaUpdatesDisabled(
+                            (Boolean) validated.get(KEY_SYSTEM_DISABLE_OTA_UPDATES));
+                }
+                if (validated.containsKey(KEY_SYSTEM_DATE_FORMAT)) {
+                    host().applyDateFormat(
+                            (String) validated.get(KEY_SYSTEM_DATE_FORMAT));
                 }
                 host().refreshRestartFab();
                 toast(getString(R.string.toast_settings_imported));

@@ -9,6 +9,9 @@ All notable changes to **S23 Enhancer** are documented in this file.
 - **Disable system (firmware) updates** (`pref_system_disable_ota_updates`): disables Samsung's OTA updater packages (`com.samsung.android.app.updatecenter` + `com.sec.android.soagent`) via root or the Shizuku grant service, so firmware updates are neither checked nor downloaded; turning the switch off re-enables them.
 - **System-wide date format** (`pref_system_date_format`): picker for the `Settings.System` `date_format` key (system default, `dd.MM.yyyy`, `dd/MM/yyyy`, `MM/dd/yyyy`, `yyyy-MM-dd`), written directly by the companion app with a root fallback.
 
+### Fixed
+- **Settings backup round-trip**: the auto-update switch is now exported (it imported before), and import re-applies the side effects of the hotspot 6 GHz, network-mode unlock, OTA disable and date format switches instead of only mirroring the preference.
+
 ## [4.4] - 2026-12-09
 
 ### Changed
