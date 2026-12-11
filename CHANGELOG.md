@@ -2,7 +2,10 @@
 
 All notable changes to **S23 Enhancer** are documented in this file.
 
-## [Unreleased]
+## [4.5] - 2026-12-11
+
+### Changed
+- `versionCode 47`, `versionName "4.5"`.
 
 ### Added
 - **S23 Enhancer row in Settings home** (`pref_system_settings_home_row`): opt-in shortcut placed between the Samsung account card and *Warranty and care* on Samsung Settings' home screen.
