@@ -14,6 +14,7 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -23,6 +24,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * EXPERIMENTAL: natural-language Settings search backed by the user's AI API.
@@ -66,19 +68,39 @@ public final class SettingsSearchAiBridge {
     private static final String ACTIVITY_CLS =
             "com.android.settings.intelligence.search.SearchActivity";
 
+    private static final class Corpus {
+        final Map<String, Entry> byKey;
+        final Map<String, List<Entry>> byScreen;
+        final String screenText;
+        final Map<String, String> screenByLower;
+
+        Corpus(Map<String, Entry> byKey, Map<String, List<Entry>> byScreen,
+               String screenText, Map<String, String> screenByLower) {
+            this.byKey = byKey;
+            this.byScreen = byScreen;
+            this.screenText = screenText;
+            this.screenByLower = screenByLower;
+        }
+    }
+
+    private static final class QueryStamp {
+        final String query;
+        final long timeMs;
+
+        QueryStamp(String query, long timeMs) {
+            this.query = query;
+            this.timeMs = timeMs;
+        }
+    }
+
     private static Class<?> sTaskCls;
     private static ClassLoader sCl;
     private static volatile HookEntry sEntry;
     private static volatile boolean sActivityHookRegistered;
     private static volatile Context sActivityContext;
 
-    private static volatile Map<String, Entry> sByKey;
-    private static volatile String sCorpusText;
-    private static volatile Map<String, List<Entry>> sByScreen;
-    private static volatile String sScreenText;
-    private static volatile Map<String, String> sScreenByLower;
-    private static volatile String sLastQuery;
-    private static volatile long sLastChangeMs;
+    private static volatile Corpus sCorpus;
+    private static final AtomicReference<QueryStamp> sLastStamp = new AtomicReference<>();
     private static final ConcurrentHashMap<String, List<String>> sRankCache =
             new ConcurrentHashMap<>();
 
@@ -114,7 +136,11 @@ public final class SettingsSearchAiBridge {
     /** The package-ready classloader may not be the one the search UI classes were loaded by;
      * if it differs, re-register the query hook through the activity's loader. */
     private static void registerFromActivity(Object activity) {
-        if (activity instanceof Context) sActivityContext = (Context) activity;
+        if (activity instanceof Context) {
+            Context ctx = (Context) activity;
+            Context appCtx = ctx.getApplicationContext();
+            sActivityContext = appCtx != null ? appCtx : ctx;
+        }
         if (activity == null || sActivityHookRegistered || sEntry == null) return;
         synchronized (SettingsSearchAiBridge.class) {
             if (sActivityHookRegistered) return;
@@ -123,6 +149,8 @@ public final class SettingsSearchAiBridge {
                 Class<?> taskCls2 = actCl.loadClass(TASK_CLS);
                 if (taskCls2 != sTaskCls) {
                     sEntry.hookAllMethods(taskCls2, "query", makeQueryHooker());
+                    sTaskCls = taskCls2;
+                    sCl = actCl;
                 }
                 sActivityHookRegistered = true;
             } catch (Throwable t) {
@@ -208,15 +236,17 @@ public final class SettingsSearchAiBridge {
         String query = ((String) queryObj).trim();
         if (query.length() < 8) return stockObj;
 
-        sLastQuery = query;
-        sLastChangeMs = System.currentTimeMillis();
+        long now = System.currentTimeMillis();
+        sLastStamp.set(new QueryStamp(query, now));
 
         List<String> keys = sRankCache.get(query);
         if (keys == null) {
             // Debounce: only spend an AI call once typing has been quiet for a bit and this
             // query is still the latest one; superseded intermediate queries return stock.
-            while (System.currentTimeMillis() - sLastChangeMs < 600) {
-                if (!query.equals(sLastQuery)) return stockObj;
+            while (true) {
+                QueryStamp latest = sLastStamp.get();
+                if (latest == null || !query.equals(latest.query)) return stockObj;
+                if (System.currentTimeMillis() - latest.timeMs >= 600) break;
                 try {
                     Thread.sleep(100);
                 } catch (InterruptedException e) {
@@ -224,15 +254,20 @@ public final class SettingsSearchAiBridge {
                     return stockObj;
                 }
             }
-            if (!query.equals(sLastQuery)) return stockObj;
+            QueryStamp latest = sLastStamp.get();
+            if (latest == null || !query.equals(latest.query)) return stockObj;
             keys = aiRank(ctx, query);
             if (keys == null) return stockObj;
-            if (sRankCache.size() > 64) sRankCache.clear();
+            if (sRankCache.size() >= 64) {
+                sRankCache.clear();
+            }
             sRankCache.put(query, keys);
         }
-        if (keys.isEmpty() || sByKey == null) return stockObj;
+        Corpus corpus = sCorpus;
+        if (keys.isEmpty() || corpus == null) return stockObj;
 
-        Class<?> sseCls = sCl.loadClass(SSE_RESULT_CLS);
+        ClassLoader taskCl = self.getClass().getClassLoader();
+        Class<?> sseCls = taskCl.loadClass(SSE_RESULT_CLS);
         Constructor<?> ctor = sseCls.getDeclaredConstructor(String.class, String.class,
                 String.class, Float.TYPE, Integer.TYPE, Integer.TYPE, String.class);
         ctor.setAccessible(true);
@@ -240,7 +275,7 @@ public final class SettingsSearchAiBridge {
         Map<String, Integer> orderByKey = new HashMap<>();
         int order = 0;
         for (String key : keys) {
-            Entry e = sByKey.get(key);
+            Entry e = corpus.byKey.get(key);
             if (e == null) continue;
             float score = 1.0f - order * 0.1f;
             fake.add(ctor.newInstance(e.key, e.authority, query, score, keys.size(), order, e.key));
@@ -250,7 +285,7 @@ public final class SettingsSearchAiBridge {
         }
         if (fake.isEmpty()) return stockObj;
 
-        Method internal = sTaskCls.getMethod("queryInternalIndexData", String.class, List.class);
+        Method internal = self.getClass().getMethod("queryInternalIndexData", String.class, List.class);
         internal.setAccessible(true);
         Object extraObj = internal.invoke(self, TABLE, fake);
         if (!(extraObj instanceof Set) || ((Set<?>) extraObj).isEmpty()) {
@@ -268,12 +303,14 @@ public final class SettingsSearchAiBridge {
 
         Set<String> seen = new HashSet<>();
         for (Object r : (List<?>) stockObj) {
-            seen.add(idOf(r));
+            String id = idOf(r);
+            if (id != null) seen.add(id);
         }
         List<Object> out = new ArrayList<>();
         int added = 0;
         for (Object r : extra) {
-            if (seen.add(idOf(r))) {
+            String id = idOf(r);
+            if (id == null || seen.add(id)) {
                 out.add(r);
                 added++;
             }
@@ -285,8 +322,10 @@ public final class SettingsSearchAiBridge {
     }
 
     private static String idOf(Object searchResult) {
-        return String.valueOf(getFieldValueQuiet(searchResult, "dataKey")) + "|"
-                + String.valueOf(getFieldValueQuiet(searchResult, "authority"));
+        Object key = getFieldValueQuiet(searchResult, "dataKey");
+        Object auth = getFieldValueQuiet(searchResult, "authority");
+        if (key == null && auth == null) return null;
+        return String.valueOf(key) + "|" + String.valueOf(auth);
     }
 
     private static String completeWithRetry(Context ctx, String prompt, String userText) {
@@ -334,7 +373,8 @@ public final class SettingsSearchAiBridge {
      * Empty list = no match, null = failed.
      */
     private static List<String> aiRank(Context ctx, String query) {
-        if (!ensureCorpus(ctx)) return null;
+        Corpus corpus = ensureCorpus(ctx);
+        if (corpus == null) return null;
 
         String screenPrompt = "You pick Samsung phone Settings screens for a natural-language "
                 + "settings search. The user describes what they want in their own words, often "
@@ -343,7 +383,7 @@ public final class SettingsSearchAiBridge {
                 + "user's need. Return ONLY a JSON array of screen names exactly as listed, "
                 + "best first. Return [] when nothing fits. No explanation, no markdown.";
         String resp1 = completeWithRetry(ctx, screenPrompt,
-                "User query: " + query + "\n\nSettings screens:\n" + sScreenText);
+                "User query: " + query + "\n\nSettings screens:\n" + corpus.screenText);
         if (resp1 == null) return null;
         List<String> screenNames = parseStringArray(resp1);
         if (screenNames == null) return null;
@@ -351,9 +391,9 @@ public final class SettingsSearchAiBridge {
         StringBuilder listed = new StringBuilder();
         int gathered = 0;
         for (String name : screenNames) {
-            String canonical = sScreenByLower.get(name.toLowerCase(Locale.ROOT));
+            String canonical = corpus.screenByLower.get(name.toLowerCase(Locale.ROOT));
             if (canonical == null) continue;
-            List<Entry> entries = sByScreen.get(canonical);
+            List<Entry> entries = corpus.byScreen.get(canonical);
             if (entries == null) continue;
             for (Entry e : entries) {
                 if (gathered >= 150) break;
@@ -373,17 +413,19 @@ public final class SettingsSearchAiBridge {
         List<String> keys = new ArrayList<>();
         for (String k : raw) {
             if (keys.size() >= MAX_RESULTS) break;
-            if (sByKey.containsKey(k) && !keys.contains(k)) keys.add(k);
+            if (corpus.byKey.containsKey(k) && !keys.contains(k)) keys.add(k);
         }
         return keys;
     }
 
-    private static boolean ensureCorpus(Context ctx) {
-        if (sCorpusText != null) return true;
+    private static Corpus ensureCorpus(Context ctx) {
+        Corpus existing = sCorpus;
+        if (existing != null) return existing;
         synchronized (SettingsSearchAiBridge.class) {
-            if (sCorpusText != null) return true;
+            if (sCorpus != null) return sCorpus;
             try {
-                Class<?> helperCls = sCl.loadClass(INDEX_HELPER_CLS);
+                ClassLoader cl = sCl != null ? sCl : ctx.getClassLoader();
+                Class<?> helperCls = cl.loadClass(INDEX_HELPER_CLS);
                 Method getInstance = helperCls.getDeclaredMethod("getInstance", Context.class);
                 getInstance.setAccessible(true);
                 Object helper = getInstance.invoke(null, ctx);
@@ -396,7 +438,7 @@ public final class SettingsSearchAiBridge {
                 Map<String, Entry> byKey = new HashMap<>();
                 Map<String, List<Entry>> byScreen = new LinkedHashMap<>();
                 Map<String, String> screenByLower = new HashMap<>();
-                StringBuilder text = new StringBuilder();
+                int corpusChars = 0;
                 StringBuilder screenText = new StringBuilder();
                 Cursor c = db.query(TABLE, cols, "enabled = 1", null, null, null, null);
                 try {
@@ -425,28 +467,29 @@ public final class SettingsSearchAiBridge {
                             }
                             list.add(entry);
                         }
-                        text.append(line).append('\n');
+                        corpusChars += line.length() + 1;
                         n++;
                     }
                     if (n == 0) {
                         Log.w(TAG, "Settings AI search: prefs_index corpus is empty");
-                        return false;
+                        return null;
                     }
-                    sByKey = byKey;
-                    sCorpusText = text.toString();
-                    sByScreen = byScreen;
-                    sScreenText = screenText.toString();
-                    sScreenByLower = screenByLower;
+                    Corpus built = new Corpus(
+                            Collections.unmodifiableMap(byKey),
+                            Collections.unmodifiableMap(byScreen),
+                            screenText.toString(),
+                            Collections.unmodifiableMap(screenByLower));
+                    sCorpus = built;
                     Log.i(TAG, "Settings AI search corpus: " + n + " entries, "
                             + byScreen.size() + " screens, "
-                            + sCorpusText.length() + " chars");
-                    return true;
+                            + corpusChars + " chars");
+                    return built;
                 } finally {
                     c.close();
                 }
             } catch (Throwable t) {
                 Log.w(TAG, "Settings AI search corpus build failed: " + t.getMessage());
-                return false;
+                return null;
             }
         }
     }

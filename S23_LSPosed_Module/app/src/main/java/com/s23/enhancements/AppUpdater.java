@@ -103,31 +103,42 @@ public final class AppUpdater {
         if (!sChecking.compareAndSet(false, true)) {
             return;
         }
-        final String currentVer = getCurrentVersion(activity);
+        final java.lang.ref.WeakReference<Activity> activityRef =
+                new java.lang.ref.WeakReference<>(activity);
+        final Context appCtx = activity.getApplicationContext();
+        final String currentVer = getCurrentVersion(appCtx);
         new Thread(() -> {
             try {
                 ReleaseInfo info = fetchLatest(currentVer);
                 if (prefs != null) {
                     prefs.edit().putLong(KEY_LAST_CHECK_MS, System.currentTimeMillis()).apply();
                 }
-                if (activity.isFinishing() || activity.isDestroyed()) return;
+                Activity act = activityRef.get();
+                if (act == null || act.isFinishing() || act.isDestroyed()) return;
                 if (isNewerVersion(info.tag, currentVer)) {
-                    activity.runOnUiThread(() -> {
-                        if (!activity.isFinishing() && !activity.isDestroyed()) {
-                            promptUpdate(activity, info);
+                    act.runOnUiThread(() -> {
+                        Activity ui = activityRef.get();
+                        if (ui != null && !ui.isFinishing() && !ui.isDestroyed()) {
+                            promptUpdate(ui, info);
                         }
                     });
                 } else if (userInitiated) {
-                    activity.runOnUiThread(() -> Toast.makeText(activity,
-                            activity.getString(R.string.update_up_to_date, currentVer),
-                            Toast.LENGTH_SHORT).show());
+                    act.runOnUiThread(() -> {
+                        Activity ui = activityRef.get();
+                        if (ui != null && !ui.isFinishing() && !ui.isDestroyed()) {
+                            Toast.makeText(appCtx,
+                                    appCtx.getString(R.string.update_up_to_date, currentVer),
+                                    Toast.LENGTH_SHORT).show();
+                        }
+                    });
                 }
             } catch (Throwable t) {
                 Log.w(TAG, "Update check failed: " + t.getMessage());
-                if (userInitiated && !activity.isFinishing() && !activity.isDestroyed()) {
+                Activity act = activityRef.get();
+                if (userInitiated && act != null && !act.isFinishing() && !act.isDestroyed()) {
                     String msg = t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName();
-                    activity.runOnUiThread(() -> Toast.makeText(activity,
-                            activity.getString(R.string.update_failed, msg),
+                    act.runOnUiThread(() -> Toast.makeText(appCtx,
+                            appCtx.getString(R.string.update_failed, msg),
                             Toast.LENGTH_LONG).show());
                 }
             } finally {
@@ -138,17 +149,19 @@ public final class AppUpdater {
 
     private static ReleaseInfo fetchLatest(String currentVer) throws Exception {
         HttpsURLConnection conn = (HttpsURLConnection) new URL(LATEST_RELEASE_URL).openConnection();
-        conn.setConnectTimeout(TIMEOUT_MS);
-        conn.setReadTimeout(TIMEOUT_MS);
-        conn.setRequestProperty("Accept", "application/vnd.github+json");
-        conn.setRequestProperty("User-Agent", "S23Enhancer/" + currentVer);
-        int code = conn.getResponseCode();
-        if (code != HttpURLConnection.HTTP_OK) {
-            throw new IllegalStateException("HTTP " + code);
-        }
         String raw;
-        try (InputStream in = conn.getInputStream()) {
-            raw = decodeBounded(readBounded(in, MAX_JSON_BYTES), StandardCharsets.UTF_8);
+        try {
+            conn.setConnectTimeout(TIMEOUT_MS);
+            conn.setReadTimeout(TIMEOUT_MS);
+            conn.setRequestProperty("Accept", "application/vnd.github+json");
+            conn.setRequestProperty("User-Agent", "S23Enhancer/" + currentVer);
+            int code = conn.getResponseCode();
+            if (code != HttpURLConnection.HTTP_OK) {
+                throw new IllegalStateException("HTTP " + code);
+            }
+            try (InputStream in = conn.getInputStream()) {
+                raw = decodeBounded(readBounded(in, MAX_JSON_BYTES), StandardCharsets.UTF_8);
+            }
         } finally {
             conn.disconnect();
         }
@@ -270,6 +283,10 @@ public final class AppUpdater {
 
         Toast.makeText(activity, R.string.update_downloading, Toast.LENGTH_SHORT).show();
         final Context appCtx = activity.getApplicationContext();
+        final java.lang.ref.WeakReference<Activity> activityRef =
+                new java.lang.ref.WeakReference<>(activity);
+        final android.os.Handler mainHandler =
+                new android.os.Handler(android.os.Looper.getMainLooper());
         final String currentVer = getCurrentVersion(appCtx);
 
         new Thread(() -> {
@@ -355,9 +372,10 @@ public final class AppUpdater {
                     session.fsync(out);
                 }
 
-                if (!activity.isFinishing() && !activity.isDestroyed()) {
-                    activity.runOnUiThread(() -> Toast.makeText(
-                            activity, R.string.update_installing, Toast.LENGTH_SHORT).show());
+                Activity act = activityRef.get();
+                if (act != null && !act.isFinishing() && !act.isDestroyed()) {
+                    mainHandler.post(() -> Toast.makeText(
+                            appCtx, R.string.update_installing, Toast.LENGTH_SHORT).show());
                 }
 
                 Intent callback = new Intent(appCtx, UpdateInstallReceiver.class);
@@ -373,14 +391,21 @@ public final class AppUpdater {
                     } catch (Throwable ignored) {
                     }
                 }
-                if (!activity.isFinishing() && !activity.isDestroyed()) {
+                Activity act = activityRef.get();
+                if (act != null && !act.isFinishing() && !act.isDestroyed()) {
                     String msg = t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName();
-                    activity.runOnUiThread(() -> Toast.makeText(activity,
-                            activity.getString(R.string.update_failed, msg),
+                    mainHandler.post(() -> Toast.makeText(appCtx,
+                            appCtx.getString(R.string.update_failed, msg),
                             Toast.LENGTH_LONG).show());
                 }
             } finally {
                 sDownloading.set(false);
+                if (session != null) {
+                    try {
+                        session.close();
+                    } catch (Throwable ignored) {
+                    }
+                }
                 if (conn != null) conn.disconnect();
                 if (apkFile.exists() && !apkFile.delete()) {
                     Log.w(TAG, "Could not delete temporary update APK");

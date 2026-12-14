@@ -506,7 +506,29 @@ public class ModuleLogicTest {
 
         LocalSummaryProvider.CallerLookup myFiles =
                 pkg -> "com.sec.android.app.myfiles".equals(pkg);
-        assertTrue(LocalSummaryProvider.callerAllowed("anything", 10103, 10101, myFiles));
+        assertTrue(LocalSummaryProvider.callerAllowed(
+                LocalSummaryProvider.METHOD_GET_SCS, 10103, 10101, myFiles));
+        assertTrue(LocalSummaryProvider.callerAllowed(
+                LocalSummaryProvider.METHOD_SUMMARIZE_AI, 10103, 10101, myFiles));
+        assertTrue(LocalSummaryProvider.callerAllowed(
+                LocalSummaryProvider.METHOD_AI_COMPLETE, 10103, 10101, myFiles));
+        assertTrue(LocalSummaryProvider.callerAllowed("summarize", 10103, 10101, myFiles));
+        assertTrue(LocalSummaryProvider.callerAllowed("status", 10103, 10101, myFiles));
+        assertFalse(LocalSummaryProvider.callerAllowed(
+                LocalSummaryProvider.METHOD_PUT_SCS, 10103, 10101, myFiles));
+        assertFalse(LocalSummaryProvider.callerAllowed(
+                LocalSummaryProvider.METHOD_ADD_APPLOCK, 10103, 10101, myFiles));
+        assertFalse(LocalSummaryProvider.callerAllowed(
+                LocalSummaryProvider.METHOD_SHARE_APK, 10103, 10101, myFiles));
+
+        LocalSummaryProvider.CallerLookup notes =
+                pkg -> "com.samsung.android.app.notes".equals(pkg);
+        assertTrue(LocalSummaryProvider.callerAllowed(
+                LocalSummaryProvider.METHOD_PUT_SCS, 10105, 10101, notes));
+        assertTrue(LocalSummaryProvider.callerAllowed(
+                LocalSummaryProvider.METHOD_GET_SCS, 10105, 10101, notes));
+        assertFalse(LocalSummaryProvider.callerAllowed(
+                LocalSummaryProvider.METHOD_SUMMARIZE_AI, 10105, 10101, notes));
 
         LocalSummaryProvider.CallerLookup launcher =
                 pkg -> "com.sec.android.app.launcher".equals(pkg);
@@ -514,6 +536,10 @@ public class ModuleLogicTest {
                 LocalSummaryProvider.METHOD_SHARE_APK, 10104, 10101, launcher));
         assertTrue(LocalSummaryProvider.callerAllowed(
                 LocalSummaryProvider.METHOD_ADD_APPLOCK, 10104, 10101, launcher));
+        assertTrue(LocalSummaryProvider.callerAllowed(
+                LocalSummaryProvider.METHOD_REMOVE_APPLOCK_NONCE, 10104, 10101, launcher));
+        assertFalse(LocalSummaryProvider.callerAllowed(
+                LocalSummaryProvider.METHOD_GET_SCS, 10104, 10101, launcher));
         assertFalse(LocalSummaryProvider.callerAllowed(
                 "other_method", 10104, 10101, launcher));
         assertFalse(LocalSummaryProvider.callerAllowed(null, 10104, 10101, launcher));
@@ -524,6 +550,8 @@ public class ModuleLogicTest {
                 LocalSummaryProvider.METHOD_AI_COMPLETE, 10144, 10101, intelligence));
         assertFalse(LocalSummaryProvider.callerAllowed(
                 LocalSummaryProvider.METHOD_SUMMARIZE_AI, 10144, 10101, intelligence));
+        assertFalse(LocalSummaryProvider.callerAllowed(
+                LocalSummaryProvider.METHOD_GET_SCS, 10144, 10101, intelligence));
     }
 
     @Test
@@ -556,7 +584,7 @@ public class ModuleLogicTest {
             assertTrue(f.getName(), v.startsWith("pref_"));
             assertTrue("duplicate " + v, values.add(v));
         }
-        assertEquals(112, values.size());
+        assertEquals(123, values.size());
         assertTrue(values.contains(PrefKeys.SB_LONG_PREFIX));
         assertTrue(values.contains(PrefKeys.SB_TAP_PREFIX));
     }
@@ -597,10 +625,8 @@ public class ModuleLogicTest {
             if (!RestartRequirements.allKeys().contains(key)) missing.add(key);
         }
         assertTrue("missing restart requirements: " + missing, missing.isEmpty());
-        assertEquals(RestartRequirements.Kind.PACKAGES,
+        assertEquals(RestartRequirements.Kind.ZYGOTE,
                 RestartRequirements.forKey(PrefKeys.AOD_CLOCK_WALLPAPER).kind);
-        assertTrue(RestartRequirements.forKey(PrefKeys.AOD_CLOCK_WALLPAPER).packages
-                .contains("com.samsung.android.app.aodservice"));
         assertEquals(RestartRequirements.Kind.ZYGOTE,
                 RestartRequirements.forKey(PrefKeys.SYSTEM_VULKAN_RENDERER).kind);
         assertEquals(RestartRequirements.Kind.PACKAGES,
@@ -641,10 +667,15 @@ public class ModuleLogicTest {
         assertEquals(10, ShadeLagFixPolicy.effectiveStepX(2, ShadeLagFixPolicy.LEGACY_STEP_X, true));
         assertEquals(14, ShadeLagFixPolicy.effectiveStepX(14, ShadeLagFixPolicy.LEGACY_STEP_X, true));
 
-        assertTrue(ShadeLagFixPolicy.shouldRedrawWave(1_000_000L, 0L, 60));
-        assertTrue(ShadeLagFixPolicy.shouldRedrawWave(1_000_000L, 2_000_000L, 60));
-        assertFalse(ShadeLagFixPolicy.shouldRedrawWave(10_000_000L, 2_000_000L, 60));
-        assertTrue(ShadeLagFixPolicy.shouldRedrawWave(18_000_000L, 2_000_000L, 60));
+        assertEquals(30, ShadeLagFixPolicy.WAVE_FPS_CAP);
+        assertTrue(ShadeLagFixPolicy.shouldRedrawWave(1_000_000L, 0L, ShadeLagFixPolicy.WAVE_FPS_CAP));
+        assertTrue(ShadeLagFixPolicy.shouldRedrawWave(1_000_000L, 2_000_000L, ShadeLagFixPolicy.WAVE_FPS_CAP));
+        assertFalse(ShadeLagFixPolicy.shouldRedrawWave(10_000_000L, 2_000_000L, ShadeLagFixPolicy.WAVE_FPS_CAP));
+        assertFalse(ShadeLagFixPolicy.shouldRedrawWave(18_000_000L, 2_000_000L, ShadeLagFixPolicy.WAVE_FPS_CAP));
+        assertTrue(ShadeLagFixPolicy.shouldRedrawWave(40_000_000L, 2_000_000L, ShadeLagFixPolicy.WAVE_FPS_CAP));
+        assertEquals(240L, ShadeLagFixPolicy.scaledDuration(400L, ShadeLagFixPolicy.QS_ANIM_DURATION_SCALE));
+        assertEquals(1L, ShadeLagFixPolicy.scaledDuration(1L, ShadeLagFixPolicy.QS_ANIM_DURATION_SCALE));
+        assertEquals(0L, ShadeLagFixPolicy.scaledDuration(0L, ShadeLagFixPolicy.QS_ANIM_DURATION_SCALE));
 
         assertTrue(ShadeLagFixPolicy.isCacheableTileUri("content", null));
         assertFalse(ShadeLagFixPolicy.isCacheableTileUri("content", "10@"));
@@ -727,6 +758,17 @@ public class ModuleLogicTest {
         assertTrue(script.indexOf("settings put global k1 0") < script.indexOf("sleep 1"));
         assertTrue(script.indexOf("settings put global k2 ''") < script.indexOf("sleep 1"));
         assertTrue(script.indexOf("settings put global k3 12345") < script.indexOf("sleep 1"));
+        assertTrue(script.contains("vendor.samsung.hardware.hyper-default"));
+        assertTrue(script.contains("perfsdkserver"));
+        assertTrue(script.contains("perf-hal-2-3"));
+        assertTrue(script.contains("surfaceflinger"));
+        assertTrue(script.contains("/dev/freezer/frozen/freezer.state"));
+
+        assertFalse(PatchedAppRestarter.isSystemServerOutdated(0L, 2000L, 0L));
+        assertFalse(PatchedAppRestarter.isSystemServerOutdated(1000L, 0L, 0L));
+        assertFalse(PatchedAppRestarter.isSystemServerOutdated(1000L, 2000L, 2000L));
+        assertTrue(PatchedAppRestarter.isSystemServerOutdated(1000L, 2000L, 500L));
+        assertFalse(PatchedAppRestarter.isSystemServerOutdated(2500L, 2000L, 500L));
     }
 
     @Test
@@ -750,12 +792,13 @@ public class ModuleLogicTest {
 
     @Test
     public void testOtaAndDatePolicy() {
-        assertTrue(OtaDatePolicy.buildOtaCommand(true)
-                .contains("com.samsung.android.app.updatecenter"));
-        assertTrue(OtaDatePolicy.buildOtaCommand(true)
-                .contains("com.sec.android.soagent"));
-        assertTrue(OtaDatePolicy.buildOtaCommand(true).contains("com.wssyncmldm"));
-        assertTrue(OtaDatePolicy.buildOtaCommand(false).contains(" enable --user 0 "));
+        String disableCmd = OtaDatePolicy.buildOtaCommand(true);
+        assertTrue(disableCmd.contains("for p in"));
+        assertTrue(disableCmd.contains("pm path \"$p\""));
+        assertTrue(disableCmd.contains("com.samsung.android.app.updatecenter"));
+        assertTrue(disableCmd.contains("com.sec.android.soagent"));
+        assertTrue(disableCmd.contains("com.wssyncmldm"));
+        assertTrue(OtaDatePolicy.buildOtaCommand(false).contains("pm enable --user 0 \"$p\""));
         assertFalse(OtaDatePolicy.buildOtaCommand(false).contains("disable-user"));
         assertEquals("settings put system date_format 'dd/MM/yyyy'",
                 OtaDatePolicy.buildDateFormatCommand("dd/MM/yyyy"));
@@ -764,6 +807,10 @@ public class ModuleLogicTest {
         assertTrue(OtaDatePolicy.isKnownDateFormat("MM/dd/yyyy"));
         assertFalse(OtaDatePolicy.isKnownDateFormat("yyyy-dd-MM"));
         assertFalse(OtaDatePolicy.isKnownDateFormat(null));
+        assertThrows(IllegalArgumentException.class,
+                () -> OtaDatePolicy.buildDateFormatCommand("yyyy-dd-MM"));
+        assertThrows(IllegalArgumentException.class,
+                () -> OtaDatePolicy.buildDateFormatCommand("dd/MM/yyyy'; id #"));
         // The store blockers and the OTA switch share one package list.
         assertTrue(AutoUpdateBlockPolicy.STORE_INSTALLERS
                 .contains("com.samsung.android.app.updatecenter"));
@@ -793,7 +840,7 @@ public class ModuleLogicTest {
 
     @Test
     public void testBoundedReadAndPrefsCount() throws Exception {
-        assertEquals(112, java.util.Arrays.stream(PrefKeys.class.getDeclaredFields())
+        assertEquals(123, java.util.Arrays.stream(PrefKeys.class.getDeclaredFields())
                 .filter(f -> java.lang.reflect.Modifier.isStatic(f.getModifiers())
                         && f.getType() == String.class).count());
         java.io.InputStream big = new java.io.ByteArrayInputStream(
@@ -911,6 +958,39 @@ public class ModuleLogicTest {
         assertEquals(exported.size(), validated.size());
         assertEquals(exported.keySet(), validated.keySet());
 
+        Map<String, Object> badDate = new LinkedHashMap<>();
+        badDate.put(PrefKeys.SYSTEM_DATE_FORMAT, "yyyy/MM/dd'; id #");
+        assertThrows(IllegalArgumentException.class,
+                () -> SettingsImportValidator.validate(badDate, bools, ints, strings));
+
+        Map<String, Object> badBackend = new LinkedHashMap<>();
+        badBackend.put(PrefKeys.SUMMARY_BACKEND, "evil_backend");
+        assertThrows(IllegalArgumentException.class,
+                () -> SettingsImportValidator.validate(badBackend, bools, ints, strings));
+
+        Map<String, Object> badRegion = new LinkedHashMap<>();
+        badRegion.put(PrefKeys.SYSTEM_SAMSUNG_WALLET_REGION, "XX/YY");
+        assertThrows(IllegalArgumentException.class,
+                () -> SettingsImportValidator.validate(badRegion, bools, ints, strings));
+
+        Map<String, Object> bigInt = new LinkedHashMap<>();
+        bigInt.put(PrefKeys.BATTERY_CHARGE_LIMIT, 1L + Integer.MAX_VALUE);
+        assertThrows(IllegalArgumentException.class,
+                () -> SettingsImportValidator.validate(bigInt, bools, ints, strings));
+
+        RestartRequirements.Target qsTarget = RestartRequirements.forKey(PrefKeys.QUICKSHARE_TAP_TO_SHARE);
+        assertEquals(RestartRequirements.Kind.PACKAGES, qsTarget.kind);
+        assertTrue(qsTarget.packages.contains("com.samsung.android.app.sharelive"));
+
+        RestartRequirements.Target mfTarget = RestartRequirements.forKey(PrefKeys.MYFILES_CLOUD_SUMMARY);
+        assertEquals(RestartRequirements.Kind.PACKAGES, mfTarget.kind);
+        assertTrue(mfTarget.packages.contains("com.sec.android.app.myfiles"));
+
+        assertEquals(RestartRequirements.Kind.ZYGOTE,
+                RestartRequirements.forKey(PrefKeys.AOD_CLOCK_WEIGHT).kind);
+        assertEquals(RestartRequirements.Kind.ZYGOTE,
+                RestartRequirements.forKey(PrefKeys.AOD_CLOCK_WALLPAPER).kind);
+
         for (String displayKey : Arrays.asList(
                 PrefKeys.DISPLAY_ACTION_TIMEOUT,
                 PrefKeys.DISPLAY_ADAPTIVE_COLOR_TONE,
@@ -967,19 +1047,264 @@ public class ModuleLogicTest {
         assertFalse(AppLockPolicy.canLockPackage(""));
         assertFalse(AppLockPolicy.canLockPackage("com.s23.enhancements"));
         assertFalse(AppLockPolicy.canLockPackage("com.android.systemui"));
+        assertFalse(AppLockPolicy.canLockPackage("com.sec.android.app.launcher"));
+        assertFalse(AppLockPolicy.parsePackages("com.vivaldi.browser,com.sec.android.app.launcher")
+                .contains("com.sec.android.app.launcher"));
 
         String added = AppLockPolicy.addPackage("", "com.vivaldi.browser");
         assertEquals("com.vivaldi.browser", added);
         added = AppLockPolicy.addPackage(added, "com.whatsapp");
         assertEquals("com.vivaldi.browser,com.whatsapp", added);
         assertEquals(added, AppLockPolicy.addPackage(added, "com.android.systemui"));
+        assertEquals(added, AppLockPolicy.addPackage(added, "com.sec.android.app.launcher"));
 
         String removed = AppLockPolicy.removePackage(added, "com.vivaldi.browser");
         assertEquals("com.whatsapp", removed);
         assertEquals("", AppLockPolicy.removePackage(removed, "com.whatsapp"));
 
         assertEquals("a.b,c.d", AppLockPolicy.formatPackages(new HashSet<>(Arrays.asList(
-                "c.d", "com.s23.enhancements", "a.b", " "))));
+                "c.d", "com.s23.enhancements", "com.sec.android.app.launcher", "a.b", " "))));
+    }
+
+    @Test
+    public void testAppLockUserIsolationAndOnLeave() {
+        AppLockPolicy policy = new AppLockPolicy();
+        policy.updateConfig(true, AppLockPolicy.MODE_ON_LEAVE,
+                new HashSet<>(Arrays.asList("com.whatsapp", "org.thoughtcrime.securesms")));
+
+        String n0 = policy.onForegroundPackage(0, "com.whatsapp", 1000L);
+        assertNotNull(n0);
+        assertFalse(policy.onUnlocked(10, "com.whatsapp", n0)); // wrong userId rejected
+        assertTrue(policy.onUnlocked(0, "com.whatsapp", n0));
+        assertNull(policy.onForegroundPackage(0, "com.whatsapp", 1200L)); // unlocked in user 0
+
+        // User 10 / Dual Messenger remains locked independently
+        String n10 = policy.onForegroundPackage(10, "com.whatsapp", 2000L);
+        assertNotNull(n10);
+        assertTrue(policy.onUnlocked(10, "com.whatsapp", n10));
+
+        // MODE_ON_LEAVE re-locks after moving to launcher
+        assertNull(policy.onForegroundPackage(0, "com.sec.android.app.launcher", 3000L));
+        assertNotNull(policy.onForegroundPackage(0, "com.whatsapp", 4000L));
+    }
+
+    @Test
+    public void testShellExecHelpersAndProcess() throws Exception {
+        assertEquals("'hello'\\''world'", ShellExec.quoteArg("hello'world"));
+        assertEquals("''", ShellExec.quoteArg(null));
+        assertTrue(ShellExec.isSafeToken("/vendor/etc/floating_feature.xml"));
+        assertFalse(ShellExec.isSafeToken("foo;id"));
+        assertFalse(ShellExec.isSafeToken(""));
+
+        String javaBin = System.getProperty("java.home") + File.separator + "bin" + File.separator + "java";
+        ShellExec.Result res = ShellExec.runCapture(new String[]{javaBin, "-version"}, null, 10_000L);
+        assertEquals(0, res.exitCode);
+        assertTrue(res.output != null && !res.output.isEmpty());
+    }
+
+    @Test
+    public void testGboardRamblerScriptHardening() {
+        for (boolean enable : new boolean[]{true, false}) {
+            String script = GboardRambler.script(enable);
+            assertTrue(script.contains("mktemp -d /data/local/tmp/s23enh.XXXXXX"));
+            assertTrue(script.contains("chmod 700 \"$TMPDIR\""));
+            assertTrue(script.contains("trap 'rm -rf \"$TMPDIR\"' EXIT"));
+            assertFalse(script.contains("/data/local/tmp/s23enh_gboard_"));
+        }
+    }
+
+    @Test
+    public void testAiApiEndpointValidation() {
+        assertTrue(AiApiClient.isAllowedEndpointUrl(AiApiClient.DEFAULT_GEMINI_URL));
+        assertTrue(AiApiClient.isAllowedEndpointUrl("http://localhost:11434/v1/chat/completions"));
+        assertTrue(AiApiClient.isAllowedEndpointUrl("http://127.0.0.1:8080/v1"));
+        assertFalse(AiApiClient.isAllowedEndpointUrl("http://example.com/v1/chat"));
+        assertFalse(AiApiClient.isAllowedEndpointUrl("file:///etc/passwd"));
+        assertFalse(AiApiClient.isAllowedEndpointUrl(""));
+        assertFalse(AiApiClient.isAllowedEndpointUrl(null));
+    }
+
+    @Test
+    public void testAptxHdIsAppliedState() {
+        assertTrue(AptxHdUnlock.isAppliedState(true, "", false));
+        assertTrue(AptxHdUnlock.isAppliedState(true, null, false));
+        assertFalse(AptxHdUnlock.isAppliedState(true, "1234", false));
+        assertTrue(AptxHdUnlock.isAppliedState(true, "1234", true));
+        assertFalse(AptxHdUnlock.isAppliedState(false, "", true));
+    }
+
+    @Test
+    public void testSoftRebootPerfFix() {
+        assertFalse(SoftRebootPerfFix.isServiceStale(2574L, 3200L, false));
+        assertTrue(SoftRebootPerfFix.isServiceStale(3000L, 3200L, true));
+        assertTrue(SoftRebootPerfFix.isServiceStale(23492L, 175320L, false));
+        assertFalse(SoftRebootPerfFix.isServiceStale(176000L, 175320L, true));
+        assertFalse(SoftRebootPerfFix.isServiceStale(-1L, 175320L, true));
+        assertFalse(SoftRebootPerfFix.isServiceStale(1000L, 0L, true));
+
+        String autoScript = SoftRebootPerfFix.buildAutoHealScript();
+        assertTrue(autoScript.contains("pidof zygote64"));
+        assertTrue(autoScript.contains("perfsdkserver"));
+        assertTrue(autoScript.contains("/dev/freezer/frozen/freezer.state"));
+        for (String[] pair : SoftRebootPerfFix.PERF_HAL_SERVICES) {
+            assertTrue(autoScript.contains(pair[0]));
+        }
+
+        String forceScript = SoftRebootPerfFix.buildForceHealScript();
+        for (String[] pair : SoftRebootPerfFix.PERF_HAL_SERVICES) {
+            assertTrue(forceScript.contains(pair[0]));
+        }
+        for (String path : SoftRebootPerfFix.FREEZER_PATHS) {
+            assertTrue(forceScript.contains(path));
+        }
+
+        assertTrue(MainActivity.defaultFor(PrefKeys.SYSTEM_SOFT_REBOOT_PERF_FIX));
+        assertEquals(RestartRequirements.Kind.LIVE,
+                RestartRequirements.forKey(PrefKeys.SYSTEM_SOFT_REBOOT_PERF_FIX).kind);
+    }
+
+    @Test
+    public void testAppLockTimeoutMode() {
+        assertEquals(1, AppLockPolicy.normalizeTimeoutMinutes(1));
+        assertEquals(5, AppLockPolicy.normalizeTimeoutMinutes(5));
+        assertEquals(15, AppLockPolicy.normalizeTimeoutMinutes(15));
+        assertEquals(5, AppLockPolicy.normalizeTimeoutMinutes(99));
+
+        AppLockPolicy policy = new AppLockPolicy();
+        policy.updateConfig(true, AppLockPolicy.MODE_TIMEOUT,
+                new HashSet<>(Arrays.asList("com.whatsapp")), 5);
+
+        String nonce = policy.onForegroundPackage(0, "com.whatsapp", 1000L);
+        assertNotNull(nonce);
+        assertTrue(policy.onUnlocked(0, "com.whatsapp", nonce, 1000L));
+        // Leave app at t=2000 (stamps leave timestamp)
+        assertNull(policy.onForegroundPackage(0, "com.sec.android.app.launcher", 2000L));
+        // Still within 5 min grace window
+        assertNull(policy.onForegroundPackage(0, "com.whatsapp", 2000L + 299_000L));
+        // Leave again and return after >= 5 min -> re-locked
+        assertNull(policy.onForegroundPackage(0, "com.sec.android.app.launcher", 2000L + 299_500L));
+        assertNotNull(policy.onForegroundPackage(0, "com.whatsapp", 2000L + 299_500L + 300_000L));
+        policy.onScreenOff();
+        assertNotNull(policy.onForegroundPackage(0, "com.whatsapp", 1_000_000L));
+    }
+
+    @Test
+    public void testPdBypassAutoApps() {
+        Set<String> parsed = PdBypassPolicy.parseAutoApps(" com.pubg.imobile , badpkg, com.miHoYo.GenshinImpact ");
+        assertEquals(2, parsed.size());
+        assertTrue(parsed.contains("com.pubg.imobile"));
+        assertTrue(parsed.contains("com.miHoYo.GenshinImpact"));
+        assertFalse(PdBypassPolicy.shouldBypassBeActive(false, false));
+        assertTrue(PdBypassPolicy.shouldBypassBeActive(false, true));
+        assertTrue(PdBypassPolicy.shouldBypassBeActive(true, false));
+    }
+
+    @Test
+    public void testSoftRebootPerfDiagnosticsParser() {
+        SoftRebootPerfFix.Diagnostics ok = SoftRebootPerfFix.parseDiagnostics(
+                "ZYGOTE=18305|175320\n"
+                        + "HAL=vendor.samsung.hardware.hyper-default|hyper|6735|175325|0\n"
+                        + "HAL=perfsdkserver|perfsdkserver|6733|175330|0\n"
+                        + "FREEZER=/dev/freezer/frozen/freezer.state=THAWED\n"
+                        + "CPU=policy0:556800:2016000:2016000\n"
+                        + "HYPER_LOCK=18300|alive|[CPUMinFreq 1248000]\n");
+        assertEquals(2, ok.totalHals);
+        assertEquals(0, ok.staleHals);
+        assertEquals(0, ok.deadHyperLocks);
+        assertFalse(ok.hasIssues());
+        assertTrue(ok.summary.contains("2/2"));
+
+        SoftRebootPerfFix.Diagnostics bad = SoftRebootPerfFix.parseDiagnostics(
+                "ZYGOTE=18305|175320\n"
+                        + "HAL=vendor.samsung.hardware.hyper-default|hyper|6735|23492|1\n"
+                        + "HAL=perfsdkserver|perfsdkserver|6733|175330|0\n"
+                        + "HYPER_LOCK=9841|dead|[CPUMaxFreq 2342400]\n");
+        assertEquals(1, bad.staleHals);
+        assertEquals(1, bad.deadHyperLocks);
+        assertTrue(bad.hasIssues());
+        assertTrue(bad.detail.contains("DEAD"));
+    }
+
+    @Test
+    public void testAudioLowBatteryAndInstallerPolicies() {
+        for (int step = AudioTweaksPolicy.MIN_STEP_INDEX;
+             step <= AudioTweaksPolicy.MAX_STEP_INDEX; step++) {
+            assertEquals(step, AudioTweaksPolicy.normalizeStepSize(step));
+            assertEquals(step, AudioTweaksPolicy.stepIndexForVolumeSteps(step));
+            assertEquals("sound_assistant;media_volume_step_index=" + step,
+                    AudioTweaksPolicy.audioServiceConfigParam(step));
+        }
+        assertEquals(AudioTweaksPolicy.DEFAULT_STEP_INDEX, AudioTweaksPolicy.stepIndexForVolumeSteps(0));
+        assertEquals(AudioTweaksPolicy.DEFAULT_STEP_INDEX, AudioTweaksPolicy.stepIndexForVolumeSteps(-5));
+        assertEquals(AudioTweaksPolicy.DEFAULT_STEP_INDEX, AudioTweaksPolicy.stepIndexForVolumeSteps(12));
+        // Legacy total-step values migrate cleanly to 1..9
+        int[] legacy = {150, 75, 50, 38, 30, 25, 22, 19, 17};
+        for (int i = 0; i < legacy.length; i++) {
+            assertEquals(i + 1, AudioTweaksPolicy.stepIndexForVolumeSteps(legacy[i]));
+        }
+        assertEquals("sound_assistant;media_volume_step_index=3",
+                AudioTweaksPolicy.audioServiceConfigParam(50));
+
+        assertFalse(MainActivity.defaultFor(MainActivity.KEY_CAMERA_24FPS));
+        assertFalse(MainActivity.defaultFor(MainActivity.KEY_CAMERA_ULTRAWIDE_FLASH));
+        assertFalse(MainActivity.defaultFor(MainActivity.KEY_CAMERA_VIDEO_ZOOM_ROCKER));
+        assertFalse(MainActivity.defaultFor(MainActivity.KEY_LOCKSCREEN_AOD_CLOCK));
+        assertFalse(MainActivity.defaultFor(MainActivity.KEY_LOCKSCREEN_AOD_CLOCK_WALLPAPER));
+
+        Set<String> intKeys = new HashSet<>(Arrays.asList(
+                PrefKeys.SYSTEM_VOLUME_STEPS, PrefKeys.APPLOCK_TIMEOUT_MINUTES));
+        Map<String, Object> raw = new LinkedHashMap<>();
+        raw.put(PrefKeys.SYSTEM_VOLUME_STEPS, 150);
+        raw.put(PrefKeys.APPLOCK_TIMEOUT_MINUTES, 99);
+        Map<String, Object> validated = SettingsImportValidator.validate(
+                raw, new HashSet<String>(), intKeys, new HashSet<String>());
+        assertEquals(1, validated.get(PrefKeys.SYSTEM_VOLUME_STEPS));
+        assertEquals(5, validated.get(PrefKeys.APPLOCK_TIMEOUT_MINUTES));
+
+        raw.put(PrefKeys.SYSTEM_VOLUME_STEPS, 0);
+        raw.put(PrefKeys.APPLOCK_TIMEOUT_MINUTES, 15);
+        validated = SettingsImportValidator.validate(
+                raw, new HashSet<String>(), intKeys, new HashSet<String>());
+        assertEquals(10, validated.get(PrefKeys.SYSTEM_VOLUME_STEPS));
+        assertEquals(15, validated.get(PrefKeys.APPLOCK_TIMEOUT_MINUTES));
+
+        assertTrue(LowBatteryLimitHook.shouldSuppressBrightnessCap(true, 4, 0.25f));
+        assertFalse(LowBatteryLimitHook.shouldSuppressBrightnessCap(true, 15, 0.25f));
+        assertFalse(LowBatteryLimitHook.shouldSuppressBrightnessCap(false, 4, 0.25f));
+        assertTrue(LowBatteryLimitHook.shouldSuppressAutoBrightnessLimit(true, 5, 50));
+        assertFalse(LowBatteryLimitHook.shouldSuppressAutoBrightnessLimit(true, 10, 50));
+
+        int patched = PackageInstallerTweaksHook.applyInstallFlags(0, true);
+        assertEquals(PackageInstallerTweaksHook.INSTALL_ALLOW_DOWNGRADE
+                | PackageInstallerTweaksHook.INSTALL_REQUEST_DOWNGRADE
+                | PackageInstallerTweaksHook.INSTALL_BYPASS_LOW_TARGET_SDK_BLOCK, patched);
+        assertEquals(0x2, PackageInstallerTweaksHook.applyInstallFlags(0x2, false));
+    }
+
+    @Test
+    public void testSystemNotifFilterAndSoftRebootBiometrics() {
+        Set<String> cats = SystemNotifFilterPolicy.parseCategories("adb,vpn,bogus");
+        assertEquals(2, cats.size());
+        assertEquals("adb,vpn", SystemNotifFilterPolicy.formatCategories(cats));
+        assertTrue(SystemNotifFilterPolicy.shouldSuppress(
+                cats, "android", null, "DEVELOPER", "USB debugging connected", ""));
+        assertTrue(SystemNotifFilterPolicy.shouldSuppress(
+                cats, "com.android.systemui", "vpn", "VPN", "VPN active", ""));
+        assertFalse(SystemNotifFilterPolicy.shouldSuppress(
+                cats, "com.example.app", null, "DEVELOPER", "USB debugging connected", ""));
+
+        Set<String> all = SystemNotifFilterPolicy.parseCategories("adb,bg_apps,charging,vpn,keyboard");
+        assertTrue(SystemNotifFilterPolicy.shouldSuppress(
+                all, "android", null, "FOREGROUND_SERVICE", "App running", ""));
+        assertTrue(SystemNotifFilterPolicy.shouldSuppress(
+                all, "com.android.systemui", null, "BAT", "Slow charging", ""));
+        assertTrue(SystemNotifFilterPolicy.shouldSuppress(
+                all, "android", "select_input_method", "VIRTUAL_KEYBOARD", "Select keyboard", ""));
+
+        int flags = SoftRebootBiometricsPolicy.STRONG_AUTH_REQUIRED_AFTER_BOOT | 0x4;
+        assertEquals(flags, SoftRebootBiometricsPolicy.stripBootStrongAuthIfUnlocked(flags, true, false));
+        assertEquals(flags, SoftRebootBiometricsPolicy.stripBootStrongAuthIfUnlocked(flags, false, true));
+        assertEquals(0x4, SoftRebootBiometricsPolicy.stripBootStrongAuthIfUnlocked(flags, true, true));
     }
 
     /** Walks up from the Gradle test working directory to the {@code src/main/java} tree. */

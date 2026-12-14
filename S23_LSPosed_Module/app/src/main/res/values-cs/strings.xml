@@ -1,13 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">S23 Enhancer</string>
-    <string name="app_subtitle">Systémová, displejová, stavová a foto vylepšení pro Galaxy S23 Ultra</string>
     <string name="footer_note">Změny se projeví po restartu cílové aplikace (nebo SystemUI). Vyžaduje aktivní LSPosed.</string>
 
     <!-- Sections -->
-    <string name="sec_camera">Fotoaparát</string>
     <string name="sec_display">Displej</string>
-    <string name="sec_system">Systém</string>
 
     <!-- Camera -->
     <string name="title_camera_log_video">Log Video</string>
@@ -18,7 +15,7 @@
     <string name="desc_camera_4k120_slowmo">Odemkne rozlišení 3840x2160 a 3840x1644 při 120 sn./s v režimu Zpomalený záběr (skryté položky tabulky rozlišení).</string>
     <string name="title_camera_front_4k60">Přední kamera 4K60 – ostření dotykem</string>
     <string name="desc_camera_front_4k60">Zapne ostření dotykem na přední kameru při nahrávání 3840x2160 v 60 sn./s (stock mapa to vypíná jen pro toto rozlišení).</string>
-    <string name="title_camera_jpeg_100">100% kvalita JPEG</string>
+    <string name="title_camera_jpeg_100" formatted="false">100% kvalita JPEG</string>
     <string name="title_camera_shutter_mute">Ztlumení zvuku závěrky</string>
     <string name="title_camera_skip_postproc">Přeskočit post-procesing</string>
     <string name="title_camera_24fps">Video 24 fps</string>
@@ -32,7 +29,6 @@
     <string name="desc_camera_pro_200mp">Přidá rozlišení 200 MP (16320x12240) vedle 12 MP a 50 MP do výběru rozlišení v režimu Pro na hlavním objektivu. Poznámka: 16bit RAW (DNG) je hardwarově omezen na 50 MP.</string>
     <string name="title_camera_motion_photo_extras">Přídavky Motion Photo (auto-trim, rozsah zachycení, zvuk závěrky)</string>
     <string name="desc_camera_motion_photo_extras">Odemkne přídavky Motion Photo, které Samsung na tomto modelu skrývá: režim AUTO trim (OFF/AUTO/ON místo prostého přepínače), rozsah zachycení pohybu (před/po závěrce), nastavení typu a načasování zvuku závěrky a VDIS info ke klipu pohybu. Po zapnutí restartujte Fotoaparát.</string>
-    <string name="folder_back">← Zpět</string>
     <string name="folder_connections">Připojení</string>
     <string name="folder_statusbar">Stavový řádek</string>
     <string name="folder_lockscreen">Zamykací obrazovka a AOD</string>
@@ -41,21 +37,12 @@
     <string name="folder_backup">Restart a záloha</string>
     <string name="folder_update">Aktualizace softwaru</string>
     <string name="folder_device">O modulu</string>
-    <string name="folder_device_sum">Informace o zařízení, oprávnění, Shizuku a diagnostika hooků</string>
     <string name="folder_camera">Fotoaparát</string>
-    <string name="folder_camera_sum">Video, objektivy, kvalita JPEG a post-processing</string>
     <string name="folder_display">Displej</string>
-    <string name="folder_display_sum">Režim displeje, časové limity, AOD a widgety</string>
     <string name="folder_notifications">Oznámení</string>
-    <string name="folder_notifications_sum">Stavový řádek, gesta, oznámení, roletka a Nedávné</string>
     <string name="folder_battery">Baterie</string>
-    <string name="folder_battery_sum">Aktuální údaje, PD Bypass, obnovovací frekvence a Doze</string>
     <string name="folder_applock">Zámek aplikací</string>
-    <string name="folder_applock_sum">Zamykání vybraných aplikací biometrikou nebo zámkem</string>
     <string name="folder_ai">Galaxy AI a shrnutí</string>
-    <string name="folder_ai_sum">Shrnutí oznámení a souborů, backend a nastavení API</string>
-    <string name="folder_system">Systém</string>
-    <string name="folder_system_sum">Hovory, Wi-Fi a CSC, soukromí, restarty a záloha</string>
 
     <!-- Hero a vyhledávání -->
     <string name="hero_status_active">LSPosed aktivní</string>
@@ -66,30 +53,18 @@
     <string name="sec_updates">Aktualizace</string>
 
     <!-- Subcategories -->
-    <string name="sub_display_screen">Obrazovka a barvy</string>
-    <string name="sub_display_screen_sum">Venkovní režim, profil, limity, písma a ovládání jednou rukou</string>
-    <string name="sub_display_lockscreen">Zamykací obrazovka a AOD</string>
-    <string name="sub_display_lockscreen_sum">Řádky widgetů, údaje o nabíjení a styl hodin AOD</string>
     <string name="sub_notif_statusbar">Stavový řádek</string>
     <string name="sub_notif_statusbar_sum">Ikony, rozestupy, šířka pilulky, výška lišty a rychlost sítě</string>
     <string name="sub_notif_gestures">Gesta na stavovém řádku</string>
     <string name="sub_notif_gestures_sum">Dvojité poklepání, vibrace a akce klepnutí / podržení</string>
-    <string name="sub_notif_shade">Oznámení a roletka</string>
-    <string name="sub_notif_shade_sum">Rozbalování oznámení, tiché skupiny a ShadeSwitch lag fix</string>
-    <string name="sub_notif_recents">Nabídka Nedávných</string>
-    <string name="sub_notif_recents_sum">Další akce v nabídce nedávných aplikací</string>
     <string name="sub_camera_video">Video a objektivy</string>
     <string name="sub_camera_video_sum">Log profil, objektivy ve 4K60, 4K120, 24 fps, zoom a blesk</string>
     <string name="sub_camera_photo">Fotky a zpracování</string>
-    <string name="sub_camera_photo_sum">100% kvalita JPEG, zvuk závěrky a post-processing</string>
+    <string name="sub_camera_photo_sum" formatted="false">100% kvalita JPEG, zvuk závěrky a post-processing</string>
     <string name="sec_ai_summaries">Shrnutí</string>
     <string name="sec_battery_status">Stav baterie</string>
     <string name="sub_system_connectivity">Hovory, Wi-Fi a CSC</string>
-    <string name="sub_system_connectivity_sum">Nahrávání hovorů, hesla Wi-Fi, 6 GHz, CSC, Wallet a ADB</string>
     <string name="sub_system_tweaks">Soukromí a systémové úpravy</string>
-    <string name="sub_system_tweaks_sum">FLAG_SECURE, telemetrie, sdílení APK, Vulkan a Gboard</string>
-    <string name="sub_system_maintenance">Aktualizace, restarty a záloha</string>
-    <string name="sub_system_maintenance_sum">Aktualizace aplikace, restart patchovaných aplikací a záloha</string>
     <string name="sec_maintenance">Aktualizace a restarty</string>
     <string name="tile_adb_label">ADB</string>
     <string name="tile_adb_on">ADB zapnuté</string>
@@ -125,13 +100,13 @@
     <string name="title_ai_prompt">Systémový prompt</string>
     <string name="ai_dialect_gemini">Gemini</string>
     <string name="ai_dialect_openai">OpenAI-kompatibilní</string>
-    <string name="summary_backend_current">Aktuální: %s</string>
+    <string name="summary_backend_current">Aktuální: %1$s</string>
     <string name="confirm_local_model_title">Stáhnout model pro shrnutí?</string>
     <string name="confirm_local_model_msg">Lokální shrnutí potřebují model MediaPipe TextSummarizer 200M (117,6 MB). Model se stáhne a ověří přes SHA-256. Pokud odmítnete, přepínač zůstane vypnutý.</string>
     <string name="action_download_model">Stáhnout</string>
     <string name="toast_local_model_started">Model se stahuje na pozadí…</string>
     <string name="toast_local_model_ok">Model je připraven</string>
-    <string name="toast_local_model_fail">Stažení modelu selhalo: %s</string>
+    <string name="toast_local_model_fail">Stažení modelu selhalo: %1$s</string>
     <string name="row_delete_local_model">Smazat model pro shrnutí</string>
     <string name="desc_delete_local_model">Odstraní stažený soubor modelu (117,6 MB). Lokální shrnutí přestanou fungovat, dokud se model znovu nestáhne.</string>
     <string name="confirm_delete_local_model_msg">Smazat stažený model pro shrnutí?</string>
@@ -146,7 +121,7 @@
     <string name="title_camera_aggressive_skip">Agresivní skip (syrový draft)</string>
     <string name="desc_camera_aggressive_skip">EXPERIMENTÁLNÍ: ukládá nezpracovaný draft přímo přes Samsungovu DRAFT_RECOVERY cestu místo běžného post-processingu. Fotky budou výrazně tmavší a méně zpracované. Otestováno jen na zadní kameře v režimu Foto; 50/200 MP tímto neopraví. Funguje jen se zapnutým Přeskočit post-procesing. Používáte na vlastní riziko.</string>
     <string name="desc_camera_shutter_mute">Umožní vypnout zvuk závěrky fotoaparátu i v regionech vynucených zámkem CSC. Přidá přepínač Zvuk závěrky do nastavení Fotoaparátu.</string>
-    <string name="desc_camera_jpeg_100">Ukládá fotografie JPEG ve 100% kvalitě a vypíná dodatečnou rekompresi.</string>
+    <string name="desc_camera_jpeg_100" formatted="false">Ukládá fotografie JPEG ve 100% kvalitě a vypíná dodatečnou rekompresi.</string>
 
     <!-- Display -->
     <string name="title_display_outdoor">Venkovní režim</string>
@@ -177,6 +152,11 @@
     <string name="row_applock_mode">Znovu zamknout</string>
     <string name="applock_mode_screen_off">Do příštího zamčení telefonu</string>
     <string name="applock_mode_on_leave">Po odchodu z aplikace</string>
+    <string name="applock_mode_timeout_1">1 minutu po odchodu</string>
+    <string name="applock_mode_timeout_5">5 minut po odchodu</string>
+    <string name="applock_mode_timeout_15">15 minut po odchodu</string>
+    <string name="title_applock_hide_recents">Skrýt náhled v Nedávných</string>
+    <string name="desc_applock_hide_recents">Nahradí náhled zamčených aplikací v přepínači aplikací jednobarevnou obrazovkou (funguje i při zapnutém obcházení FLAG_SECURE).</string>
     <string name="applock_prompt_title">Odemknout %1$s</string>
     <string name="applock_prompt_subtitle">Ověřte biometrií nebo PINem/gestem zařízení</string>
     <string name="applock_unlock_button">Odemknout</string>
@@ -226,7 +206,7 @@
     <string name="desc_block_auto_update">Blokuje tiché aktualizace na pozadí z Obchodu Play a Galaxy Store pro zvolené aplikace, přičemž ruční aktualizace v otevřeném obchodě zůstávají povolené.</string>
     <string name="row_block_auto_update_apps">Aplikace se zakázanou auto-aktualizací</string>
     <string name="block_auto_update_apps_none">Žádné vybrané aplikace</string>
-    <string name="block_auto_update_apps_count">Vybráno aplikací: %d</string>
+    <string name="block_auto_update_apps_count">Vybráno aplikací: %1$d</string>
     <string name="toast_rambler_on">Příznaky Rambleru zapsány, Gboard restartován</string>
     <string name="toast_rambler_off">Příznaky Rambleru odstraněny, Gboard restartován</string>
     <string name="toast_rambler_fail">Příznaky Gboardu se nepodařilo zapsat (chybí root)</string>
@@ -268,6 +248,18 @@
     <string name="desc_extended_power_menu">Přidá do menu napájení One UI možnosti Soft reboot, Recovery a Download mode.</string>
     <string name="title_fp_improve_accuracy">Zlepšit přesnost otisku prstu</string>
     <string name="desc_fp_improve_accuracy">Odemkne možnost Zlepšit přesnost v Nastavení &gt; Zabezpečení a soukromí &gt; Otisky prstů (10 dodatečných skenů pro lepší rozpoznání přes ochranné sklo).</string>
+    <string name="title_sys_disable_safe_volume">Zrušit varování vysoké hlasitosti</string>
+    <string name="desc_sys_disable_safe_volume">Zabrání Androidu i Samsungu snižovat hlasitost sluchátek/Bluetooth a zobrazovat varování o vysoké hlasitosti.</string>
+    <string name="title_sys_allow_apk_downgrade">Povolit downgrade a staré APK</string>
+    <string name="desc_sys_allow_apk_downgrade" formatted="false">Umožní downgrade aplikací a instalaci starších APK (targetSdk &lt; 23) přímo v system_serveru bez nutnosti ADB příznaků.</string>
+    <string name="title_sys_disable_auto_memory_cleaning">Vypnout automatické čištění paměti (Device care)</string>
+    <string name="desc_sys_disable_auto_memory_cleaning" formatted="false">Zastaví automatické uvolňování paměti na pozadí v Device care (rozšířené čištění). Ruční čištění zůstane dostupné. Bez nutnosti restartu.</string>
+    <string name="row_sys_volume_steps">Velikost kroku hlasitosti médií</string>
+    <string name="volume_steps_sub">Změna hlasitosti na jeden stisk tlačítka (1 = nejjemnější, 10 = výchozí Samsung).</string>
+    <string name="volume_steps_stock">10 (výchozí Samsung)</string>
+    <string name="volume_steps_val">Krok %1$d</string>
+    <string name="title_ls_soft_reboot_biometrics">Povolit biometriku po soft rebootu</string>
+    <string name="desc_ls_soft_reboot_biometrics">Vynechá povinný PIN po soft rebootu (KernelSU nebo S23 Enhancer), pokud už je úložiště CE odemčeno (studený boot stále vyžaduje PIN).</string>
 
     <!-- Battery -->
     <string name="sec_battery">Baterie</string>
@@ -310,12 +302,15 @@
     <string name="desc_battery_info">Odemkne řádky Kondice baterie, Počet cyklů, Datum prvního použití a Datum výroby v Nastavení &gt; Baterie &gt; Informace o baterii. Hodnoty závisí na chráněných EFS souborech a mohou zůstat prázdné.</string>
     <string name="title_battery_pd_bypass">PD Charging Bypass</string>
     <string name="desc_battery_pd_bypass">Napájí telefon přímo z kompatibilní USB PD nabíječky bez nabíjení baterie, i mimo hry. Pro upozornění při připojení PD nabíječky je potřeba restart SystemUI.</string>
+    <string name="row_battery_pd_bypass_auto_apps">Aplikace s automatickým PD Bypass</string>
+    <string name="pd_bypass_auto_apps_none">Žádná (jen ručně nebo dlaždicí)</string>
+    <string name="pd_bypass_auto_apps_count">Vybráno aplikací: %1$d</string>
+    <string name="title_battery_no_low_limit" formatted="false">Vypnout omezení jasu a foťáku pod 5 %</string>
+    <string name="desc_battery_no_low_limit" formatted="false">Zabrání Samsungu stáhnout jas displeje, zablokovat spuštění Fotoaparátu a vypnout blesk při poklesu baterie na 5 % a méně.</string>
     <string name="title_battery_psm_refresh">Obnovovací frekvence v úspoře</string>
-    <string name="desc_battery_psm_refresh">Samsung omezuje displej na 60 Hz, když je zapnutý úsporný režim. Vyberte 90 nebo 120 Hz pro plynulé zobrazení. Panel nemá 90 Hz režim, proto 90 Hz běží na 96 Hz. Projeví se hned, bez restartu.</string>
         <string name="title_battery_force_doze">Vynutit hluboký Doze</string>
     <string name="desc_battery_force_doze">Po vypnutí obrazovky okamžitě přejít do hlubokého Doze, bez čekání na obvyklé časovače nečinnosti. Síť a běh na pozadí se pozastaví stejně jako u běžného Doze.</string>
     <string name="row_battery_doze_exclusions">Výjimky z Doze</string>
-    <string name="desc_battery_doze_exclusions">Aplikace, na které se Doze nevztahuje (systémový whitelist úspory energie).</string>
     <string name="doze_exclusions_none">Žádná výjimka</string>
     <string name="doze_exclusions_count">Výjimek: %1$d</string>
 <string name="row_battery_psm_refresh">Obnovovací frekvence v úspoře</string>
@@ -399,7 +394,6 @@
     <string name="toast_sys_ota_enabled">Systémové aktualizace povoleny</string>
     <string name="toast_sys_ota_fail">Nepodařilo se změnit systémové aktualizace (vyžaduje root nebo Shizuku)</string>
     <string name="row_sys_date_format">Formát data</string>
-    <string name="desc_sys_date_format">Celý systém formát data (Settings.System date_format). Projeví se okamžitě v aplikacích, které ho čtou; „Výchozí systémový“ se řídí jazykem/regionem.</string>
     <string name="date_format_system">Výchozí systémový</string>
     <string name="toast_date_format_fail">Nepodařilo se nastavit formát data (vyžaduje oprávnění)</string>
     <string name="title_ls_aod_clock">Hodiny na AOD jako na zamykací obrazovce</string>
@@ -546,6 +540,14 @@
     <string name="desc_notif_keep_silent_small">Zachová tichá oznámení a oznámení s nízkou prioritou sbalená.</string>
     <string name="title_shade_lag_fix">Oprava sekání rychlého panelu (ShadeSwitch)</string>
     <string name="desc_shade_lag_fix">Snižuje sekání rychlého panelu a přehrávače médií (stepX vlnky, limit 60 fps pro vlnku, cache barev alb a ikon QuickStar). Přepíná se živě po jednom restartu SystemUI.</string>
+    <string name="row_notif_hide_system">Skrýt trvalá systémová oznámení</string>
+    <string name="notif_hide_system_none">Nic neskryto</string>
+    <string name="notif_hide_system_count">Skryto kategorií: %1$d</string>
+    <string name="notif_cat_adb">USB / Bezdrátové ladění aktivní</string>
+    <string name="notif_cat_bg_apps">Aplikace běžící na pozadí</string>
+    <string name="notif_cat_charging">Pomalé nabíjení / sdílení energie / USB</string>
+    <string name="notif_cat_vpn">Stav připojení VPN</string>
+    <string name="notif_cat_keyboard">Výběr klávesnice / metody vstupu</string>
 
     <!-- Restart SystemUI & Auto-Updater -->
     <string name="row_restart_systemui">Restartovat SystemUI</string>
@@ -562,6 +564,16 @@
     <string name="toast_restarting_patched_apps">Restartuji %1$d patchovaných aplikací…</string>
     <string name="toast_restart_patched_apps_ok">Patchované aplikace restartovány (%1$d)</string>
     <string name="toast_restart_patched_apps_fail">Restart selhal — povolte root nebo Shizuku oprávnění</string>
+    <string name="row_soft_reboot">Soft reboot</string>
+    <string name="val_soft_reboot">Restartuje Android framework, SurfaceFlinger a výkonové HAL služby bez restartu jádra</string>
+    <string name="confirm_soft_reboot_msg">Restartuje zygote, SurfaceFlinger a výkonové HAL služby bez restartu telefonu (zachová jádro / temp root). Všechny běžící aplikace se restartují a bezdrátové ADB se může odpojit.\n\nVyžaduje root oprávnění.</string>
+    <string name="toast_soft_reboot_fail">Soft reboot selhal — vyžaduje root oprávnění</string>
+    <string name="title_soft_reboot_perf_fix">Automaticky opravit výkon po soft rebootu</string>
+    <string name="desc_soft_reboot_perf_fix">Po soft rebootu z KernelSU/modulů rozpozná a restartuje uvízlé výkonové služby (HyPer, PowerHAL, perfsdkserver, perf-hal) ze studeného startu.</string>
+    <string name="row_fix_soft_reboot_perf">Opravit výkon po soft rebootu hned</string>
+    <string name="val_fix_soft_reboot_perf">Odmrazí cgroup freezer a restartuje HyPer, PowerHAL, perfsdkserver a perf-hal</string>
+    <string name="toast_soft_reboot_perf_fix_ok">Výkonové služby restartovány</string>
+    <string name="toast_soft_reboot_perf_fix_fail">Nepodařilo se restartovat výkonové služby — vyžaduje root</string>
 
     <string name="title_auto_update">Automatické aktualizace</string>
     <string name="desc_auto_update">Při spuštění zkontroluje GitHub Releases a upozorní na novou verzi.</string>
@@ -595,7 +607,6 @@
     <string name="perm_status_missing">⚠ Chybí: %1$s — změny se NEPROJEVÍ</string>
     <string name="perm_missing_secure">WRITE_SECURE_SETTINGS</string>
     <string name="perm_missing_write_settings">app op WRITE_SETTINGS</string>
-    <string name="perm_message">Modul zapisuje přepínače do Settings.Global z doprovodné aplikace. Udělte níže uvedená oprávnění přes ADB (nebo root), poté aplikaci force-stopněte a znovu otevřete.\n\n%1$s\n%2$s</string>
     <string name="perm_message_auto">Modul zapisuje přepínače do Settings.Global z doprovodné aplikace. Tlačítkem níže udělíte oprávnění přes root nebo Shizuku, nebo můžete zkopírovat ADB příkazy.\n\n%1$s\n%2$s</string>
     <string name="perm_grant_auto">Udělit automaticky</string>
     <string name="perm_auto_granting">Uděluji oprávnění…</string>
@@ -617,6 +628,9 @@
 
     <!-- Diagnostika hooků -->
     <string name="diag_hooks_title">Diagnostika hooků</string>
+    <string name="row_diag_perf_hals">Výkonové HALy a HyPer</string>
+    <string name="diag_perf_loading">Kontroluji HALy a limity CPU…</string>
+    <string name="diag_perf_fix_now">Opravit hned</string>
     <string name="diag_hooks_ok">OK</string>
     <string name="diag_hooks_failed">CHYBA</string>
     <string name="diag_hooks_unknown">neznámé</string>

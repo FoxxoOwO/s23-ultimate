@@ -121,6 +121,14 @@ public final class ShadeLagFixHook {
                 protected int sizeOf(String key, TileImageEntry value) {
                     return 1;
                 }
+
+                @Override
+                protected void entryRemoved(boolean evicted, String key,
+                                            TileImageEntry oldValue, TileImageEntry newValue) {
+                    if (oldValue != null) {
+                        sTileCacheBytes = Math.max(0L, sTileCacheBytes - oldValue.bytes);
+                    }
+                }
             };
     private static long sTileCacheBytes;
 
@@ -136,6 +144,7 @@ public final class ShadeLagFixHook {
         hookWaveFrameCap(entry, cl);
         hookMediaColorCache(entry, cl);
         hookTileImageCache(entry, cl);
+        hookQsAnimatorDurationScale(entry);
 
         try {
             Method appOnCreate = Application.class.getDeclaredMethod("onCreate");
@@ -360,7 +369,11 @@ public final class ShadeLagFixHook {
                         && !ShadeLagFixPolicy.shouldRedrawWave(now, slot.lastRedrawNanos, ShadeLagFixPolicy.WAVE_FPS_CAP)) {
                     try {
                         canvas.drawRenderNode(slot.node);
-                        host.postInvalidateOnAnimation();
+                        // Pace the animation chain at WAVE_FPS_CAP instead of every vsync:
+                        // stock keeps invalidating the collapsed shade at display rate
+                        // while music plays, so per-vsync replay still costs a traversal.
+                        host.postInvalidateDelayed(
+                                Math.max(1L, 1000L / ShadeLagFixPolicy.WAVE_FPS_CAP));
                         return null;
                     } catch (Throwable t) {
                         slot.node = null;
@@ -427,6 +440,49 @@ public final class ShadeLagFixHook {
         } catch (Throwable ignored) {
             return false;
         }
+    }
+
+    // ------------------------------------------------------------ 2b. QS animator duration scale
+
+    /**
+     * Shortens QS/shade ValueAnimators so the expensive expand/collapse frames are fewer.
+     * Only animators created from quicksetting/shade code are scaled (stack sniffing at
+     * setup time, which is infrequent); everything else keeps its stock duration.
+     */
+    private static void hookQsAnimatorDurationScale(HookEntry entry) {
+        try {
+            Class<?> vaCls = Class.forName("android.animation.ValueAnimator");
+            entry.hookAllMethods(vaCls, "setDuration", chain -> {
+                if (!sEnabled) return chain.proceed();
+                Object arg = chain.getArgs().isEmpty() ? null : chain.getArg(0);
+                if (arg instanceof Long) {
+                    long dur = (Long) arg;
+                    if (dur > 0 && isQsOrShadeCaller()) {
+                        return chain.proceed(new Object[]{
+                                ShadeLagFixPolicy.scaledDuration(dur,
+                                        ShadeLagFixPolicy.QS_ANIM_DURATION_SCALE)});
+                    }
+                }
+                return chain.proceed();
+            });
+            Log.i(TAG, "Hooked ValueAnimator#setDuration for QS animator scale");
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean isQsOrShadeCaller() {
+        // Direct callers are within the first frames; package segments are lowercase
+        // by convention, so plain contains() avoids per-call String allocations.
+        StackTraceElement[] stack = Thread.currentThread().getStackTrace();
+        int limit = Math.min(stack.length, 24);
+        for (int i = 0; i < limit; i++) {
+            String cn = stack[i].getClassName();
+            if (cn.contains("quicksetting") || cn.contains(".shade.")
+                    || cn.contains("NotificationPanel")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // ------------------------------------------------------------ 3. Album-art color cache
@@ -512,13 +568,10 @@ public final class ShadeLagFixHook {
                                     Iterator<String> it = snap.keySet().iterator();
                                     if (!it.hasNext()) break;
                                     String oldestKey = it.next();
-                                    TileImageEntry removed = sTileImageCache.remove(oldestKey);
-                                    if (removed != null) {
-                                        sTileCacheBytes = Math.max(0L, sTileCacheBytes - removed.bytes);
-                                    }
+                                    sTileImageCache.remove(oldestKey);
                                 }
-                                TileImageEntry prev = sTileImageCache.put(key, new TileImageEntry(stamp, bmp, bytes));
-                                sTileCacheBytes += bytes - (prev != null ? prev.bytes : 0L);
+                                sTileImageCache.put(key, new TileImageEntry(stamp, bmp, bytes));
+                                sTileCacheBytes += bytes;
                             }
                         }
                     }

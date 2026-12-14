@@ -1,5 +1,9 @@
 package com.s23.enhancements;
 
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
+
 /**
  * Pure-Java state and transition helpers for Samsung PD Charging Bypass (Pause USB PD Charging).
  *
@@ -12,6 +16,7 @@ package com.s23.enhancements;
 public final class PdBypassPolicy {
 
     public static final String PREF_ENABLED = PrefKeys.BATTERY_PD_BYPASS;
+    public static final String PREF_AUTO_APPS = PrefKeys.BATTERY_PD_BYPASS_AUTO_APPS;
     public static final String SYSTEM_SETTING_PASS_THROUGH = "pass_through";
     public static final int BATTERY_MISC_EVENT_DIRECT_POWER_MODE = 0x4000;
     public static final String EXTRA_MISC_EVENT = "misc_event";
@@ -22,6 +27,24 @@ public final class PdBypassPolicy {
     public static final String SELF_PACKAGE = "com.s23.enhancements";
 
     private PdBypassPolicy() {
+    }
+
+    public static Set<String> parseAutoApps(String csv) {
+        if (csv == null || csv.trim().isEmpty()) {
+            return Collections.emptySet();
+        }
+        Set<String> out = new HashSet<>();
+        for (String part : csv.split(",")) {
+            String pkg = part.trim();
+            if (PatchedAppRestarter.isValidPackageName(pkg)) {
+                out.add(pkg);
+            }
+        }
+        return out;
+    }
+
+    public static boolean shouldBypassBeActive(boolean manualEnabled, boolean autoAppForeground) {
+        return manualEnabled || autoAppForeground;
     }
 
     public static boolean isDirectPowerActive(int miscEvent, int plugged) {

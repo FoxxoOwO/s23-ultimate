@@ -26,8 +26,10 @@ public final class LauncherShareHook {
     private static final String LAUNCHER_PKG = "com.sec.android.app.launcher";
     private static final long LABEL_CACHE_TTL_MS = 30_000L;
     private static final Object CACHE_LOCK = new Object();
-    private static Map<String, String> sLabelCache = new HashMap<>();
-    private static long sLabelCacheAt;
+    private static volatile Map<String, String> sLabelCache = new HashMap<>();
+    private static volatile long sLabelCacheAt;
+    private static final java.util.concurrent.atomic.AtomicBoolean sLabelRefreshing =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
 
     private LauncherShareHook() {
     }
@@ -39,19 +41,14 @@ public final class LauncherShareHook {
                 Object result = chain.proceed();
                 try {
                     Object self = chain.getThisObject();
-                    Field field = findField(self.getClass(), "globalOptionContainer");
+                    Field field = HookEntry.findField(self.getClass(), "globalOptionContainer");
                     if (field == null) return result;
-                    field.setAccessible(true);
                     ViewGroup container = (ViewGroup) field.get(self);
                     if (container == null) return result;
                     Context ctx = container.getContext();
                     if (!AppInfoShareHook.isEnabled(ctx)) return result;
-                    Field popupField = findField(self.getClass(), "popup");
-                    Object popup = null;
-                    if (popupField != null) {
-                        popupField.setAccessible(true);
-                        popup = popupField.get(self);
-                    }
+                    Field popupField = HookEntry.findField(self.getClass(), "popup");
+                    Object popup = popupField != null ? popupField.get(self) : null;
                     String pkg = resolvePackage(self, popup, container, ctx);
                     if (pkg == null || pkg.isEmpty()) return result;
                     addAction(container, ctx, pkg, popup);
@@ -95,8 +92,7 @@ public final class LauncherShareHook {
                     } else if (val instanceof String) {
                         String fname = f.getName();
                         if (("packageName".equals(fname) || "mPackageName".equals(fname))
-                                && isUsablePackage((String) val)
-                                && !LAUNCHER_PKG.equals(val)) {
+                                && isUsablePackage((String) val)) {
                             return (String) val;
                         }
                     } else if (!(val instanceof Context) && !(val instanceof View)) {
@@ -130,7 +126,7 @@ public final class LauncherShareHook {
     }
 
     private static boolean isUsablePackage(String pkg) {
-        return pkg != null && !pkg.isEmpty();
+        return pkg != null && !pkg.isEmpty() && !LAUNCHER_PKG.equals(pkg);
     }
 
     private static String packageFromTitle(ViewGroup container, Context ctx) {
@@ -150,33 +146,39 @@ public final class LauncherShareHook {
 
     private static Map<String, String> cachedLauncherLabels(Context ctx) {
         long now = SystemClock.elapsedRealtime();
-        synchronized (CACHE_LOCK) {
-            if (!sLabelCache.isEmpty() && now - sLabelCacheAt < LABEL_CACHE_TTL_MS) {
-                return sLabelCache;
-            }
+        Map<String, String> cached = sLabelCache;
+        if (cached.isEmpty() || now - sLabelCacheAt >= LABEL_CACHE_TTL_MS) {
+            refreshLauncherLabelsAsync(ctx);
         }
-        Map<String, String> fresh = new HashMap<>();
-        try {
-            PackageManager pm = ctx.getPackageManager();
-            Intent query = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-            for (ResolveInfo info : pm.queryIntentActivities(query, 0)) {
-                if (info.activityInfo == null) continue;
-                String appLabel = String.valueOf(info.loadLabel(pm));
-                if (!appLabel.isEmpty() && !fresh.containsKey(appLabel)) {
-                    fresh.put(appLabel, info.activityInfo.packageName);
-                }
-            }
-        } catch (Throwable ignored) {
-        }
-        synchronized (CACHE_LOCK) {
-            sLabelCache = fresh;
-            sLabelCacheAt = now;
-            return sLabelCache;
-        }
+        return cached;
     }
 
-    static Field findField(Class<?> type, String name) {
-        return HookEntry.findField(type, name);
+    private static void refreshLauncherLabelsAsync(Context ctx) {
+        if (ctx == null || !sLabelRefreshing.compareAndSet(false, true)) return;
+        final Context appCtx = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
+        new Thread(() -> {
+            try {
+                Map<String, String> fresh = new HashMap<>();
+                PackageManager pm = appCtx.getPackageManager();
+                Intent query = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+                for (ResolveInfo info : pm.queryIntentActivities(query, 0)) {
+                    if (info.activityInfo == null) continue;
+                    String pkg = info.activityInfo.packageName;
+                    if (!isUsablePackage(pkg)) continue;
+                    String appLabel = String.valueOf(info.loadLabel(pm));
+                    if (!appLabel.isEmpty() && !fresh.containsKey(appLabel)) {
+                        fresh.put(appLabel, pkg);
+                    }
+                }
+                synchronized (CACHE_LOCK) {
+                    sLabelCache = fresh;
+                    sLabelCacheAt = SystemClock.elapsedRealtime();
+                }
+            } catch (Throwable ignored) {
+            } finally {
+                sLabelRefreshing.set(false);
+            }
+        }, "s23enh-launcher-labels").start();
     }
 
     private static Method findMethod(Class<?> type, String name) {

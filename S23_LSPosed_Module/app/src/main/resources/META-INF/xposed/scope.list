@@ -16,7 +16,6 @@ com.samsung.android.spaymini
 com.samsung.android.samsungpass
 com.samsung.android.bixby.agent
 com.sec.android.app.myfiles
-com.osp.app.signin
 com.samsung.android.app.notes
 com.sec.android.easyonehand
 com.sec.android.app.samsungapps
@@ -25,3 +24,4 @@ com.android.server.telecom
 com.samsung.android.app.sharelive
 com.samsung.android.da.daagent
 com.android.settings.intelligence
+com.samsung.android.lool

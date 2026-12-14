@@ -35,6 +35,8 @@ public final class AppLockHook {
 
     private static volatile boolean sInstalled;
     private static volatile boolean sInitialized;
+    private static volatile boolean sObserverRegistered;
+    private static volatile boolean sReceiversRegistered;
     private static HookEntry sEntry;
 
     private AppLockHook() {
@@ -115,18 +117,11 @@ public final class AppLockHook {
         try {
             entry.hookAllMethods(cls, "onTaskMovedToFront", chain -> {
                 Object res = chain.proceed();
-                String pkg = null;
-                if (!chain.getArgs().isEmpty()) {
-                    Object arg0 = chain.getArg(0);
-                    if (arg0 instanceof ActivityManager.RunningTaskInfo) {
-                        pkg = packageFromTaskInfo((ActivityManager.RunningTaskInfo) arg0);
-                    }
-                }
-                if (pkg == null) {
-                    pkg = topRunningPackage(resolveRealAppContext(sEntry));
-                }
-                if (pkg != null) {
-                    handleForeground(pkg);
+                if (!chain.getArgs().isEmpty()
+                        && chain.getArg(0) instanceof ActivityManager.RunningTaskInfo) {
+                    handleTaskInfo((ActivityManager.RunningTaskInfo) chain.getArg(0));
+                } else {
+                    checkVisibleTasks(resolveRealAppContext(sEntry));
                 }
                 return res;
             });
@@ -139,7 +134,7 @@ public final class AppLockHook {
                 Object res = chain.proceed();
                 if (chain.getArgs().size() >= 2 && chain.getArg(1) instanceof ComponentName) {
                     ComponentName cn = (ComponentName) chain.getArg(1);
-                    handleForeground(cn.getPackageName());
+                    handleForeground(0, cn.getPackageName());
                 }
                 return res;
             });
@@ -150,10 +145,7 @@ public final class AppLockHook {
         try {
             entry.hookAllMethods(cls, "onTaskStackChanged", chain -> {
                 Object res = chain.proceed();
-                String pkg = topRunningPackage(resolveRealAppContext(sEntry));
-                if (pkg != null) {
-                    handleForeground(pkg);
-                }
+                checkVisibleTasks(resolveRealAppContext(sEntry));
                 return res;
             });
             any = true;
@@ -167,14 +159,11 @@ public final class AppLockHook {
         try {
             entry.hookAllMethods(shellOrg, "onTaskAppeared", chain -> {
                 Object res = chain.proceed();
-                if (!chain.getArgs().isEmpty()) {
-                    Object arg0 = chain.getArg(0);
-                    if (arg0 instanceof ActivityManager.RunningTaskInfo) {
-                        ActivityManager.RunningTaskInfo info = (ActivityManager.RunningTaskInfo) arg0;
-                        if (isForegroundTask(info)) {
-                            String pkg = packageFromTaskInfo(info);
-                            if (pkg != null) handleForeground(pkg);
-                        }
+                if (!chain.getArgs().isEmpty()
+                        && chain.getArg(0) instanceof ActivityManager.RunningTaskInfo) {
+                    ActivityManager.RunningTaskInfo info = (ActivityManager.RunningTaskInfo) chain.getArg(0);
+                    if (isVisibleTask(info)) {
+                        handleTaskInfo(info);
                     }
                 }
                 return res;
@@ -186,14 +175,11 @@ public final class AppLockHook {
         try {
             entry.hookAllMethods(shellOrg, "onTaskInfoChanged", chain -> {
                 Object res = chain.proceed();
-                if (!chain.getArgs().isEmpty()) {
-                    Object arg0 = chain.getArg(0);
-                    if (arg0 instanceof ActivityManager.RunningTaskInfo) {
-                        ActivityManager.RunningTaskInfo info = (ActivityManager.RunningTaskInfo) arg0;
-                        if (isForegroundTask(info)) {
-                            String pkg = packageFromTaskInfo(info);
-                            if (pkg != null) handleForeground(pkg);
-                        }
+                if (!chain.getArgs().isEmpty()
+                        && chain.getArg(0) instanceof ActivityManager.RunningTaskInfo) {
+                    ActivityManager.RunningTaskInfo info = (ActivityManager.RunningTaskInfo) chain.getArg(0);
+                    if (isVisibleTask(info)) {
+                        handleTaskInfo(info);
                     }
                 }
                 return res;
@@ -204,27 +190,37 @@ public final class AppLockHook {
         return any;
     }
 
-    private static void handleForeground(String pkg) {
+    private static void handleTaskInfo(ActivityManager.RunningTaskInfo info) {
+        String pkg = packageFromTaskInfo(info);
+        if (pkg != null) {
+            handleForeground(userIdFromTaskInfo(info), pkg);
+        }
+    }
+
+    private static void handleForeground(int userId, String pkg) {
         HookEntry entry = sEntry;
         if (entry == null || pkg == null || pkg.isEmpty()) return;
         Context ctx = resolveRealAppContext(entry);
         if (ctx == null) return;
         ensureInitialized(ctx);
 
-        String nonce = POLICY.onForegroundPackage(pkg, SystemClock.elapsedRealtime());
+        PdBypassHook.onForegroundPackage(ctx, pkg);
+
+        String nonce = POLICY.onForegroundPackage(userId, pkg, SystemClock.elapsedRealtime());
         if (nonce == null) return;
 
-        MAIN.post(() -> launchLockScreen(ctx, pkg, nonce));
+        MAIN.post(() -> launchLockScreen(ctx, userId, pkg, nonce));
     }
 
-    private static void launchLockScreen(Context ctx, String pkg, String nonce) {
+    private static void launchLockScreen(Context ctx, int userId, String pkg, String nonce) {
         try {
-            Log.i(TAG, "AppLock launching lock screen for " + pkg);
+            Log.i(TAG, "AppLock launching lock screen for " + pkg + " (user " + userId + ")");
             Intent lockIntent = new Intent();
             lockIntent.setClassName(AppLockPolicy.SELF_PACKAGE,
                     "com.s23.enhancements.ui.AppLockActivity");
             lockIntent.putExtra(AppLockPolicy.EXTRA_TARGET_PACKAGE, pkg);
             lockIntent.putExtra(AppLockPolicy.EXTRA_NONCE, nonce);
+            lockIntent.putExtra(AppLockPolicy.EXTRA_USER_ID, userId);
             lockIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                     | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
                     | Intent.FLAG_ACTIVITY_NO_ANIMATION);
@@ -247,73 +243,77 @@ public final class AppLockHook {
             if (!isUsableAppContext(ctx)) return;
 
             boolean configOk = refreshConfig(ctx);
-            boolean observerOk = false;
-            boolean receiversOk = false;
-
-            try {
-                ContentObserver observer = new ContentObserver(MAIN) {
-                    @Override
-                    public void onChange(boolean selfChange, Uri uri) {
-                        refreshConfig(ctx);
+            if (!sObserverRegistered) {
+                try {
+                    ContentObserver observer = new ContentObserver(MAIN) {
+                        @Override
+                        public void onChange(boolean selfChange, Uri uri) {
+                            refreshConfig(ctx);
+                        }
+                    };
+                    for (String key : new String[]{
+                            AppLockPolicy.PREF_ENABLED,
+                            AppLockPolicy.PREF_MODE,
+                            AppLockPolicy.PREF_PACKAGES,
+                            AppLockPolicy.PREF_TIMEOUT_MINUTES
+                    }) {
+                        ctx.getContentResolver().registerContentObserver(
+                                Settings.Global.getUriFor(SettingsMirror.PREFIX + key),
+                                false,
+                                observer);
                     }
-                };
-                for (String key : new String[]{
-                        AppLockPolicy.PREF_ENABLED,
-                        AppLockPolicy.PREF_MODE,
-                        AppLockPolicy.PREF_PACKAGES
-                }) {
-                    ctx.getContentResolver().registerContentObserver(
-                            Settings.Global.getUriFor(SettingsMirror.PREFIX + key),
-                            false,
-                            observer);
+                    sObserverRegistered = true;
+                } catch (Throwable t) {
+                    Log.w(TAG, "AppLock pref observer failed: " + t.getMessage());
                 }
-                observerOk = true;
-            } catch (Throwable t) {
-                Log.w(TAG, "AppLock pref observer failed: " + t.getMessage());
             }
 
-            try {
-                BroadcastReceiver screenOffReceiver = new BroadcastReceiver() {
-                    @Override
-                    public void onReceive(Context c, Intent intent) {
-                        if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
-                            POLICY.onScreenOff();
+            if (!sReceiversRegistered) {
+                try {
+                    BroadcastReceiver screenOffReceiver = new BroadcastReceiver() {
+                        @Override
+                        public void onReceive(Context c, Intent intent) {
+                            if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+                                POLICY.onScreenOff();
+                            }
                         }
+                    };
+                    IntentFilter screenOffFilter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        ctx.registerReceiver(screenOffReceiver, screenOffFilter, Context.RECEIVER_NOT_EXPORTED);
+                    } else {
+                        ctx.registerReceiver(screenOffReceiver, screenOffFilter);
                     }
-                };
-                IntentFilter screenOffFilter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
-                if (Build.VERSION.SDK_INT >= 33) {
-                    ctx.registerReceiver(screenOffReceiver, screenOffFilter, Context.RECEIVER_NOT_EXPORTED);
-                } else {
-                    ctx.registerReceiver(screenOffReceiver, screenOffFilter);
-                }
 
-                BroadcastReceiver unlockReceiver = new BroadcastReceiver() {
-                    @Override
-                    public void onReceive(Context c, Intent intent) {
-                        if (AppLockPolicy.ACTION_UNLOCKED.equals(intent.getAction())) {
-                            String pkg = intent.getStringExtra(AppLockPolicy.EXTRA_TARGET_PACKAGE);
-                            String nonce = intent.getStringExtra(AppLockPolicy.EXTRA_NONCE);
-                            POLICY.onUnlocked(pkg, nonce);
+                    BroadcastReceiver unlockReceiver = new BroadcastReceiver() {
+                        @Override
+                        public void onReceive(Context c, Intent intent) {
+                            if (AppLockPolicy.ACTION_UNLOCKED.equals(intent.getAction())) {
+                                int userId = intent.getIntExtra(AppLockPolicy.EXTRA_USER_ID, 0);
+                                String pkg = intent.getStringExtra(AppLockPolicy.EXTRA_TARGET_PACKAGE);
+                                String nonce = intent.getStringExtra(AppLockPolicy.EXTRA_NONCE);
+                                POLICY.onUnlocked(userId, pkg, nonce, SystemClock.elapsedRealtime());
+                            }
                         }
+                    };
+                    IntentFilter unlockFilter = new IntentFilter(AppLockPolicy.ACTION_UNLOCKED);
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        ctx.registerReceiver(unlockReceiver, unlockFilter, Context.RECEIVER_EXPORTED);
+                    } else {
+                        ctx.registerReceiver(unlockReceiver, unlockFilter);
                     }
-                };
-                IntentFilter unlockFilter = new IntentFilter(AppLockPolicy.ACTION_UNLOCKED);
-                if (Build.VERSION.SDK_INT >= 33) {
-                    ctx.registerReceiver(unlockReceiver, unlockFilter, Context.RECEIVER_EXPORTED);
-                } else {
-                    ctx.registerReceiver(unlockReceiver, unlockFilter);
+                    sReceiversRegistered = true;
+                } catch (Throwable t) {
+                    Log.w(TAG, "AppLock receiver setup failed: " + t.getMessage());
                 }
-                receiversOk = true;
-            } catch (Throwable t) {
-                Log.w(TAG, "AppLock receiver setup failed: " + t.getMessage());
             }
 
-            if (configOk && observerOk && receiversOk) {
+            if (configOk && sObserverRegistered && sReceiversRegistered) {
                 sInitialized = true;
             } else {
                 Log.w(TAG, "AppLockHook init incomplete: configOk=" + configOk
-                        + ", observerOk=" + observerOk + ", receiversOk=" + receiversOk);
+                        + ", observerOk=" + sObserverRegistered
+                        + ", receiversOk=" + sReceiversRegistered);
             }
         }
     }
@@ -325,12 +325,16 @@ public final class AppLockHook {
             int mode = Settings.Global.getInt(ctx.getContentResolver(),
                     SettingsMirror.PREFIX + AppLockPolicy.PREF_MODE,
                     AppLockPolicy.MODE_UNTIL_SCREEN_OFF);
+            int timeoutMinutes = Settings.Global.getInt(ctx.getContentResolver(),
+                    SettingsMirror.PREFIX + AppLockPolicy.PREF_TIMEOUT_MINUTES,
+                    AppLockPolicy.DEFAULT_TIMEOUT_MINUTES);
             String csv = Settings.Global.getString(ctx.getContentResolver(),
                     SettingsMirror.PREFIX + AppLockPolicy.PREF_PACKAGES);
             Set<String> locked = AppLockPolicy.parsePackages(csv);
-            POLICY.updateConfig(enabled, mode, locked);
+            POLICY.updateConfig(enabled, mode, locked, timeoutMinutes);
             Log.i(TAG, "AppLockHook initialized: enabled=" + enabled
-                    + ", mode=" + mode + ", locked=" + locked.size());
+                    + ", mode=" + mode + ", timeout=" + timeoutMinutes
+                    + ", locked=" + locked.size());
             return true;
         } catch (Throwable t) {
             Log.w(TAG, "AppLock refreshConfig failed: " + t.getMessage());
@@ -339,28 +343,41 @@ public final class AppLockHook {
     }
 
     @SuppressWarnings("deprecation")
-    private static String topRunningPackage(Context ctx) {
-        if (ctx == null) return null;
+    private static void checkVisibleTasks(Context ctx) {
+        if (ctx == null) return;
         try {
             ActivityManager am = (ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
-            if (am == null) return null;
-            List<ActivityManager.RunningTaskInfo> tasks = am.getRunningTasks(1);
-            if (tasks == null || tasks.isEmpty()) return null;
-            return packageFromTaskInfo(tasks.get(0));
+            if (am == null) return;
+            List<ActivityManager.RunningTaskInfo> tasks = am.getRunningTasks(4);
+            if (tasks == null || tasks.isEmpty()) return;
+            for (int i = 0; i < tasks.size(); i++) {
+                ActivityManager.RunningTaskInfo info = tasks.get(i);
+                if (i == 0 || isVisibleTask(info)) {
+                    handleTaskInfo(info);
+                }
+            }
         } catch (Throwable ignored) {
-            return null;
         }
     }
 
-    private static boolean isForegroundTask(ActivityManager.RunningTaskInfo info) {
+    private static boolean isVisibleTask(ActivityManager.RunningTaskInfo info) {
         if (info == null) return false;
         try {
             Field visibleField = info.getClass().getField("isVisible");
-            Field focusedField = info.getClass().getField("isFocused");
-            return Boolean.TRUE.equals(visibleField.get(info))
-                    && Boolean.TRUE.equals(focusedField.get(info));
+            return Boolean.TRUE.equals(visibleField.get(info));
         } catch (Throwable ignored) {
             return true;
+        }
+    }
+
+    private static int userIdFromTaskInfo(ActivityManager.RunningTaskInfo info) {
+        if (info == null) return 0;
+        try {
+            Field f = info.getClass().getField("userId");
+            Object val = f.get(info);
+            return val instanceof Integer ? (Integer) val : 0;
+        } catch (Throwable ignored) {
+            return 0;
         }
     }
 

@@ -24,7 +24,9 @@ public final class CcFeatureUnlock {
     /** The carrier feature file of the current SIM. */
     public static String targetPath() {
         String base = getProp("mdc.system.path");
-        if (base.isEmpty()) base = "/optics/configs/carriers/single/TPA/conf/system";
+        if (base.isEmpty() || !base.startsWith("/") || !ShellExec.isSafeToken(base)) {
+            base = "/optics/configs/carriers/single/TPA/conf/system";
+        }
         return base + "/customer_carrier_feature.json";
     }
 
@@ -43,14 +45,16 @@ public final class CcFeatureUnlock {
      * processes, so the entries survive a reboot without a KernelSU module.
      */
     public static void ensureMounted() {
-        String target = targetPath();
-        mount("mountpoint -q " + target + " || mount --bind " + PATCH_FILE + " " + target);
+        String qTarget = ShellExec.quoteArg(targetPath());
+        String qPatch = ShellExec.quoteArg(PATCH_FILE);
+        mount("mountpoint -q " + qTarget + " || mount --bind " + qPatch + " " + qTarget);
     }
 
     /** Unmounts the patch and drops the file. */
     public static void unmount() {
-        String target = targetPath();
-        mount("umount " + target + " || umount -l " + target + "; rm -f " + PATCH_FILE);
+        String qTarget = ShellExec.quoteArg(targetPath());
+        String qPatch = ShellExec.quoteArg(PATCH_FILE);
+        mount("umount " + qTarget + " || umount -l " + qTarget + "; rm -f " + qPatch);
     }
 
     private static void mount(String command) {

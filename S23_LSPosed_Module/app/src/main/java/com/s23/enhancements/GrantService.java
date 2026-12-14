@@ -4,9 +4,6 @@ import android.content.Context;
 import android.os.Binder;
 import android.util.Log;
 
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
-
 /** Shizuku user service running as shell/root; used to grant the module's permissions. */
 public class GrantService extends IGrantService.Stub {
 
@@ -107,47 +104,27 @@ public class GrantService extends IGrantService.Stub {
     public int setOtaUpdatesDisabled(boolean disable) {
         if (!callerAllowed()) return -1;
         String verb = disable ? "disable-user" : "enable";
+        int lastErr = 0;
         for (String pkg : OtaDatePolicy.OTA_PACKAGES) {
+            if (run(new String[]{"pm", "path", pkg}) != 0) {
+                continue;
+            }
             int res = run(new String[]{"pm", verb, "--user", "0", pkg});
-            if (res != 0) return res;
+            if (res != 0) lastErr = res;
         }
-        return 0;
+        return lastErr;
     }
 
     private static int run(String[] argv) {
-        Process process = null;
         try {
-            process = new ProcessBuilder(argv)
-                    .redirectErrorStream(true)
-                    .start();
-            try (BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(process.getInputStream()))) {
-                while (reader.readLine() != null) {
-                    // Drain merged stdout/stderr without logging command output.
-                }
-            }
-            int exit;
-            try {
-                if (!process.waitFor(30, java.util.concurrent.TimeUnit.SECONDS)) {
-                    process.destroyForcibly();
-                    exit = -1;
-                } else {
-                    exit = process.exitValue();
-                }
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                process.destroyForcibly();
-                return -1;
-            }
+            ShellExec.Result res = ShellExec.runCapture(argv, null, ShellExec.DEFAULT_TIMEOUT_MS);
             // Never log command output: it can contain package/permission details and is not
             // needed by the UI. The command itself is a fixed array built above.
-            Log.i(TAG, "Shizuku grant " + argv[0] + " -> " + exit);
-            return exit;
+            Log.i(TAG, "Shizuku grant " + argv[0] + " -> " + res.exitCode);
+            return res.exitCode;
         } catch (Throwable t) {
             Log.w(TAG, "Shizuku grant " + argv[0] + " failed: " + t.getMessage());
             return -1;
-        } finally {
-            if (process != null) process.destroy();
         }
     }
 }

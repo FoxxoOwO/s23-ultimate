@@ -71,10 +71,13 @@ public final class GboardRambler {
         return String.join("\n",
                 "PREFS=" + prefs,
                 "OVR=" + ovr,
-                "TMP=/data/local/tmp/s23enh_gboard_ovr.xml",
-                "NEW=/data/local/tmp/s23enh_gboard_new.xml",
-                "ENT=/data/local/tmp/s23enh_gboard_entries.xml",
                 "[ -d \"$PREFS\" ] || exit 3",
+                "TMPDIR=$(mktemp -d /data/local/tmp/s23enh.XXXXXX) || exit 1",
+                "chmod 700 \"$TMPDIR\"",
+                "trap 'rm -rf \"$TMPDIR\"' EXIT",
+                "TMP=\"$TMPDIR/ovr.xml\"",
+                "NEW=\"$TMPDIR/new.xml\"",
+                "ENT=\"$TMPDIR/entries.xml\"",
                 "cat > \"$ENT\" <<'S23ENTRIES'",
                 entries().trim(),
                 "S23ENTRIES",
@@ -87,12 +90,11 @@ public final class GboardRambler {
                         + " else echo '<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\" ?>'; echo '<map>'; fi;"
                         + " cat \"$ENT\"; echo '</map>'; } > \"$NEW\""
                         : "if grep -q 'name=' \"$TMP\"; then"
-                        + " { cat \"$TMP\"; echo '</map>'; } > \"$NEW\"; else rm -f \"$OVR\" \"$NEW\"; exit 0; fi",
+                        + " { cat \"$TMP\"; echo '</map>'; } > \"$NEW\"; else rm -f \"$OVR\"; exit 0; fi",
                 "am force-stop " + PACKAGE,
                 "if [ -e \"$OVR\" ]; then cat \"$NEW\" > \"$OVR\"",
                 "else cat \"$NEW\" > \"$OVR\"; chown $(stat -c %u:%g \"$PREFS\") \"$OVR\"",
                 "  chmod 660 \"$OVR\"; chcon $(ls -Zd \"$PREFS\" | awk '{print $1}') \"$OVR\"; fi",
-                "rm -f \"$TMP\" \"$NEW\" \"$ENT\"",
                 "exit 0");
     }
 }

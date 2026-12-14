@@ -45,6 +45,36 @@ public final class ShellExec {
         return run(new String[]{"su", "-M", "-c", command}, null, timeoutMs).exitCode;
     }
 
+    /** Capture merged stdout/stderr from {@code su -c <command>}; empty string on failure. */
+    public static String captureSu(String command) {
+        try {
+            Result r = runCapture(new String[]{"su", "-c", command}, null, DEFAULT_TIMEOUT_MS);
+            return r.exitCode == 0 ? r.output : "";
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    /** POSIX single-quote wrapper safe for any dynamic path/value passed to {@code sh -c}. */
+    public static String quoteArg(String arg) {
+        if (arg == null) return "''";
+        return "'" + arg.replace("'", "'\\''") + "'";
+    }
+
+    /** True for conservative identifiers (paths, property values) with no whitespace or shell syntax. */
+    public static boolean isSafeToken(String token) {
+        if (token == null || token.isEmpty()) return false;
+        for (int i = 0; i < token.length(); i++) {
+            char c = token.charAt(i);
+            boolean ok = (c >= 'a' && c <= 'z')
+                    || (c >= 'A' && c <= 'Z')
+                    || (c >= '0' && c <= '9')
+                    || c == '.' || c == '_' || c == '-' || c == '/' || c == ':';
+            if (!ok) return false;
+        }
+        return true;
+    }
+
     /** Capture merged stdout/stderr as text. */
     public static Result runCapture(String[] argv, byte[] stdin, long timeoutMs)
             throws IOException, InterruptedException {

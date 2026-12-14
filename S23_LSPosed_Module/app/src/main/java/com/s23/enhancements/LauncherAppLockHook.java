@@ -20,7 +20,10 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.lang.reflect.Field;
+import java.util.Collections;
+import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 
 /**
  * Adds a lock/unlock toggle button in the top-left of Samsung Home's long-press popup
@@ -31,6 +34,8 @@ public final class LauncherAppLockHook {
     private static final String TAG = "S23Enhancer";
     private static final String LAUNCHER_PKG = "com.sec.android.app.launcher";
     private static final String TAG_VIEW = "s23enh_launcher_applock";
+    private static final Map<ViewGroup, int[]> ORIG_TITLE_PADDING =
+            Collections.synchronizedMap(new WeakHashMap<>());
 
     private LauncherAppLockHook() {
     }
@@ -54,10 +59,9 @@ public final class LauncherAppLockHook {
     }
 
     private static void updateTitleLockButton(Object globalOptionView) throws Exception {
-        Field containerField = LauncherShareHook.findField(
+        Field containerField = HookEntry.findField(
                 globalOptionView.getClass(), "globalOptionContainer");
         if (containerField == null) return;
-        containerField.setAccessible(true);
         ViewGroup container = (ViewGroup) containerField.get(globalOptionView);
         if (container == null) return;
 
@@ -74,7 +78,7 @@ public final class LauncherAppLockHook {
 
         View existing = titleContainer.findViewWithTag(TAG_VIEW);
         if (!isAppLockEnabled(ctx)) {
-            if (existing != null) existing.setVisibility(View.GONE);
+            hideLockButton(titleContainer, existing);
             return;
         }
 
@@ -82,27 +86,24 @@ public final class LauncherAppLockHook {
                 "quickoption_side_button", "id", LAUNCHER_PKG);
         View sideBtnRaw = sideBtnId != 0 ? root.findViewById(sideBtnId) : null;
         if (!(sideBtnRaw instanceof ImageView) || sideBtnRaw.getVisibility() != View.VISIBLE) {
-            if (existing != null) existing.setVisibility(View.GONE);
+            hideLockButton(titleContainer, existing);
             return;
         }
         ImageView sideBtn = (ImageView) sideBtnRaw;
 
-        Field popupField = LauncherShareHook.findField(globalOptionView.getClass(), "popup");
-        Object popup = null;
-        if (popupField != null) {
-            popupField.setAccessible(true);
-            popup = popupField.get(globalOptionView);
-        }
+        Field popupField = HookEntry.findField(globalOptionView.getClass(), "popup");
+        Object popup = popupField != null ? popupField.get(globalOptionView) : null;
 
         String pkg = LauncherShareHook.resolvePackage(globalOptionView, popup, container, ctx);
         if (!AppLockPolicy.canLockPackage(pkg)) {
-            if (existing != null) existing.setVisibility(View.GONE);
+            hideLockButton(titleContainer, existing);
             return;
         }
 
         ImageView lockBtn;
         if (existing instanceof ImageView) {
             lockBtn = (ImageView) existing;
+            balanceTitlePadding(titleContainer);
         } else {
             lockBtn = createLockButton(ctx, root, titleContainer, sideBtn);
         }
@@ -120,6 +121,34 @@ public final class LauncherAppLockHook {
                 addLockedPackage(ctx, pkg);
             }
         });
+    }
+
+    private static void hideLockButton(ViewGroup titleContainer, View existing) {
+        if (existing != null) {
+            existing.setVisibility(View.GONE);
+        }
+        int[] orig = ORIG_TITLE_PADDING.get(titleContainer);
+        if (orig != null) {
+            titleContainer.setPaddingRelative(
+                    orig[0], orig[1], orig[2], orig[3]);
+        }
+    }
+
+    private static void balanceTitlePadding(ViewGroup titleContainer) {
+        if (!ORIG_TITLE_PADDING.containsKey(titleContainer)) {
+            ORIG_TITLE_PADDING.put(titleContainer, new int[]{
+                    titleContainer.getPaddingStart(),
+                    titleContainer.getPaddingTop(),
+                    titleContainer.getPaddingEnd(),
+                    titleContainer.getPaddingBottom()
+            });
+        }
+        int padEnd = ORIG_TITLE_PADDING.get(titleContainer)[2];
+        titleContainer.setPaddingRelative(
+                padEnd,
+                titleContainer.getPaddingTop(),
+                padEnd,
+                titleContainer.getPaddingBottom());
     }
 
     private static ImageView createLockButton(Context ctx, View root,
@@ -161,12 +190,7 @@ public final class LauncherAppLockHook {
         if (titleContainer instanceof LinearLayout) {
             // quickoption_title.xml uses asymmetric padding (36dp start, 5dp end) when there is
             // only a button on the end; balance it so the app title remains centered.
-            int padEnd = titleContainer.getPaddingEnd();
-            titleContainer.setPaddingRelative(
-                    padEnd,
-                    titleContainer.getPaddingTop(),
-                    padEnd,
-                    titleContainer.getPaddingBottom());
+            balanceTitlePadding(titleContainer);
 
             int titleTextId = ctx.getResources().getIdentifier(
                     "quickoption_title_text", "id", LAUNCHER_PKG);
@@ -203,17 +227,18 @@ public final class LauncherAppLockHook {
         if (resId == 0) {
             resId = ctx.getResources().getIdentifier(fallbackName, "drawable", LAUNCHER_PKG);
         }
-        if (resId != 0) {
-            Drawable d = ctx.getDrawable(resId);
-            if (d != null) {
-                d = d.mutate();
-                d.setTint(Color.WHITE);
-                lockBtn.setImageDrawable(d);
-            } else {
-                lockBtn.setImageResource(resId);
-            }
-            lockBtn.setImageTintList(ColorStateList.valueOf(Color.WHITE));
+        if (resId == 0) {
+            resId = android.R.drawable.ic_lock_lock;
         }
+        Drawable d = ctx.getDrawable(resId);
+        if (d != null) {
+            d = d.mutate();
+            d.setTint(Color.WHITE);
+            lockBtn.setImageDrawable(d);
+        } else {
+            lockBtn.setImageResource(resId);
+        }
+        lockBtn.setImageTintList(ColorStateList.valueOf(Color.WHITE));
         boolean czech = HookEntry.isCzech(ctx);
         if (locked) {
             lockBtn.setContentDescription(czech ? "Odebrat ze zamčených aplikací" : "Remove from App Lock");
@@ -278,6 +303,9 @@ public final class LauncherAppLockHook {
         // Remove mode needs a provider-minted single-use nonce; AppLockActivity refuses
         // to prompt without one. The provider call may start our process, so do it off
         // the popup's thread and launch from there.
+        Handler main = new Handler(Looper.getMainLooper());
+        String failMsg = HookEntry.isCzech(ctx)
+                ? "Nepodařilo se otevřít ověření zámku" : "Could not open lock verification";
         new Thread(() -> {
             String nonce = null;
             try {
@@ -296,6 +324,7 @@ public final class LauncherAppLockHook {
             }
             if (nonce == null || nonce.isEmpty()) {
                 Log.w(TAG, "Launcher remove App Lock: no nonce for " + pkg);
+                main.post(() -> Toast.makeText(ctx, failMsg, Toast.LENGTH_SHORT).show());
                 return;
             }
             try {
@@ -311,6 +340,7 @@ public final class LauncherAppLockHook {
                 ctx.startActivity(intent);
             } catch (Throwable t) {
                 Log.w(TAG, "Launcher remove App Lock failed for " + pkg + ": " + t);
+                main.post(() -> Toast.makeText(ctx, failMsg, Toast.LENGTH_SHORT).show());
             }
         }, "s23enh-applock-remove").start();
     }

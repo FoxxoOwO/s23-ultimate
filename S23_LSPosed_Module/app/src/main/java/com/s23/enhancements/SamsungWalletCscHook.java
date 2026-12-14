@@ -122,7 +122,7 @@ public final class SamsungWalletCscHook {
             try {
                 Class<?> cls = cl.loadClass(propClass);
                 entry.hookAllMethods(cls, "get", chain -> {
-                    Object arg0 = chain.getArg(0);
+                    Object arg0 = chain.getArgs().isEmpty() ? null : chain.getArg(0);
                     if (!(arg0 instanceof String) || !isTargetProperty((String) arg0)) {
                         return chain.proceed();
                     }
@@ -146,7 +146,7 @@ public final class SamsungWalletCscHook {
         try {
             Class<?> cscCls = cl.loadClass("com.samsung.android.feature.SemCscFeature");
             entry.hookAllMethods(cscCls, "getString", chain -> {
-                Object arg0 = chain.getArg(0);
+                Object arg0 = chain.getArgs().isEmpty() ? null : chain.getArg(0);
                 if ("CscFeature_Common_SupportAllCountryIso".equals(arg0)) {
                     return isEnabled(entry) ? "TRUE" : chain.proceed();
                 }
@@ -156,7 +156,7 @@ public final class SamsungWalletCscHook {
                 return chain.proceed();
             });
             entry.hookAllMethods(cscCls, "getBoolean", chain -> {
-                Object arg0 = chain.getArg(0);
+                Object arg0 = chain.getArgs().isEmpty() ? null : chain.getArg(0);
                 if ("CscFeature_Common_SupportAllCountryIso".equals(arg0)) {
                     return isEnabled(entry) ? Boolean.TRUE : chain.proceed();
                 }
@@ -171,7 +171,7 @@ public final class SamsungWalletCscHook {
         try {
             Class<?> ffCls = cl.loadClass("com.samsung.android.feature.SemFloatingFeature");
             entry.hookAllMethods(ffCls, "getBoolean", chain -> {
-                Object arg0 = chain.getArg(0);
+                Object arg0 = chain.getArgs().isEmpty() ? null : chain.getArg(0);
                 if ("SEC_FLOATING_FEATURE_COMMON_SUPPORT_SAMSUNG_PAY".equals(arg0)
                         && isEnabled(entry)) {
                     return Boolean.TRUE;
@@ -179,7 +179,7 @@ public final class SamsungWalletCscHook {
                 return chain.proceed();
             });
             entry.hookAllMethods(ffCls, "getString", chain -> {
-                Object arg0 = chain.getArg(0);
+                Object arg0 = chain.getArgs().isEmpty() ? null : chain.getArg(0);
                 if ("SEC_FLOATING_FEATURE_COMMON_SUPPORT_SAMSUNG_PAY".equals(arg0)
                         && isEnabled(entry)) {
                     return "TRUE";

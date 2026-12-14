@@ -190,7 +190,7 @@ public final class NotesMyFilesBridge {
                     BroadcastReceiver receiver = new BroadcastReceiver() {
                         @Override
                         public void onReceive(Context c, Intent intent) {
-                            refreshTokenInNotes(cl);
+                            BixbySummaryBridge.runAsync(() -> refreshTokenInNotes(cl));
                         }
                     };
                     IntentFilter filter = new IntentFilter(ACTION_REFRESH);
@@ -293,7 +293,7 @@ public final class NotesMyFilesBridge {
             return true;
         }
         Log.i(TAG, "Installing My Files cloud summary bridge");
-        maybeRefreshToken(ctx);
+        maybeRefreshTokenAsync(ctx);
 
         // 1. z5.u.m gates the whole BriefExtractor feature; stock computes false on this build.
         forceBriefFlag(entry, cl);
@@ -351,47 +351,44 @@ public final class NotesMyFilesBridge {
                     return chain.proceed();
                 }
                 Context app = currentApp();
-                if (LocalSummaryProvider.isEnabled(app) && LocalSummaryProvider.modelAvailable(app)) {
-                    String summary = LocalSummaryProvider.summarize(app, (String) args.get(1));
-                    if (summary != null) {
-                        Object localTask = BixbySummaryBridge.completedTask(
-                                chain.getThisObject().getClass().getClassLoader(),
-                                wrapAsBrief(summary));
-                        if (localTask != null) {
-                            Log.i(TAG, "My Files summary served by local model");
-                            return localTask;
+                ClassLoader sdkCl = chain.getThisObject().getClass().getClassLoader();
+                final Object arg0 = args.get(0);
+                final String inputText = (String) args.get(1);
+                final Object arg3 = args.get(3);
+                if (SummaryBackend.is(app, SummaryBackend.LOCAL)
+                        || SummaryBackend.is(app, SummaryBackend.AI_API)) {
+                    Object asyncTask = BixbySummaryBridge.runAsyncTask(sdkCl, () -> {
+                        if (LocalSummaryProvider.isEnabled(app)
+                                && LocalSummaryProvider.modelAvailable(app)) {
+                            String summary = LocalSummaryProvider.summarize(app, inputText);
+                            if (summary != null) {
+                                Log.i(TAG, "My Files summary served by local model");
+                                return wrapAsBrief(summary);
+                            }
                         }
-                    }
-                }
-                if (SummaryBackend.is(app, SummaryBackend.AI_API)) {
-                    String answer = LocalSummaryProvider.summarizeAi(app,
-                            "Summarize the following text in a few sentences. Return only the summary:\n"
-                                    + args.get(1));
-                    if (answer != null) {
-                        Object aiTask = BixbySummaryBridge.completedTask(
-                                chain.getThisObject().getClass().getClassLoader(),
-                                wrapAsBrief(answer));
-                        if (aiTask != null) {
-                            Log.i(TAG, "My Files summary served by AI API backend");
-                            return aiTask;
+                        if (SummaryBackend.is(app, SummaryBackend.AI_API)) {
+                            String answer = LocalSummaryProvider.summarizeAi(app,
+                                    "Summarize the following text in a few sentences. Return only the summary:\n"
+                                            + inputText);
+                            if (answer != null) {
+                                Log.i(TAG, "My Files summary served by AI API backend");
+                                return wrapAsBrief(answer);
+                            }
                         }
-                    }
-                }
-                if (BixbySummaryBridge.isEnabled(app)) {
-                    String prompt = "Summarize the following text in a few sentences. "
-                            + "Return only the summary:\n" + args.get(1);
-                    String answer = BixbySummaryBridge.requestAndWait(app, prompt);
-                    if (answer != null) {
-                        Object bixbyTask = BixbySummaryBridge.completedTask(
-                                chain.getThisObject().getClass().getClassLoader(),
-                                wrapAsBrief(answer));
-                        if (bixbyTask != null) {
-                            Log.i(TAG, "My Files summary served by Bixby backend");
-                            return bixbyTask;
+                        return null;
+                    }, () -> {
+                        maybeRefreshToken(app);
+                        if (readIdentity() == null) return null;
+                        try {
+                            Object s = ctor.newInstance(currentApp());
+                            return summarize.invoke(s, arg0, inputText, level, subTask, arg3);
+                        } catch (Throwable ignored) {
+                            return null;
                         }
-                    }
+                    });
+                    if (asyncTask != null) return asyncTask;
                 }
-                maybeRefreshToken(app);
+                maybeRefreshTokenAsync(app);
                 JSONObject json = readIdentity();
                 if (json == null) return chain.proceed();
                 try {
@@ -521,6 +518,12 @@ public final class NotesMyFilesBridge {
     /** A captured identity is good for 30 minutes; a missing one must be fetched again. */
     static boolean identityStale(boolean hasIdentity, long capturedAt, long now) {
         return !hasIdentity || now - capturedAt > 30L * 60 * 1000;
+    }
+
+    public static void maybeRefreshTokenAsync(Context ctx) {
+        if (ctx == null || sRefreshRequested) return;
+        Context app = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
+        BixbySummaryBridge.runAsync(() -> maybeRefreshToken(app));
     }
 
     public static void maybeRefreshToken(Context ctx) {

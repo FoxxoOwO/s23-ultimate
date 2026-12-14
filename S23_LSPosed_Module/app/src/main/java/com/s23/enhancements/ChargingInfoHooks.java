@@ -332,8 +332,10 @@ final class ChargingInfoHooks {
             if (root == null) return;
             active = true;
             try {
-                Intent sticky = root.getContext().registerReceiver(
-                        receiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+                IntentFilter filter = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
+                Intent sticky = android.os.Build.VERSION.SDK_INT >= 33
+                        ? root.getContext().registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+                        : root.getContext().registerReceiver(receiver, filter);
                 if (sticky != null) {
                     lastBattery = sticky;
                 }

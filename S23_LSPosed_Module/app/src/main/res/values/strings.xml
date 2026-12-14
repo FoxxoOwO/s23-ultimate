@@ -1,13 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">S23 Enhancer</string>
-    <string name="app_subtitle">System, display, status bar &amp; camera tweaks for Galaxy S23 Ultra</string>
     <string name="footer_note">Changes take effect after restarting the target app (or SystemUI). Requires active LSPosed.</string>
 
     <!-- Sections -->
-    <string name="sec_camera">Camera</string>
     <string name="sec_display">Display</string>
-    <string name="sec_system">System</string>
 
     <!-- Camera -->
     <string name="title_camera_log_video">Log Video</string>
@@ -18,10 +15,10 @@
     <string name="desc_camera_4k120_slowmo">Unlocks 3840x2160 and 3840x1644 at 120 fps in Slow Motion mode (hidden resolution map entries).</string>
     <string name="title_camera_front_4k60">Front 4K60 Touch AF</string>
     <string name="desc_camera_front_4k60">Enables tap-to-focus on the front camera while recording 3840x2160 at 60 fps (stock map disables it for that resolution only).</string>
-    <string name="title_camera_jpeg_100">100% JPEG Quality</string>
+    <string name="title_camera_jpeg_100" formatted="false">100% JPEG Quality</string>
     <string name="title_camera_shutter_mute">Shutter Sound Mute</string>
     <string name="desc_camera_shutter_mute">Allows muting the camera shutter sound even in regions enforced by CSC lock. Adds the Shutter sound toggle in Camera settings.</string>
-    <string name="desc_camera_jpeg_100">Saves JPEG photos at 100% quality and disables extra recompression.</string>
+    <string name="desc_camera_jpeg_100" formatted="false">Saves JPEG photos at 100% quality and disables extra recompression.</string>
     <string name="title_camera_skip_postproc">Skip Post-processing</string>
     <string name="title_camera_24fps">24 fps Video</string>
     <string name="desc_camera_24fps">Adds 24 fps to the resolution picker in the normal Video mode (and front camera), not only in Pro Video. The 24 fps map entries already exist on this firmware; this just exposes them.</string>
@@ -34,7 +31,6 @@
     <string name="desc_camera_pro_200mp">Adds 200 MP (16320x12240) alongside 12 MP and 50 MP in Pro mode\'s resolution picker on the main lens. Note: 16-bit RAW (DNG) is hardware-limited to 50 MP.</string>
     <string name="title_camera_motion_photo_extras">Motion Photo extras (auto trim, capture range, shutter sound)</string>
     <string name="desc_camera_motion_photo_extras">Unlocks the Motion Photo extras Samsung hides on this model: AUTO trim mode (OFF/AUTO/ON instead of a plain toggle), motion capture range (before/after shutter), shutter-sound type and timing settings, and VDIS info for the motion clip. Restart Camera after enabling.</string>
-    <string name="folder_back">← Back</string>
     <string name="folder_connections">Connections</string>
     <string name="folder_statusbar">Status bar</string>
     <string name="folder_lockscreen">Lock screen and AOD</string>
@@ -43,21 +39,12 @@
     <string name="folder_backup">Restart and backup</string>
     <string name="folder_update">Software update</string>
     <string name="folder_device">About module</string>
-    <string name="folder_device_sum">Device info, permissions, Shizuku and hook diagnostics</string>
     <string name="folder_camera">Camera</string>
-    <string name="folder_camera_sum">Video, lenses, JPEG quality and post-processing</string>
     <string name="folder_display">Display</string>
-    <string name="folder_display_sum">Screen mode, timeouts, AOD and lock screen widgets</string>
     <string name="folder_notifications">Notifications</string>
-    <string name="folder_notifications_sum">Status bar, gestures, notifications, shade and Recents</string>
     <string name="folder_battery">Battery</string>
-    <string name="folder_battery_sum">Live telemetry, PD Charging Bypass, refresh rate and Doze</string>
     <string name="folder_applock">App Lock</string>
-    <string name="folder_applock_sum">Lock selected apps with biometrics or screen lock</string>
     <string name="folder_ai">Galaxy AI &amp; Summaries</string>
-    <string name="folder_ai_sum">Notification &amp; My Files summaries, backend and API setup</string>
-    <string name="folder_system">System</string>
-    <string name="folder_system_sum">Calls, Wi-Fi &amp; CSC, privacy tweaks, restarts and backup</string>
 
     <!-- Hero & Search -->
     <string name="hero_status_active">LSPosed active</string>
@@ -68,30 +55,18 @@
     <string name="sec_updates">Updates</string>
 
     <!-- Subcategories -->
-    <string name="sub_display_screen">Screen &amp; colors</string>
-    <string name="sub_display_screen_sum">Outdoor mode, profile, timeouts, fonts and one-handed mode</string>
-    <string name="sub_display_lockscreen">Lock screen &amp; AOD</string>
-    <string name="sub_display_lockscreen_sum">Widget rows, charging info and AOD clock style</string>
     <string name="sub_notif_statusbar">Status bar</string>
     <string name="sub_notif_statusbar_sum">Icons, spacing, battery pill width, height and network speed</string>
     <string name="sub_notif_gestures">Status bar gestures</string>
     <string name="sub_notif_gestures_sum">Double-tap sleep, vibration and tap / long-press actions</string>
-    <string name="sub_notif_shade">Notifications &amp; shade</string>
-    <string name="sub_notif_shade_sum">Auto-expand, silent groups and ShadeSwitch lag fix</string>
-    <string name="sub_notif_recents">Recents menu</string>
-    <string name="sub_notif_recents_sum">Extra actions in the Recents task menu</string>
     <string name="sub_camera_video">Video &amp; lenses</string>
     <string name="sub_camera_video_sum">Log profile, 4K60 lenses, 4K120, 24 fps, zoom rocker and flash</string>
     <string name="sub_camera_photo">Photo &amp; processing</string>
-    <string name="sub_camera_photo_sum">100% JPEG quality, shutter sound mute and post-processing</string>
+    <string name="sub_camera_photo_sum" formatted="false">100% JPEG quality, shutter sound mute and post-processing</string>
     <string name="sec_ai_summaries">Summaries</string>
     <string name="sec_battery_status">Battery status</string>
     <string name="sub_system_connectivity">Calls, Wi-Fi &amp; CSC</string>
-    <string name="sub_system_connectivity_sum">Call recording, Wi-Fi passwords, 6 GHz, CSC, Wallet and ADB</string>
     <string name="sub_system_tweaks">Privacy &amp; system tweaks</string>
-    <string name="sub_system_tweaks_sum">FLAG_SECURE, telemetry, Share APK, Vulkan and Gboard</string>
-    <string name="sub_system_maintenance">Updates, restarts &amp; backup</string>
-    <string name="sub_system_maintenance_sum">App updates, restarting patched apps and settings export/import</string>
     <string name="sec_maintenance">Updates &amp; restarts</string>
     <string name="tile_adb_label">ADB</string>
     <string name="tile_adb_on">ADB enabled</string>
@@ -127,13 +102,13 @@
     <string name="title_ai_prompt">System prompt</string>
     <string name="ai_dialect_gemini">Gemini</string>
     <string name="ai_dialect_openai">OpenAI-compatible</string>
-    <string name="summary_backend_current">Current: %s</string>
+    <string name="summary_backend_current">Current: %1$s</string>
     <string name="confirm_local_model_title">Download summarization model?</string>
     <string name="confirm_local_model_msg">Local summaries need the MediaPipe TextSummarizer 200M model (117.6 MB). It will be downloaded and verified (SHA-256). If you decline, the switch stays off.</string>
     <string name="action_download_model">Download</string>
     <string name="toast_local_model_started">Downloading model in the background…</string>
     <string name="toast_local_model_ok">Model ready</string>
-    <string name="toast_local_model_fail">Model download failed: %s</string>
+    <string name="toast_local_model_fail">Model download failed: %1$s</string>
     <string name="row_delete_local_model">Delete summarization model</string>
     <string name="desc_delete_local_model">Removes the downloaded 117.6 MB model file. Local summaries stop working until it is downloaded again.</string>
     <string name="confirm_delete_local_model_msg">Delete the downloaded summarization model?</string>
@@ -177,6 +152,11 @@
     <string name="row_applock_mode">Re-lock timing</string>
     <string name="applock_mode_screen_off">Until next screen lock</string>
     <string name="applock_mode_on_leave">When leaving the app</string>
+    <string name="applock_mode_timeout_1">1 minute after leaving</string>
+    <string name="applock_mode_timeout_5">5 minutes after leaving</string>
+    <string name="applock_mode_timeout_15">15 minutes after leaving</string>
+    <string name="title_applock_hide_recents">Hide preview in Recents</string>
+    <string name="desc_applock_hide_recents">Replaces the Recents snapshot of locked apps with a blank app-theme screen (even if Screenshot Restriction bypass is enabled).</string>
     <string name="applock_prompt_title">Unlock %1$s</string>
     <string name="applock_prompt_subtitle">Verify with biometrics or device PIN/pattern</string>
     <string name="applock_unlock_button">Unlock</string>
@@ -226,7 +206,7 @@
     <string name="desc_block_auto_update">Blocks silent background updates from Play Store and Galaxy Store for chosen apps while still allowing manual updates when you open the store.</string>
     <string name="row_block_auto_update_apps">Apps with auto-update blocked</string>
     <string name="block_auto_update_apps_none">No apps selected</string>
-    <string name="block_auto_update_apps_count">%d apps selected</string>
+    <string name="block_auto_update_apps_count">%1$d apps selected</string>
     <string name="toast_rambler_on">Rambler flags written, Gboard restarted</string>
     <string name="toast_rambler_off">Rambler flags removed, Gboard restarted</string>
     <string name="toast_rambler_fail">Could not write the Gboard flags (root needed)</string>
@@ -268,6 +248,18 @@
     <string name="desc_extended_power_menu">Adds Soft reboot, Recovery, and Download mode options to the One UI power menu.</string>
     <string name="title_fp_improve_accuracy">Improve fingerprint accuracy</string>
     <string name="desc_fp_improve_accuracy">Unlocks the Improve accuracy option in Settings &gt; Security and privacy &gt; Fingerprints (10 extra scans to improve recognition with a screen protector).</string>
+    <string name="title_sys_disable_safe_volume">Disable safe media volume warning</string>
+    <string name="desc_sys_disable_safe_volume">Stops Android and Samsung from lowering Bluetooth/headphone volume or showing the high-volume warning.</string>
+    <string name="title_sys_allow_apk_downgrade">Allow app downgrade &amp; legacy APKs</string>
+    <string name="desc_sys_allow_apk_downgrade" formatted="false">Allows downgrading apps and installing old APKs (targetSdk &lt; 23) directly in system_server without ADB flags.</string>
+    <string name="title_sys_disable_auto_memory_cleaning">Disable automatic memory cleaning (Device care)</string>
+    <string name="desc_sys_disable_auto_memory_cleaning" formatted="false">Stops Device care auto-optimization from cleaning memory in the background (advanced cleanup). Manual cleaning stays available. No restart needed.</string>
+    <string name="row_sys_volume_steps">Media volume step size</string>
+    <string name="volume_steps_sub">Volume change per key press (1 = finest, 10 = Samsung default).</string>
+    <string name="volume_steps_stock">10 (Samsung default)</string>
+    <string name="volume_steps_val">Step %1$d</string>
+    <string name="title_ls_soft_reboot_biometrics">Allow biometrics after soft reboot</string>
+    <string name="desc_ls_soft_reboot_biometrics">Skips the mandatory post-restart PIN gate when CE storage is already unlocked after a KernelSU or S23 Enhancer soft reboot (cold boot still requires PIN).</string>
 
     <!-- Battery -->
     <string name="sec_battery">Battery</string>
@@ -310,12 +302,15 @@
     <string name="desc_battery_info">Unlocks Battery health, Cycle count, First used date, and Manufacture date rows in Settings &gt; Battery &gt; Battery information. Values depend on private EFS nodes and may stay blank.</string>
     <string name="title_battery_pd_bypass">PD Charging Bypass</string>
     <string name="desc_battery_pd_bypass">Powers the phone directly from a compatible USB PD charger without charging the battery, even outside games. Requires WRITE_SECURE_SETTINGS / WRITE_SETTINGS (granted automatically via SystemUI hook) and SystemUI restart to activate notifications.</string>
+    <string name="row_battery_pd_bypass_auto_apps">Auto PD Bypass apps</string>
+    <string name="pd_bypass_auto_apps_none">None (manual or QS tile only)</string>
+    <string name="pd_bypass_auto_apps_count">%1$d app(s) enabled</string>
+    <string name="title_battery_no_low_limit" formatted="false">Disable ≤5% brightness &amp; camera limits</string>
+    <string name="desc_battery_no_low_limit" formatted="false">Prevents Samsung from forcing screen dimming, blocking Camera launch or disabling flash when battery drops to 5% or below.</string>
     <string name="title_battery_psm_refresh">Refresh Rate in Power Saving</string>
-    <string name="desc_battery_psm_refresh">Samsung caps the display at 60 Hz while Power saving mode is on. Pick 90 or 120 Hz to keep the screen smooth. The panel has no 90 Hz mode, so 90 Hz runs at 96 Hz. Applies immediately, no reboot.</string>
         <string name="title_battery_force_doze">Force deep Doze</string>
     <string name="desc_battery_force_doze">Enter Android deep Doze as soon as the screen turns off instead of waiting for the usual inactivity timers. Network and background work are suspended the same way Doze normally suspends them.</string>
     <string name="row_battery_doze_exclusions">Doze exclusions</string>
-    <string name="desc_battery_doze_exclusions">Apps that stay exempt from Doze (system power-save whitelist).</string>
     <string name="doze_exclusions_none">No app excluded</string>
     <string name="doze_exclusions_count">%1$d app(s) excluded</string>
 <string name="row_battery_psm_refresh">Refresh rate in power saving</string>
@@ -399,7 +394,6 @@
     <string name="toast_sys_ota_enabled">System updates enabled</string>
     <string name="toast_sys_ota_fail">Could not change system updates (root or Shizuku required)</string>
     <string name="row_sys_date_format">Date format</string>
-    <string name="desc_sys_date_format">System-wide date format (Settings.System date_format). Applies immediately to apps that read it; “System default” follows the language/region.</string>
     <string name="date_format_system">System default</string>
     <string name="toast_date_format_fail">Could not set the date format (permission required)</string>
     <string name="title_ls_aod_clock">AOD clock like lock screen</string>
@@ -546,6 +540,14 @@
     <string name="desc_notif_keep_silent_small">Keeps silent and low-priority notifications collapsed.</string>
     <string name="title_shade_lag_fix">Quick Settings lag fix (ShadeSwitch)</string>
     <string name="desc_shade_lag_fix">Reduces Quick Settings and media-player shade lag (media wave stepX, 60 fps wave cap, album-art color and QuickStar tile image caches). Applies live after one SystemUI restart.</string>
+    <string name="row_notif_hide_system">Hide persistent system notifications</string>
+    <string name="notif_hide_system_none">None hidden</string>
+    <string name="notif_hide_system_count">%1$d category/ies hidden</string>
+    <string name="notif_cat_adb">USB / Wireless debugging active</string>
+    <string name="notif_cat_bg_apps">Apps running in background</string>
+    <string name="notif_cat_charging">Slow charging / power sharing / USB mode</string>
+    <string name="notif_cat_vpn">VPN active status</string>
+    <string name="notif_cat_keyboard">Select keyboard / input method</string>
 
     <!-- Restart SystemUI & Auto-Updater -->
     <string name="row_restart_systemui">Restart SystemUI</string>
@@ -562,6 +564,16 @@
     <string name="toast_restarting_patched_apps">Restarting %1$d patched apps…</string>
     <string name="toast_restart_patched_apps_ok">Patched apps restarted (%1$d)</string>
     <string name="toast_restart_patched_apps_fail">Restart failed — grant root or Shizuku permission</string>
+    <string name="row_soft_reboot">Soft reboot</string>
+    <string name="val_soft_reboot">Restart Android framework, SurfaceFlinger and performance HALs without rebooting the kernel</string>
+    <string name="confirm_soft_reboot_msg">Restarts zygote, SurfaceFlinger and performance HALs without rebooting the phone (preserves kernel/temp root). All running apps will restart and wireless ADB may disconnect.\n\nRequires root access.</string>
+    <string name="toast_soft_reboot_fail">Soft reboot failed — root access required</string>
+    <string name="title_soft_reboot_perf_fix">Auto-fix performance after soft reboot</string>
+    <string name="desc_soft_reboot_perf_fix">Detects and restarts stale Samsung/Qualcomm performance HALs (HyPer, PowerHAL, perfsdkserver, perf-hal) left over after a KernelSU/module soft reboot.</string>
+    <string name="row_fix_soft_reboot_perf">Fix soft-reboot performance now</string>
+    <string name="val_fix_soft_reboot_perf">Thaw cgroup freezers and restart HyPer, PowerHAL, perfsdkserver &amp; perf-hal</string>
+    <string name="toast_soft_reboot_perf_fix_ok">Performance HALs restarted</string>
+    <string name="toast_soft_reboot_perf_fix_fail">Could not restart performance HALs — root access required</string>
 
     <string name="title_auto_update">Automatic updates</string>
     <string name="desc_auto_update">Check GitHub Releases on launch and prompt when a new version is available.</string>
@@ -595,7 +607,6 @@
     <string name="perm_status_missing">⚠ Missing: %1$s — changes will NOT apply</string>
     <string name="perm_missing_secure">WRITE_SECURE_SETTINGS</string>
     <string name="perm_missing_write_settings">WRITE_SETTINGS app op</string>
-    <string name="perm_message">This module writes toggles to Settings.Global from the companion app. Grant the shell permissions below via ADB (or root), then force-stop and reopen the app.\n\n%1$s\n%2$s</string>
     <string name="perm_message_auto">This module writes toggles to Settings.Global from the companion app. Use the automatic button to grant the permissions with root or Shizuku, or copy the ADB commands below.\n\n%1$s\n%2$s</string>
     <string name="perm_grant_auto">Grant automatically</string>
     <string name="perm_auto_granting">Granting permissions…</string>
@@ -617,6 +628,9 @@
 
     <!-- Hook diagnostics -->
     <string name="diag_hooks_title">Hook diagnostics</string>
+    <string name="row_diag_perf_hals">Performance HALs &amp; HyPer</string>
+    <string name="diag_perf_loading">Checking HALs &amp; CPU caps…</string>
+    <string name="diag_perf_fix_now">Fix now</string>
     <string name="diag_hooks_ok">OK</string>
     <string name="diag_hooks_failed">FAILED</string>
     <string name="diag_hooks_unknown">unknown</string>

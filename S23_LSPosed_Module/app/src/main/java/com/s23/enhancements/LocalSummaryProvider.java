@@ -160,6 +160,20 @@ public final class LocalSummaryProvider extends ContentProvider {
         }
     }
 
+    private static ResultReceiver createLatchReceiver(
+            java.util.concurrent.CountDownLatch latch, boolean[] okResult, String[] out) {
+        return new ResultReceiver(null) {
+            @Override
+            protected void onReceiveResult(int code, Bundle data) {
+                if (data != null) {
+                    okResult[0] = data.getBoolean(RES_OK, false);
+                    out[0] = okResult[0] ? data.getString(RES_SUMMARY) : data.getString(RES_ERROR);
+                }
+                latch.countDown();
+            }
+        };
+    }
+
     /** Same call as summarizeAi(), but also exposes the error message. */
     public static AiResult summarizeAiDetailed(Context ctx, String text) {
         if (ctx == null || text == null || text.isEmpty()) {
@@ -170,23 +184,16 @@ public final class LocalSummaryProvider extends ContentProvider {
                     new java.util.concurrent.CountDownLatch(1);
             final String[] out = new String[1];
             final boolean[] okResult = new boolean[1];
-            ResultReceiver receiver = new ResultReceiver(new Handler(Looper.getMainLooper())) {
-                @Override
-                protected void onReceiveResult(int code, Bundle data) {
-                    if (data != null) {
-                        okResult[0] = data.getBoolean(RES_OK, false);
-                        out[0] = okResult[0] ? data.getString(RES_SUMMARY) : data.getString(RES_ERROR);
-                    }
-                    latch.countDown();
-                }
-            };
+            ResultReceiver receiver = createLatchReceiver(latch, okResult, out);
             Bundle extras = new Bundle();
             extras.putString(ARG_TEXT, text);
             extras.putParcelable(ARG_RESULT_RECEIVER, receiver);
             Bundle ack = ctx.getContentResolver().call(URI, METHOD_SUMMARIZE_AI, null, extras);
             Log.i(TAG, "AI API call -> " + (ack == null ? "null" : ack.toString()));
             if (ack != null && ack.getBoolean(RES_OK, false)) {
-                latch.await(45, java.util.concurrent.TimeUnit.SECONDS);
+                if (!latch.await(45, java.util.concurrent.TimeUnit.SECONDS)) {
+                    return new AiResult(false, "timeout");
+                }
                 if (!okResult[0]) {
                     Log.w(TAG, "AI API summary rejected: " + out[0]);
                     return new AiResult(false, out[0]);
@@ -216,16 +223,7 @@ public final class LocalSummaryProvider extends ContentProvider {
                     new java.util.concurrent.CountDownLatch(1);
             final String[] out = new String[1];
             final boolean[] okResult = new boolean[1];
-            ResultReceiver receiver = new ResultReceiver(new android.os.Handler(android.os.Looper.getMainLooper())) {
-                @Override
-                protected void onReceiveResult(int code, Bundle data) {
-                    if (data != null) {
-                        okResult[0] = data.getBoolean(RES_OK, false);
-                        out[0] = okResult[0] ? data.getString(RES_SUMMARY) : data.getString(RES_ERROR);
-                    }
-                    latch.countDown();
-                }
-            };
+            ResultReceiver receiver = createLatchReceiver(latch, okResult, out);
             Bundle extras = new Bundle();
             extras.putString(ARG_TEXT, text);
             extras.putString(ARG_PROMPT, prompt);
@@ -233,7 +231,9 @@ public final class LocalSummaryProvider extends ContentProvider {
             Bundle ack = ctx.getContentResolver().call(URI, METHOD_AI_COMPLETE, null, extras);
             Log.i(TAG, "AI complete call -> " + (ack == null ? "null" : ack.toString()));
             if (ack != null && ack.getBoolean(RES_OK, false)) {
-                latch.await(45, java.util.concurrent.TimeUnit.SECONDS);
+                if (!latch.await(45, java.util.concurrent.TimeUnit.SECONDS)) {
+                    return new AiResult(false, "timeout");
+                }
                 if (!okResult[0]) {
                     Log.w(TAG, "AI complete rejected: " + out[0]);
                     return new AiResult(false, out[0]);
@@ -298,24 +298,34 @@ public final class LocalSummaryProvider extends ContentProvider {
         return callerAllowed(method, uid, Process.myUid(), pkg -> uidMatchesPackage(pm, pkg, uid));
     }
 
-    /** Pure allowlist decision; {@link #callerAllowed(String)} supplies the real caller UID. */
+    /** Pure method-scoped allowlist decision; {@link #callerAllowed(String)} supplies the real caller UID. */
     static boolean callerAllowed(String method, int uid, int myUid, CallerLookup lookup) {
         if (uid == myUid || uid == 1000) return true;
-        if (lookup.matches("com.sec.android.app.myfiles")
-                || lookup.matches("com.samsung.android.app.notes")
-                || lookup.matches("com.samsung.android.bixby.agent")
-                || lookup.matches("com.android.settings")) {
-            return true;
+        if (method == null || method.isEmpty()) return false;
+        if (METHOD_PUT_SCS.equals(method)) {
+            return lookup.matches("com.samsung.android.app.notes");
         }
-        // Settings Intelligence may only ask for a ranked-settings completion, nothing else.
-        if (METHOD_AI_COMPLETE.equals(method)
-                && lookup.matches("com.android.settings.intelligence")) {
-            return true;
+        if (METHOD_GET_SCS.equals(method)) {
+            return lookup.matches("com.samsung.android.app.notes")
+                    || lookup.matches("com.sec.android.app.myfiles");
         }
-        // The launcher's long-press popup only ever asks to share an APK or lock an app.
-        return (METHOD_SHARE_APK.equals(method) || METHOD_ADD_APPLOCK.equals(method)
-                || METHOD_REMOVE_APPLOCK_NONCE.equals(method))
-                && lookup.matches("com.sec.android.app.launcher");
+        if (METHOD_SUMMARIZE_AI.equals(method)
+                || "summarize".equals(method)
+                || "status".equals(method)) {
+            return lookup.matches("com.sec.android.app.myfiles");
+        }
+        if (METHOD_AI_COMPLETE.equals(method)) {
+            return lookup.matches("com.android.settings.intelligence")
+                    || lookup.matches("com.sec.android.app.myfiles");
+        }
+        if (METHOD_SHARE_APK.equals(method)) {
+            return lookup.matches("com.android.settings")
+                    || lookup.matches("com.sec.android.app.launcher");
+        }
+        if (METHOD_ADD_APPLOCK.equals(method) || METHOD_REMOVE_APPLOCK_NONCE.equals(method)) {
+            return lookup.matches("com.sec.android.app.launcher");
+        }
+        return false;
     }
 
     /** Resolves package ownership for a UID; a lambda in production, a fake in tests. */
@@ -326,7 +336,19 @@ public final class LocalSummaryProvider extends ContentProvider {
     static boolean uidMatchesPackage(PackageManager pm, String pkg, int uid) {
         if (pm == null || pkg == null) return false;
         try {
-            return pm.getPackageUid(pkg, 0) == uid;
+            String[] pkgs = pm.getPackagesForUid(uid);
+            if (pkgs == null) return false;
+            boolean matched = false;
+            for (String p : pkgs) {
+                if (pkg.equals(p)) {
+                    matched = true;
+                    break;
+                }
+            }
+            if (!matched) return false;
+            ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
+            return (ai.flags & (ApplicationInfo.FLAG_SYSTEM
+                    | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0;
         } catch (Throwable ignored) {
             return false;
         }
@@ -437,20 +459,32 @@ public final class LocalSummaryProvider extends ContentProvider {
         }
         if (METHOD_SHARE_APK.equals(method)) {
             String pkg = extras == null ? null : extras.getString(ARG_PACKAGE);
-            if (pkg == null || pkg.isEmpty()) {
-                out.putString(RES_ERROR, "missing package");
+            if (!PatchedAppRestarter.isValidPackageName(pkg)) {
+                out.putBoolean(RES_OK, false);
+                out.putString(RES_ERROR, "invalid package");
                 return out;
             }
             try {
-                ApplicationInfo info = getContext().getPackageManager().getApplicationInfo(pkg, 0);
-                File dir = new File(getContext().getCacheDir(), "shared_apks");
+                Context ctx = getContext();
+                ApplicationInfo info = ctx.getPackageManager().getApplicationInfo(pkg, 0);
+                File dir = new File(ctx.getCacheDir(), "shared_apks");
                 if (!dir.exists() && !dir.mkdirs()) throw new IllegalStateException("mkdir failed");
                 // Copies are never reused; without this the cache grows by every shared APK
                 // forever. Ten minutes is far longer than any chooser stays open.
                 File[] stale = dir.listFiles();
                 if (stale != null) {
                     long cutoff = System.currentTimeMillis() - 10 * 60_000L;
-                    for (File f : stale) if (f.lastModified() < cutoff) f.delete();
+                    for (File f : stale) {
+                        if (f.lastModified() < cutoff) {
+                            try {
+                                Uri oldUri = FileProvider.getUriForFile(ctx,
+                                        ctx.getPackageName() + ".fileprovider", f);
+                                ctx.revokeUriPermission(oldUri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            } catch (Throwable ignored) {
+                            }
+                            f.delete();
+                        }
+                    }
                 }
                 File baseApk = new File(info.sourceDir);
                 File[] splitApks = null;
@@ -568,8 +602,9 @@ public final class LocalSummaryProvider extends ContentProvider {
             out.putString("error", "model missing (" + MODEL_SIZE + " bytes expected in filesDir)");
             return out;
         }
+        Future<String> future = null;
         try {
-            Future<String> future = localExecutor.submit(() -> summarizeOnWorker(text));
+            future = localExecutor.submit(() -> summarizeOnWorker(text));
             String summary = future.get(40, TimeUnit.SECONDS);
             if (summary == null || summary.isEmpty()) {
                 out.putString("error", "empty summary");
@@ -584,6 +619,10 @@ public final class LocalSummaryProvider extends ContentProvider {
         } catch (Throwable t) {
             out.putString("error", String.valueOf(t.getMessage()));
             Log.w(TAG, "Local summarize failed: " + t);
+        } finally {
+            if (future != null && !future.isDone()) {
+                future.cancel(true);
+            }
         }
         return out;
     }

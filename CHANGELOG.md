@@ -2,6 +2,14 @@
 
 All notable changes to **S23 Enhancer** are documented in this file.
 
+## [Unreleased]
+
+### Added
+- **Disable automatic memory cleaning** (`pref_system_disable_auto_memory_cleaning`): stops Device care auto-optimization (advanced cleanup) from cleaning memory in the background by forcing its decision and executor gates off in `com.samsung.android.lool`. Manual cleaning stays available; no restart needed.
+
+### Changed
+- **Shade lag fix strengthened** (`pref_shade_lag_fix`): media-wave path recomputation capped at 30 fps with paced replay invalidation (the collapsed shade no longer redraws at display rate while music plays), and QS/shade animators shortened to 0.6x duration.
+
 ## [4.6] - 2026-12-11
 
 ### Changed

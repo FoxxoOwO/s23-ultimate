@@ -12,12 +12,14 @@ import com.s23.enhancements.R;
 
 import java.io.File;
 import java.text.SimpleDateFormat;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Lightweight hook health channel. LSPosed hook processes write their status to
@@ -42,6 +44,8 @@ public final class HookDiagnostics {
     /** Per-PID rows older than this are dropped even when /proc is not readable. */
     static final long MAX_ROW_AGE_MS = 7L * 24L * 60L * 60L * 1000L;
     private static boolean sLegacyPurged;
+    private static final Set<String> FAILED_IN_PROCESS =
+            Collections.newSetFromMap(new ConcurrentHashMap<>());
 
     private HookDiagnostics() {
     }
@@ -51,6 +55,11 @@ public final class HookDiagnostics {
     }
 
     public static void report(Context ctx, String subsystem, boolean ok) {
+        if (!ok) {
+            FAILED_IN_PROCESS.add(subsystem);
+        } else if (FAILED_IN_PROCESS.contains(subsystem)) {
+            return;
+        }
         try {
             ContentResolver cr = ctx.getContentResolver();
             Settings.Global.putInt(cr, pidKey(PREFIX + subsystem), ok ? 1 : 2);

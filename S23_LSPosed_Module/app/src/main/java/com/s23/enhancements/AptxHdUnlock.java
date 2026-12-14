@@ -66,17 +66,21 @@ public final class AptxHdUnlock {
             if (!PATCHED_MD5.equals(md5Of(PATCHED_COPY))) {
                 if (runSu("mkdir -p " + WORK_DIR) != 0) return false;
                 String tmp = PATCHED_COPY + ".new";
-                if (runSu("cp " + target + " " + tmp) != 0) return false;
-                if (runSu("printf '\\035' | dd of=" + tmp + " bs=1 seek=" + PATCH_OFFSET
+                String qTarget = ShellExec.quoteArg(target);
+                String qTmp = ShellExec.quoteArg(tmp);
+                String qCopy = ShellExec.quoteArg(PATCHED_COPY);
+                if (runSu("cp " + qTarget + " " + qTmp) != 0) return false;
+                if (runSu("printf '\\035' | dd of=" + qTmp + " bs=1 seek=" + PATCH_OFFSET
                         + " conv=notrunc") != 0) return false;
                 if (!PATCHED_MD5.equals(md5Of(tmp))) {
                     Log.w(TAG, "aptX HD: patched copy failed MD5 verification");
                     return false;
                 }
-                if (runSu("mv " + tmp + " " + PATCHED_COPY) != 0) return false;
+                if (runSu("mv " + qTmp + " " + qCopy) != 0) return false;
             }
-            runSu("chown 0:0 " + PATCHED_COPY + "; chmod 644 " + PATCHED_COPY
-                    + "; chcon u:object_r:system_file:s0 " + PATCHED_COPY + " 2>/dev/null; true");
+            String qCopy = ShellExec.quoteArg(PATCHED_COPY);
+            runSu("chown 0:0 " + qCopy + "; chmod 644 " + qCopy
+                    + "; chcon u:object_r:system_file:s0 " + qCopy + " 2>/dev/null; true");
             saveUndoOnce();
             if (!ensureCap()) return false;
             if (!isMounted(target) && mountNow(target) != 0) return false;
@@ -102,14 +106,15 @@ public final class AptxHdUnlock {
             // Peel every stacked bind (an earlier build's broken mountpoint check could
             // stack several) until the path resolves to the stock library again.
             for (int i = 0; i < 3 && !target.isEmpty() && isMounted(target); i++) {
-                ShellExec.runSuM("umount " + target + " || umount -l " + target,
+                String qTarget = ShellExec.quoteArg(target);
+                ShellExec.runSuM("umount " + qTarget + " || umount -l " + qTarget,
                         ShellExec.DEFAULT_TIMEOUT_MS);
             }
             String saved = readUndo();
             String cap = saved != null ? saved : capWithoutAptxHd(getProp(PROP));
-            if (!cap.contains("sbc")) cap = STOCK_CAP;
-            runSu("setprop " + PROP + " " + cap);
-            runSu("rm -f " + UNDO_FILE);
+            if (!cap.contains("sbc") || !ShellExec.isSafeToken(cap)) cap = STOCK_CAP;
+            runSu("setprop " + PROP + " " + ShellExec.quoteArg(cap));
+            runSu("rm -f " + ShellExec.quoteArg(UNDO_FILE));
             return !isMounted(target) && !getProp(PROP).contains("aptx_hd");
         } catch (Throwable t) {
             Log.w(TAG, "aptX HD prepareRemove failed: " + t.getMessage());
@@ -117,18 +122,28 @@ public final class AptxHdUnlock {
         }
     }
 
-    /** True when the patched library is mounted, Bluetooth actually loaded it, and the
-     * capability carries aptx_hd alongside the stock tokens. */
+    /** True when the patched library is staged/mounted, capability carries aptx_hd, and
+     * either Bluetooth has loaded the patched library or Bluetooth is currently stopped. */
     public static boolean isApplied() {
         try {
             String target = resolveTarget();
             String cap = getProp(PROP);
-            return !target.isEmpty() && PATCHED_MD5.equals(md5Of(target))
-                    && isMounted(target) && cap.contains("aptx_hd") && cap.contains("sbc")
-                    && btLoadedPatched(target);
+            boolean staged = !target.isEmpty() && PATCHED_MD5.equals(md5Of(target))
+                    && isMounted(target) && cap.contains("aptx_hd") && cap.contains("sbc");
+            if (!staged) return false;
+            String pids = ShellExec.captureSu("pidof com.android.bluetooth").trim();
+            return isAppliedState(true, pids, btLoadedPatched(target, pids));
         } catch (Throwable ignored) {
             return false;
         }
+    }
+
+    static boolean isAppliedState(boolean staged, String bluetoothPids, boolean btLoadedPatched) {
+        if (!staged) return false;
+        if (bluetoothPids == null || bluetoothPids.trim().isEmpty()) {
+            return true;
+        }
+        return btLoadedPatched;
     }
 
     static String capWithAptxHd(String cap) {
@@ -155,7 +170,8 @@ public final class AptxHdUnlock {
         }
         String want = capWithAptxHd(cap);
         if (want.equals(cap)) return true;
-        return runSu("setprop " + PROP + " " + want) == 0;
+        if (!ShellExec.isSafeToken(want)) return false;
+        return runSu("setprop " + PROP + " " + ShellExec.quoteArg(want)) == 0;
     }
 
     private static void saveUndoOnce() {
@@ -176,8 +192,8 @@ public final class AptxHdUnlock {
 
     private static int mountNow(String target) {
         try {
-            return ShellExec.runSuM("mount -o bind,ro " + PATCHED_COPY + " " + target,
-                    ShellExec.DEFAULT_TIMEOUT_MS);
+            return ShellExec.runSuM("mount -o bind,ro " + ShellExec.quoteArg(PATCHED_COPY)
+                    + " " + ShellExec.quoteArg(target), ShellExec.DEFAULT_TIMEOUT_MS);
         } catch (Throwable ignored) {
             return -1;
         }
@@ -190,12 +206,12 @@ public final class AptxHdUnlock {
      * the bind mount), which once made every app open re-apply and restart zygote.
      * Hashing through /proc/<pid>/root asks the process's own namespace instead.
      */
-    private static boolean btLoadedPatched(String target) {
+    private static boolean btLoadedPatched(String target, String pids) {
         try {
-            String pids = captureSu("pidof com.android.bluetooth").trim();
-            if (pids.isEmpty()) return false;
-            for (String pid : pids.split("\\s+")) {
-                String out = captureSu("md5sum /proc/" + pid + "/root" + target
+            if (pids == null || pids.trim().isEmpty()) return false;
+            for (String pid : pids.trim().split("\\s+")) {
+                if (!pid.matches("[0-9]+")) continue;
+                String out = ShellExec.captureSu("md5sum " + ShellExec.quoteArg("/proc/" + pid + "/root" + target)
                         + " 2>/dev/null").trim();
                 if (out.isEmpty()) continue;
                 if (PATCHED_MD5.equals(out.split("\\s+")[0])) return true;
@@ -206,23 +222,14 @@ public final class AptxHdUnlock {
         }
     }
 
-    private static String captureSu(String command) {
-        try {
-            ShellExec.Result r = ShellExec.runCapture(new String[]{"su", "-c", command}, null,
-                    ShellExec.DEFAULT_TIMEOUT_MS);
-            return r.exitCode == 0 ? r.output : "";
-        } catch (Throwable ignored) {
-            return "";
-        }
-    }
-
     // toybox mountpoint(1) reports false for this file bind mount over the APEX path even
     // when it is mounted (verified on device), which stacked duplicate mounts. Ask
     // /proc/self/mountinfo in the global namespace instead.
     private static boolean isMounted(String target) {
         try {
             ShellExec.Result r = ShellExec.runCapture(
-                    new String[]{"su", "-M", "-c", "grep -F ' " + target + " ' /proc/self/mountinfo"},
+                    new String[]{"su", "-M", "-c", "grep -F " + ShellExec.quoteArg(" " + target + " ")
+                            + " /proc/self/mountinfo"},
                     null, ShellExec.DEFAULT_TIMEOUT_MS);
             return r.exitCode == 0 && !r.output.trim().isEmpty();
         } catch (Throwable ignored) {
@@ -233,10 +240,10 @@ public final class AptxHdUnlock {
     private static String resolveTarget() {
         try {
             ShellExec.Result r = ShellExec.runCapture(
-                    new String[]{"su", "-c", "readlink -f " + LIB_PATH}, null,
+                    new String[]{"su", "-c", "readlink -f " + ShellExec.quoteArg(LIB_PATH)}, null,
                     ShellExec.DEFAULT_TIMEOUT_MS);
             String t = r.output.trim();
-            return t.isEmpty() ? LIB_PATH : t;
+            return (!t.isEmpty() && t.startsWith("/") && ShellExec.isSafeToken(t)) ? t : LIB_PATH;
         } catch (Throwable ignored) {
             return LIB_PATH;
         }
@@ -245,7 +252,7 @@ public final class AptxHdUnlock {
     private static String md5Of(String path) {
         try {
             ShellExec.Result r = ShellExec.runCapture(
-                    new String[]{"su", "-c", "md5sum " + path}, null,
+                    new String[]{"su", "-c", "md5sum " + ShellExec.quoteArg(path)}, null,
                     ShellExec.DEFAULT_TIMEOUT_MS);
             String out = r.output.trim();
             int sp = out.indexOf(' ');

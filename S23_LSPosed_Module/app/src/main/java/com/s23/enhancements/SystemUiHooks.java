@@ -152,12 +152,12 @@ final class SystemUiHooks {
     private static int sIdMaxNotifStatic = -2;
 
     // Live status bar views
-    private static volatile View sStatusRoot;
+    private static volatile WeakReference<View> sStatusRoot = new WeakReference<>(null);
     private static WeakReference<TextView> sClockRef = new WeakReference<>(null);
     private static final List<WeakReference<TextView>> sClockCandidates = new ArrayList<>();
     private static long sLastClockCheck;
-    private static TextView sBackBtn;
-    private static TextView sNetSpeedView;
+    private static WeakReference<TextView> sBackBtn = new WeakReference<>(null);
+    private static WeakReference<TextView> sNetSpeedView = new WeakReference<>(null);
     private static int sNetSpeedLastMode = -1;
     private static Runnable sNetSpeedTick;
     private static boolean sNetSpeedRunning;
@@ -677,6 +677,21 @@ final class SystemUiHooks {
         return val != null ? val : StatusBarActions.ACTION_NONE;
     }
 
+    private static void addClockCandidate(TextView tv) {
+        boolean already = false;
+        for (int i = sClockCandidates.size() - 1; i >= 0; i--) {
+            TextView existing = sClockCandidates.get(i).get();
+            if (existing == null) {
+                sClockCandidates.remove(i);
+            } else if (existing == tv) {
+                already = true;
+            }
+        }
+        if (!already) {
+            sClockCandidates.add(new WeakReference<>(tv));
+        }
+    }
+
     private static void onTextViewAttached(TextView tv) {
         if (tv == null) return;
         if (!sInitDone) initOnce(tv.getContext());
@@ -684,10 +699,7 @@ final class SystemUiHooks {
         if (TAG_BACK_BTN.equals(tv.getTag()) || TAG_NET_SPEED.equals(tv.getTag())) return;
         if (!tv.getClass().getName().contains("Clock")) return;
         if (!(tv.getParent() instanceof LinearLayout)) return;
-        for (int i = sClockCandidates.size() - 1; i >= 0; i--) {
-            if (sClockCandidates.get(i).get() == null) sClockCandidates.remove(i);
-        }
-        sClockCandidates.add(new WeakReference<>(tv));
+        addClockCandidate(tv);
         TextView cur = sClockRef.get();
         if (cur == null || !cur.isAttachedToWindow() || !cur.isShown()) {
             attachToClock(tv);
@@ -702,20 +714,22 @@ final class SystemUiHooks {
         if (!tv.isShown() || !(tv.getParent() instanceof LinearLayout)) return;
 
         TextView cur = sClockRef.get();
-        if (cur == tv && sStatusRoot == tv.getRootView() && sObserver != null && sObserver.isAlive()) {
+        View statusRoot = sStatusRoot.get();
+        if (cur == tv && statusRoot == tv.getRootView() && sObserver != null && sObserver.isAlive()) {
             return;
         }
-        if (cur != null && cur.isShown() && sStatusRoot == cur.getRootView()) {
+        if (cur != null && cur.isShown() && statusRoot == cur.getRootView()) {
             return;
         }
-        sClockCandidates.add(new WeakReference<>(tv));
+        addClockCandidate(tv);
         attachToClock(tv);
     }
 
     private static void attachToClock(TextView clock) {
         detachClockObserver();
         sClockRef = new WeakReference<>(clock);
-        sStatusRoot = clock.getRootView();
+        View root = clock.getRootView();
+        sStatusRoot = new WeakReference<>(root);
 
         sPreDraw = () -> {
             syncStatusBar();
@@ -726,9 +740,9 @@ final class SystemUiHooks {
             sObserver.addOnPreDrawListener(sPreDraw);
         }
         syncStatusBar();
-        View bat = findBattery(sStatusRoot);
+        View bat = findBattery(root);
         Log.i(TAG, "Attached to status bar clock: " + clock.getClass().getName()
-                + " root=" + (sStatusRoot != null ? sStatusRoot.getClass().getSimpleName() : "null")
+                + " root=" + (root != null ? root.getClass().getSimpleName() : "null")
                 + " battery=" + (bat != null ? bat.getClass().getSimpleName() : "null"));
     }
 
@@ -744,7 +758,7 @@ final class SystemUiHooks {
     }
 
     private static void syncStatusBar() {
-        View root = sStatusRoot;
+        View root = sStatusRoot.get();
         TextView clock = sClockRef.get();
         HookEntry mod = sModule;
         if (root == null || clock == null || mod == null) return;
@@ -960,19 +974,21 @@ final class SystemUiHooks {
         if (!(clock.getParent() instanceof LinearLayout)) return;
         LinearLayout parent = (LinearLayout) clock.getParent();
 
-        if (sBackBtn != null && sBackBtn.getParent() != parent) {
-            if (sBackBtn.getParent() instanceof ViewGroup) {
-                ((ViewGroup) sBackBtn.getParent()).removeView(sBackBtn);
+        TextView backBtn = sBackBtn.get();
+        if (backBtn != null && backBtn.getParent() != parent) {
+            if (backBtn.getParent() instanceof ViewGroup) {
+                ((ViewGroup) backBtn.getParent()).removeView(backBtn);
             }
-            sBackBtn = null;
+            backBtn = null;
+            sBackBtn = new WeakReference<>(null);
         }
         if (!want) {
-            if (sBackBtn != null && sBackBtn.getVisibility() != View.GONE) {
-                sBackBtn.setVisibility(View.GONE);
+            if (backBtn != null && backBtn.getVisibility() != View.GONE) {
+                backBtn.setVisibility(View.GONE);
             }
             return;
         }
-        if (sBackBtn == null) {
+        if (backBtn == null) {
             Context ctx = clock.getContext();
             TextView btn = new TextView(ctx);
             btn.setTag(TAG_BACK_BTN);
@@ -988,14 +1004,15 @@ final class SystemUiHooks {
             lp.gravity = Gravity.CENTER_VERTICAL;
             lp.setMarginEnd(Math.round(4 * d));
             parent.addView(btn, 0, lp);
-            sBackBtn = btn;
+            backBtn = btn;
+            sBackBtn = new WeakReference<>(btn);
         }
-        if (sBackBtn.getVisibility() != View.VISIBLE) {
-            sBackBtn.setVisibility(View.VISIBLE);
+        if (backBtn.getVisibility() != View.VISIBLE) {
+            backBtn.setVisibility(View.VISIBLE);
         }
         int color = clock.getCurrentTextColor();
-        if (sBackBtn.getCurrentTextColor() != color) {
-            sBackBtn.setTextColor(color);
+        if (backBtn.getCurrentTextColor() != color) {
+            backBtn.setTextColor(color);
         }
     }
 
@@ -1018,23 +1035,25 @@ final class SystemUiHooks {
         }
         if (parent == null) return;
 
-        if (sNetSpeedView != null && sNetSpeedView.getParent() != parent) {
-            if (sNetSpeedView.getParent() instanceof ViewGroup) {
-                ((ViewGroup) sNetSpeedView.getParent()).removeView(sNetSpeedView);
+        TextView netSpeed = sNetSpeedView.get();
+        if (netSpeed != null && netSpeed.getParent() != parent) {
+            if (netSpeed.getParent() instanceof ViewGroup) {
+                ((ViewGroup) netSpeed.getParent()).removeView(netSpeed);
             }
-            sNetSpeedView = null;
+            netSpeed = null;
+            sNetSpeedView = new WeakReference<>(null);
             sNetSpeedLastMode = -1;
         }
 
         if (!want) {
             stopNetSpeedLoop();
-            if (sNetSpeedView != null && sNetSpeedView.getVisibility() != View.GONE) {
-                sNetSpeedView.setVisibility(View.GONE);
+            if (netSpeed != null && netSpeed.getVisibility() != View.GONE) {
+                netSpeed.setVisibility(View.GONE);
             }
             return;
         }
 
-        if (sNetSpeedView == null) {
+        if (netSpeed == null) {
             Context ctx = clock.getContext();
             TextView tv = new TextView(ctx);
             tv.setTag(TAG_NET_SPEED);
@@ -1054,27 +1073,28 @@ final class SystemUiHooks {
                 insertIdx = clkIdx >= 0 ? clkIdx + 1 : parent.getChildCount();
             }
             parent.addView(tv, insertIdx, lp);
-            sNetSpeedView = tv;
+            netSpeed = tv;
+            sNetSpeedView = new WeakReference<>(tv);
             sNetSpeedLastMode = -1;
         }
 
         int color = clock.getCurrentTextColor();
-        if (sNetSpeedView.getCurrentTextColor() != color) {
-            sNetSpeedView.setTextColor(color);
+        if (netSpeed.getCurrentTextColor() != color) {
+            netSpeed.setTextColor(color);
         }
 
         int mode = sPrefNetSpeedMode;
         if (mode != sNetSpeedLastMode) {
             if (mode == 1) {
-                sNetSpeedView.setSingleLine(false);
-                sNetSpeedView.setMaxLines(2);
-                sNetSpeedView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 7.5f);
-                sNetSpeedView.setLineSpacing(0f, 0.85f);
+                netSpeed.setSingleLine(false);
+                netSpeed.setMaxLines(2);
+                netSpeed.setTextSize(TypedValue.COMPLEX_UNIT_SP, 7.5f);
+                netSpeed.setLineSpacing(0f, 0.85f);
             } else {
-                sNetSpeedView.setSingleLine(true);
-                sNetSpeedView.setMaxLines(1);
-                sNetSpeedView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-                sNetSpeedView.setLineSpacing(0f, 1.0f);
+                netSpeed.setSingleLine(true);
+                netSpeed.setMaxLines(1);
+                netSpeed.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+                netSpeed.setLineSpacing(0f, 1.0f);
             }
             sNetSpeedLastMode = mode;
         }
@@ -1112,7 +1132,7 @@ final class SystemUiHooks {
     }
 
     private static long updateNetSpeedOnce() {
-        TextView tv = sNetSpeedView;
+        TextView tv = sNetSpeedView.get();
         if (!sPrefNetSpeed) {
             stopNetSpeedLoop();
             if (tv != null && tv.getVisibility() != View.GONE) {
@@ -1224,7 +1244,7 @@ final class SystemUiHooks {
     }
 
     private static void applyPixelShift(boolean on) {
-        View root = sStatusRoot;
+        View root = sStatusRoot.get();
         View row = (root != null && sStatusContentsId != 0) ? root.findViewById(sStatusContentsId) : null;
         View old = sShiftedRef.get();
         if (old != null && old != row) {
@@ -1262,14 +1282,15 @@ final class SystemUiHooks {
             Method dispatch = sbWinCls.getDeclaredMethod("dispatchTouchEvent", MotionEvent.class);
             module.hook(dispatch).intercept(chain -> {
                 Object thiz = chain.getThisObject();
-                if ((sStatusRoot == null || thiz == sStatusRoot) && !chain.getArgs().isEmpty()) {
+                View statusRoot = sStatusRoot.get();
+                if ((statusRoot == null || thiz == statusRoot) && !chain.getArgs().isEmpty()) {
                     Object arg = chain.getArg(0);
                     if (arg instanceof MotionEvent && thiz instanceof View) {
                         if (!sInitDone) {
                             initOnce(((View) thiz).getContext());
                         }
-                        if (sStatusRoot == null) {
-                            sStatusRoot = (View) thiz;
+                        if (sStatusRoot.get() == null) {
+                            sStatusRoot = new WeakReference<>((View) thiz);
                         }
                         onStatusBarTouch(module, (View) thiz, (MotionEvent) arg);
                     }
@@ -1285,7 +1306,7 @@ final class SystemUiHooks {
         try {
             Method dispatch = ViewGroup.class.getDeclaredMethod("dispatchTouchEvent", MotionEvent.class);
             module.hook(dispatch).intercept(chain -> {
-                if (chain.getThisObject() == sStatusRoot && !chain.getArgs().isEmpty()) {
+                if (chain.getThisObject() == sStatusRoot.get() && !chain.getArgs().isEmpty()) {
                     Object arg = chain.getArg(0);
                     if (arg instanceof MotionEvent) {
                         onStatusBarTouch(module, (View) chain.getThisObject(), (MotionEvent) arg);
@@ -1315,7 +1336,8 @@ final class SystemUiHooks {
                 sTouchBg = false;
                 sDownTarget = "empty";
 
-                if (sBackBtn != null && hitView(sBackBtn, sDownX, sDownY)) {
+                TextView backBtn = sBackBtn.get();
+                if (backBtn != null && hitView(backBtn, sDownX, sDownY)) {
                     sTouchBack = true;
                     return;
                 }
@@ -1496,7 +1518,7 @@ final class SystemUiHooks {
                             applyPsmRefreshRate(ctx);
                             syncStatusBar();
                             // pref writes must re-layout the status bar so the battery remeasures
-                            View root = sStatusRoot;
+                            View root = sStatusRoot.get();
                             if (root != null) {
                                 root.requestLayout();
                                 root.invalidate();

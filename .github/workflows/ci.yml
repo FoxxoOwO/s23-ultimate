@@ -38,7 +38,7 @@ jobs:
               print("Locale mismatch:", missing, extra)
               sys.exit(1)
 
-          fmt = re.compile(r"%\d+\$[sd]|%%")
+          fmt = re.compile(r"%(?:\d+\$)?[sd]|%%")
           for k, v in en_map.items():
               if sorted(fmt.findall(v)) != sorted(fmt.findall(cs_map[k])):
                   print(f"Format mismatch for {k}")

@@ -67,13 +67,9 @@ public final class SettingsHomeRowHook {
         Object existing = find.invoke(screen, KEY);
 
         if (!isEnabled(ctx)) {
-            if (existing != null) {
-                screen.getClass().getMethod("removePreference", prefCls).invoke(screen, existing);
-            }
+            removeRow(screen, prefCls, existing, KEY);
             Object inset = find.invoke(screen, INSET_KEY);
-            if (inset != null) {
-                screen.getClass().getMethod("removePreference", prefCls).invoke(screen, inset);
-            }
+            removeRow(screen, prefCls, inset, INSET_KEY);
             return;
         }
         if (existing != null) {
@@ -106,13 +102,41 @@ public final class SettingsHomeRowHook {
                                     ClassLoader hostLoader, Context ctx, int order) throws Exception {
         Object inset = find.invoke(screen, INSET_KEY);
         if (inset == null) {
-            inset = Class.forName("com.samsung.android.settings.widget.SecInsetCategoryPreference",
-                    true, hostLoader).getConstructor(Context.class).newInstance(ctx);
+            Class<?> insetCls = Class.forName(
+                    "com.samsung.android.settings.widget.SecInsetCategoryPreference",
+                    true, hostLoader);
+            try {
+                inset = insetCls.getConstructor(Context.class).newInstance(ctx);
+            } catch (NoSuchMethodException e) {
+                inset = insetCls.getConstructor(Context.class, android.util.AttributeSet.class)
+                        .newInstance(ctx, null);
+            }
             prefCls.getMethod("setKey", String.class).invoke(inset, INSET_KEY);
             applyOrder(prefCls, inset, order);
             screen.getClass().getMethod("addPreference", prefCls).invoke(screen, inset);
         } else {
             applyOrder(prefCls, inset, order);
+        }
+    }
+
+    private static void removeRow(Object screen, Class<?> prefCls, Object row, String key) {
+        if (row == null) return;
+        try {
+            Object parent = prefCls.getMethod("getParent").invoke(row);
+            if (parent != null) {
+                parent.getClass().getMethod("removePreference", prefCls).invoke(parent, row);
+                return;
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            screen.getClass().getMethod("removePreferenceRecursively", CharSequence.class)
+                    .invoke(screen, key);
+        } catch (Throwable ignored) {
+            try {
+                screen.getClass().getMethod("removePreference", prefCls).invoke(screen, row);
+            } catch (Throwable ignored2) {
+            }
         }
     }
 

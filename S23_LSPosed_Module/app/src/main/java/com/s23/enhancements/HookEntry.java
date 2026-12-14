@@ -42,6 +42,8 @@ public class HookEntry extends XposedModule {
 
     private static final String TAG = "S23Enhancer";
 
+    private static volatile boolean sAutoCleanLogged;
+
     /** Camera: allow muting the shutter sound regardless of the regional CSC restriction. */
     private static final String PREF_CAM_SHUTTER_MUTE = PrefKeys.CAMERA_SHUTTER_MUTE;
 
@@ -144,9 +146,6 @@ public class HookEntry extends XposedModule {
     private final java.util.concurrent.ConcurrentHashMap<String, String> mStringCache =
             new java.util.concurrent.ConcurrentHashMap<>();
     private volatile boolean mObserverRegistered;
-    // null until the first successful read; lets us skip the observer when Global is
-    // unreadable (no context yet) without permanently disabling caching.
-    private volatile Uri mObservedUri;
     private String mProcessName;
 
     void setAppContext(Context ctx) {
@@ -255,7 +254,6 @@ public class HookEntry extends XposedModule {
                 }
             };
             ctx.getContentResolver().registerContentObserver(uri, true, obs);
-            mObservedUri = uri;
             mObserverRegistered = true;
         } catch (Throwable ignored) {
             // Without an observer we must not cache; leave mObserverRegistered false so a
@@ -484,6 +482,12 @@ public class HookEntry extends XposedModule {
             // SemWallpaperManagerService decides the wallpaper-on-AOD state here and only reads the
             // floating-feature flag when the process starts, so it must be forced from system_server.
             AodClockWeightHook.installFrozen(this, cl);
+            AppLockRecentsHook.install(this, cl);
+            AudioTweaksHook.install(this, cl);
+            LowBatteryLimitHook.installInSystemServer(this, cl);
+            PackageInstallerTweaksHook.install(this, cl);
+            SystemNotifFilterHook.install(this, cl);
+            SoftRebootBiometricsHook.installInSystemServer(this, cl);
             hookFloatingFeatures(cl);
             hookCscFeatures(cl);
             hookSystemProperties(cl);
@@ -506,12 +510,15 @@ public class HookEntry extends XposedModule {
             hookSystemProperties(cl);
 
             publishStartMarker(pkg);
-            // The Network mode entries live in the carrier feature file; mount the patch before
-            // this process reads it (the module replaces the KernelSU module that used to do it).
-            if (isPref(PrefKeys.NETWORK_MODE_UNLOCK, false)
-                    && ("com.android.settings".equals(pkg) || "com.android.phone".equals(pkg)
-                    || "com.samsung.android.app.telephonyui".equals(pkg))) {
-                CcFeatureUnlock.ensureMounted();
+            // The Network mode entries live in the carrier feature file; mount the patch off-thread
+            // once an application context exists (Settings.Global reads fail before onCreate in non-system UIDs).
+            if ("com.android.settings".equals(pkg) || "com.android.phone".equals(pkg)
+                    || "com.samsung.android.app.telephonyui".equals(pkg)) {
+                withAppContext(ctx -> {
+                    if (isPref(PrefKeys.NETWORK_MODE_UNLOCK, false)) {
+                        BixbySummaryBridge.runAsync(CcFeatureUnlock::ensureMounted);
+                    }
+                });
             }
             if ("com.sec.android.app.camera".equals(pkg)) {
                 hookCamera(cl);
@@ -520,6 +527,7 @@ public class HookEntry extends XposedModule {
                 hookCameraShutterSound(cl);
                 hookCameraPostProcessing(cl);
                 hookCameraSettingsToggle(cl);
+                LowBatteryLimitHook.installInCamera(this, cl);
                 reportHookStatus("camera", true);
             } else if ("com.samsung.android.incallui".equals(pkg) ||
                        "com.samsung.android.dialer".equals(pkg) ||
@@ -542,6 +550,7 @@ public class HookEntry extends XposedModule {
                     ShadeLagFixHook.install(this, cl);
                     AodClockWeightHook.install(this, cl);
                     ExtendedPowerMenuHook.install(this, cl);
+                    SoftRebootBiometricsHook.installInSystemUi(this, cl);
                     reportHookStatus("systemui", true);
                 } else {
                     Log.i(TAG, "Skipping SystemUI hooks in secondary process: " + mProcessName);
@@ -562,6 +571,9 @@ public class HookEntry extends XposedModule {
             } else if ("com.android.settings.intelligence".equals(pkg)) {
                 SettingsSearchAiBridge.install(this, cl);
                 reportHookStatus("settings_search", true);
+            } else if ("com.samsung.android.lool".equals(pkg)) {
+                hookAutoMemoryCleaning(cl);
+                reportHookStatus("lool_autoclean", true);
             } else if ("com.samsung.android.bixby.agent".equals(pkg)) {
                 BixbySummaryBridge.install(this, cl);
                 reportHookStatus("bixby_agent", true);
@@ -882,7 +894,7 @@ public class HookEntry extends XposedModule {
             }
             Log.i(TAG, "Hooked " + hooked + " ed.d methods for Pro 12M/50M/200M menu");
         } catch (Throwable t) {
-            Log.w(TAG, "Failed to hook ed.d for Pro 200 MP: " + t.getMessage());
+            reportIssue("camera", "ed.d Pro 200 MP", t);
         }
 
         try {
@@ -936,7 +948,7 @@ public class HookEntry extends XposedModule {
             });
             Log.i(TAG, "Hooked vc.e0#b for Pro 200 MP");
         } catch (Throwable t) {
-            Log.w(TAG, "Failed to hook vc.e0 for Pro 200 MP: " + t.getMessage());
+            reportIssue("camera", "vc.e0 Pro 200 MP", t);
         }
     }
 
@@ -1479,7 +1491,8 @@ public class HookEntry extends XposedModule {
         try {
             Class<?> spCls = cl.loadClass("android.os.SystemProperties");
             hookAllMethods(spCls, "get", chain -> {
-                String key = (String) chain.getArg(0);
+                Object arg0 = chain.getArgs().isEmpty() ? null : chain.getArg(0);
+                String key = arg0 instanceof String ? (String) arg0 : null;
                 if (key != null) {
                     if (("profiler.force_disable_err_rpt".equals(key) || "profiler.force_disable_ulog".equals(key))
                             && isPref(PrefKeys.SYSTEM_DISABLE_TELEMETRY, true)) {
@@ -1493,7 +1506,8 @@ public class HookEntry extends XposedModule {
             });
 
             hookAllMethods(spCls, "getInt", chain -> {
-                String key = (String) chain.getArg(0);
+                Object arg0 = chain.getArgs().isEmpty() ? null : chain.getArg(0);
+                String key = arg0 instanceof String ? (String) arg0 : null;
                 if (key != null) {
                     if (("profiler.force_disable_err_rpt".equals(key) || "profiler.force_disable_ulog".equals(key))
                             && isPref(PrefKeys.SYSTEM_DISABLE_TELEMETRY, true)) {
@@ -1501,12 +1515,14 @@ public class HookEntry extends XposedModule {
                     }
                     if ("ro.media.enc.jpeg.quality".equals(key) && isPref(PrefKeys.CAMERA_JPEG_100, true)) {
                         return 100;
-                    }                }
+                    }
+                }
                 return chain.proceed();
             });
 
             hookAllMethods(spCls, "getBoolean", chain -> {
-                String key = (String) chain.getArg(0);
+                Object arg0 = chain.getArgs().isEmpty() ? null : chain.getArg(0);
+                String key = arg0 instanceof String ? (String) arg0 : null;
                 if (key != null) {
                     if (("profiler.force_disable_err_rpt".equals(key) || "profiler.force_disable_ulog".equals(key))
                             && isPref(PrefKeys.SYSTEM_DISABLE_TELEMETRY, true)) {
@@ -1536,6 +1552,40 @@ public class HookEntry extends XposedModule {
         } catch (Throwable ignored) {}
     }
 
+    private void logAutoCleanBlocked() {
+        if (!sAutoCleanLogged) {
+            sAutoCleanLogged = true;
+            Log.i(TAG, "Auto memory cleaning disabled (Device care gate forced off)");
+        }
+    }
+
+    /**
+     * Device care (lool) auto-optimization advanced cleanup: ki.b is AutoOptimizationRepo.
+     * c() is the enabled check (also drives the settings switch state), e() is the executor
+     * the scheduled AutoOptimizationService runs. Forcing both off stops background memory
+     * cleaning; manual clean-now paths do not go through e().
+     */
+    private void hookAutoMemoryCleaning(ClassLoader cl) {
+        try {
+            Class<?> repoCls = cl.loadClass("ki.b");
+            hookAllMethods(repoCls, "c", chain -> {
+                if (isPref(PrefKeys.SYSTEM_DISABLE_AUTO_MEMORY_CLEANING, false)) {
+                    logAutoCleanBlocked();
+                    return false;
+                }
+                return chain.proceed();
+            });
+            hookAllMethods(repoCls, "e", chain -> {
+                if (isPref(PrefKeys.SYSTEM_DISABLE_AUTO_MEMORY_CLEANING, false)) {
+                    logAutoCleanBlocked();
+                    return null;
+                }
+                return chain.proceed();
+            });
+            Log.i(TAG, "Hooked ki.b auto-clean gates");
+        } catch (Throwable ignored) {}
+    }
+
     /**
      * Floating feature hook for EAD (Adaptive Color Tone / eyes comfort)
      */
@@ -1543,7 +1593,8 @@ public class HookEntry extends XposedModule {
         try {
             Class<?> ffCls = cl.loadClass("com.samsung.android.feature.SemFloatingFeature");
             hookAllMethods(ffCls, "getBoolean", chain -> {
-                String key = (String) chain.getArg(0);
+                Object arg0 = chain.getArgs().isEmpty() ? null : chain.getArg(0);
+                String key = arg0 instanceof String ? (String) arg0 : null;
                 if (key != null) {
                     if (key.contains("ENVIRONMENT_ADAPTIVE") || key.contains("ADAPTIVE_COLOR_TONE")) {
                         if (isPref(PrefKeys.DISPLAY_ADAPTIVE_COLOR_TONE, true)) return true;
@@ -1553,7 +1604,8 @@ public class HookEntry extends XposedModule {
             });
 
             hookAllMethods(ffCls, "getString", chain -> {
-                String key = (String) chain.getArg(0);
+                Object arg0 = chain.getArgs().isEmpty() ? null : chain.getArg(0);
+                String key = arg0 instanceof String ? (String) arg0 : null;
                 if (key != null) {
                     if (key.contains("ENVIRONMENT_ADAPTIVE") || key.contains("ADAPTIVE_COLOR_TONE")) {
                         if (isPref(PrefKeys.DISPLAY_ADAPTIVE_COLOR_TONE, true)) return "TRUE";
@@ -1563,7 +1615,8 @@ public class HookEntry extends XposedModule {
             });
 
             hookAllMethods(ffCls, "getInt", chain -> {
-                String key = (String) chain.getArg(0);
+                Object arg0 = chain.getArgs().isEmpty() ? null : chain.getArg(0);
+                String key = arg0 instanceof String ? (String) arg0 : null;
                 if (key != null) {
                     if ("SEC_FLOATING_FEATURE_LCD_SUPPORT_BLUE_FILTER_ADAPTIVE_MODE".equals(key)) {
                         if (isPref(PrefKeys.DISPLAY_ADAPTIVE_COLOR_TONE, true)) return 1;
@@ -1581,7 +1634,8 @@ public class HookEntry extends XposedModule {
         try {
             Class<?> cscCls = cl.loadClass("com.samsung.android.feature.SemCscFeature");
             hookAllMethods(cscCls, "getString", chain -> {
-                String key = (String) chain.getArg(0);
+                Object arg0 = chain.getArgs().isEmpty() ? null : chain.getArg(0);
+                String key = arg0 instanceof String ? (String) arg0 : null;
                 if ("CscFeature_VoiceCall_ConfigRecording".equals(key) && isPref(PrefKeys.TELEPHONY_CALL_RECORDING, true)) {
                     return "RecordingAllowed";
                 }
@@ -1589,7 +1643,7 @@ public class HookEntry extends XposedModule {
                         && isPref(PrefKeys.CSC_ALL_COUNTRY_ISO, true)) {
                     return "TRUE";
                 }
-                if (isPref(PrefKeys.NETWORK_MODE_UNLOCK, false)) {
+                if (key != null && isPref(PrefKeys.NETWORK_MODE_UNLOCK, false)) {
                     Object base = chain.proceed();
                     String patched = CcFeatureUnlock.unlockValue(key, base);
                     return patched != null ? patched : base;
@@ -1668,10 +1722,8 @@ public class HookEntry extends XposedModule {
      *     Forcing mForceShutterSound to false (or the CSC setting to 0) enables the mute.
      */
     private void hookCameraShutterSound(ClassLoader cl) {
-        if (!isPref(PREF_CAM_SHUTTER_MUTE, true)) {
-            return;
-        }
-
+        // Install unconditionally and evaluate mCamShutterMute dynamically: at onPackageReady time
+        // in the camera UID, Settings.Global cannot be read yet (fallback defVal would always win).
         // B. Intercept the CSC shutter-sound flag at the Settings.System level for the
         //    camera process only (this hook is installed in the camera ClassLoader scope).
         try {
@@ -1685,8 +1737,11 @@ public class HookEntry extends XposedModule {
                     Object key = chain.getArg(1);
                     if (key instanceof String
                             && "csc_pref_camera_forced_shuttersound_key".equals(key)) {
-                        Log.i(TAG, "Shutter sound: CSC force flag -> 0");
-                        return 0;
+                        reloadCamPrefs();
+                        if (mCamShutterMute) {
+                            Log.i(TAG, "Shutter sound: CSC force flag -> 0");
+                            return 0;
+                        }
                     }
                     return chain.proceed();
                 });
@@ -1703,6 +1758,8 @@ public class HookEntry extends XposedModule {
                 Class<?> cls = cl.loadClass(name);
                 hookAllMethods(cls, "onResume", chain -> {
                     Object r = chain.proceed();
+                    reloadCamPrefs();
+                    if (!mCamShutterMute) return r;
                     try {
                         for (Field f : cls.getDeclaredFields()) {
                             if (!f.getType().equals(boolean.class)) continue;
@@ -2960,7 +3017,7 @@ public class HookEntry extends XposedModule {
             });
             Log.i(TAG, "Hooked GMS GestureExchange SamsungAppUtils (cudx#a)");
         } catch (ClassNotFoundException e) {
-            Log.w(TAG, "GMS GestureExchange: cudx not found in this GMS build");
+            reportIssue("gms_gestureexchange", "cudx missing", e);
         } catch (Throwable t) {
             reportIssue("gms_gestureexchange", "cudx#a", t);
         }

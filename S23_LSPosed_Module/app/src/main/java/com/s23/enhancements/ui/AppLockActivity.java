@@ -41,6 +41,7 @@ public final class AppLockActivity extends AppCompatActivity {
 
     private String mTargetPackage;
     private String mNonce;
+    private int mUserId;
     private boolean mRemoveLockMode;
     private String mAppLabel;
     private boolean mPromptActive;
@@ -96,6 +97,22 @@ public final class AppLockActivity extends AppCompatActivity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (intent == null) return;
+        boolean incomingRemove = intent.getBooleanExtra(AppLockPolicy.EXTRA_REMOVE_LOCK, false);
+        String incomingPkg = intent.getStringExtra(AppLockPolicy.EXTRA_TARGET_PACKAGE);
+        String incomingNonce = intent.getStringExtra(AppLockPolicy.EXTRA_NONCE);
+        // Never allow an unverified third-party intent to interrupt or replace an active lock prompt.
+        if (mPromptActive && !mAuthenticated && !incomingRemove) {
+            return;
+        }
+        if (incomingRemove) {
+            if (!AppLockPolicy.consumeRemoveNonce(incomingPkg, incomingNonce)) {
+                return;
+            }
+            mRemoveLockNonceConsumed = true;
+        } else {
+            mRemoveLockNonceConsumed = false;
+        }
         setIntent(intent);
         mPromptActive = false;
         mAuthenticated = false;
@@ -105,6 +122,8 @@ public final class AppLockActivity extends AppCompatActivity {
         }
         readExtras(intent);
     }
+
+    private boolean mRemoveLockNonceConsumed;
 
     @Override
     protected void onResume() {
@@ -175,6 +194,7 @@ public final class AppLockActivity extends AppCompatActivity {
         }
         mTargetPackage = intent.getStringExtra(AppLockPolicy.EXTRA_TARGET_PACKAGE);
         mNonce = intent.getStringExtra(AppLockPolicy.EXTRA_NONCE);
+        mUserId = intent.getIntExtra(AppLockPolicy.EXTRA_USER_ID, 0);
         mRemoveLockMode = intent.getBooleanExtra(AppLockPolicy.EXTRA_REMOVE_LOCK, false);
         // Both modes need a nonce: lock mode's is issued by the in-process hook, remove
         // mode's by the provider for the launcher hook. Without one this activity must
@@ -185,9 +205,14 @@ public final class AppLockActivity extends AppCompatActivity {
             finish();
             return;
         }
-        if (mRemoveLockMode && !AppLockPolicy.consumeRemoveNonce(mTargetPackage, mNonce)) {
-            finish();
-            return;
+        if (mRemoveLockMode) {
+            boolean ok = mRemoveLockNonceConsumed
+                    || AppLockPolicy.consumeRemoveNonce(mTargetPackage, mNonce);
+            mRemoveLockNonceConsumed = false;
+            if (!ok) {
+                finish();
+                return;
+            }
         }
         String appLabel = mTargetPackage;
         Drawable icon = null;
@@ -218,8 +243,7 @@ public final class AppLockActivity extends AppCompatActivity {
     }
 
     private void triggerPrompt() {
-        if (mTargetPackage == null || (!mRemoveLockMode && mNonce == null)
-                || isFinishing() || isDestroyed()) {
+        if (mTargetPackage == null || mNonce == null || isFinishing() || isDestroyed()) {
             return;
         }
         if (!canAuthenticateDevice(this)) {
@@ -288,6 +312,7 @@ public final class AppLockActivity extends AppCompatActivity {
         ack.setPackage("com.android.systemui");
         ack.putExtra(AppLockPolicy.EXTRA_TARGET_PACKAGE, mTargetPackage);
         ack.putExtra(AppLockPolicy.EXTRA_NONCE, mNonce);
+        ack.putExtra(AppLockPolicy.EXTRA_USER_ID, mUserId);
         sendBroadcast(ack);
         mTitleView.postDelayed(() -> {
             if (!isFinishing()) {

@@ -8,7 +8,6 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * Adds Soft reboot, Recovery, and Download mode entries to One UI's GlobalActions power menu
@@ -85,7 +84,7 @@ public final class ExtendedPowerMenuHook {
         int downloadIcon = resolveResource(presenter, cl, "DRAWABLE_DATAMODE");
         if (downloadIcon <= 0) downloadIcon = restartIcon;
 
-        boolean isCzech = Locale.getDefault().getLanguage().startsWith("cs");
+        boolean isCzech = HookEntry.isCzech(ctx);
         Object toggleOff = Enum.valueOf(toggleStateCls, "off");
 
         Object softReboot = createActionProxy(

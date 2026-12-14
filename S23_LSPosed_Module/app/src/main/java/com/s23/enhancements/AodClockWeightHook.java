@@ -47,7 +47,7 @@ final class AodClockWeightHook {
         try {
             Class<?> feature = Class.forName("com.samsung.android.feature.SemFloatingFeature", false, cl);
             module.hookAllMethods(feature, "getInt", chain -> {
-                Object key = chain.getArg(0);
+                Object key = chain.getArgs().isEmpty() ? null : chain.getArg(0);
                 if ((FEATURE_FULLSCREEN.equals(key) || FEATURE_BRIGHTNESS_ANIM.equals(key))
                         && gate.getAsBoolean()) {
                     return 1;

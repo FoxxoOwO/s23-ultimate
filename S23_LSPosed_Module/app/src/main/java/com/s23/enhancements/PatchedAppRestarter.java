@@ -124,11 +124,20 @@ public final class PatchedAppRestarter {
                 + " && settings put global " + pendingRestartKey + " ''"
                 + " && settings put global " + appliedAtKey + " " + nowMs
                 + " && sleep 1"
-                + " && setprop ctl.restart zygote";
+                + " && " + SoftRebootPerfFix.buildThawAndRestartHalsSnippet()
+                + "; setprop ctl.restart surfaceflinger"
+                + "; if [ \"$(getprop init.svc.zygote)\" != restarting ]; then setprop ctl.restart zygote; fi";
     }
 
     public static boolean isZygotePendingActive(long pendingAt, long systemStartedAt) {
         if (pendingAt <= 0L) return false;
         return !(systemStartedAt > 0L && systemStartedAt >= pendingAt);
+    }
+
+    /** Returns {@code true} when {@code system_server} started before the currently installed APK. */
+    public static boolean isSystemServerOutdated(
+            long systemStartedAt, long apkInstalledAt, long appliedAt) {
+        if (apkInstalledAt <= 0L || appliedAt >= apkInstalledAt) return false;
+        return systemStartedAt > 0L && systemStartedAt < apkInstalledAt;
     }
 }

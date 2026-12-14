@@ -4,7 +4,9 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.os.Build;
 import android.os.IBinder;
+import android.os.Process;
 import android.provider.Settings;
 import android.util.Log;
 
@@ -29,6 +31,8 @@ public final class ForceDozeHook {
     private static boolean sReceiverRegistered;
     private static Field sForceIdle;
     private static Method sBecomeInactive;
+    private static Method sExitForceIdle;
+    private static Method sBecomeActive;
 
     private ForceDozeHook() {
     }
@@ -60,7 +64,7 @@ public final class ForceDozeHook {
             }
             IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
             filter.addAction(Intent.ACTION_SCREEN_ON);
-            ctx.registerReceiver(new BroadcastReceiver() {
+            BroadcastReceiver receiver = new BroadcastReceiver() {
                 @Override
                 public void onReceive(Context c, Intent intent) {
                     boolean screenOff = Intent.ACTION_SCREEN_OFF.equals(intent.getAction());
@@ -68,7 +72,12 @@ public final class ForceDozeHook {
                     syncExclusions(c);
                     applyForce(screenOff && sModule.isPref(PrefKeys.BATTERY_FORCE_DOZE, false));
                 }
-            }, filter);
+            };
+            if (Build.VERSION.SDK_INT >= 33) {
+                ctx.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                ctx.registerReceiver(receiver, filter);
+            }
             bind(controller);
             sReceiverRegistered = true;
             Log.i(TAG, "Force Doze receiver registered");
@@ -83,8 +92,23 @@ public final class ForceDozeHook {
         Method becomeInactive = controller.getClass()
                 .getDeclaredMethod("becomeInactiveIfAppropriateLocked");
         becomeInactive.setAccessible(true);
+        Method exitForce = null;
+        try {
+            exitForce = controller.getClass().getDeclaredMethod("exitForceIdleLocked");
+            exitForce.setAccessible(true);
+        } catch (Throwable ignored) {
+        }
+        Method becomeActive = null;
+        try {
+            becomeActive = controller.getClass().getDeclaredMethod(
+                    "becomeActiveLocked", String.class, int.class);
+            becomeActive.setAccessible(true);
+        } catch (Throwable ignored) {
+        }
         sForceIdle = forceIdle;
         sBecomeInactive = becomeInactive;
+        sExitForceIdle = exitForce;
+        sBecomeActive = becomeActive;
         sController = controller;
     }
 
@@ -93,9 +117,17 @@ public final class ForceDozeHook {
         try {
             if (!resolveController()) return;
             synchronized (sController) {
+                boolean wasForced = sForceIdle.getBoolean(sController);
                 sForceIdle.setBoolean(sController, force);
                 if (force) {
                     sBecomeInactive.invoke(sController);
+                } else if (wasForced) {
+                    if (sExitForceIdle != null) {
+                        sExitForceIdle.invoke(sController);
+                    }
+                    if (sBecomeActive != null) {
+                        sBecomeActive.invoke(sController, "screen_on", Process.myUid());
+                    }
                 }
             }
             Log.i(TAG, "Force Doze " + (force ? "armed" : "released"));

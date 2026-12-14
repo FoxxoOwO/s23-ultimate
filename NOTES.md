@@ -1482,3 +1482,85 @@ Rozsah: `git diff v3.3` (9 tracked souborů, +499/−11) + 7 nových Java tříd
 - **Další nalezený bug při ověření:** toybox `mountpoint -q` hlásí false i pro platný file bind mount nad APEX cestou → kontroly vázané na mountpoint mount vídávaly jako nepřítomný a vrstvily další mounty a `umount` pak nestačil. `isMounted()` teď čte `/proc/self/mountinfo` (su -M capture), `prepareRemove()` odmontovává ve smyčce (max 3×), dokud mountpoint z mountinfo nezmizí.
 - **Ověření celého cyklu přes UI na zařízení:** ON: přepínač zapnut → příprava (cap doplněn, mount aktivní, zygote PID beze změny) → Apply → dialog „Restart zygote?" → Restart → po restartu BT registruje `APTX_HD` capability, log „Disable APTX HD" chybí. OFF: přepínač vypnut → příprava (stock MD5 zpět, cap obnoven na `sbc-aptx-ssc-hifi`, zygote PID beze změny) → Apply → potvrzení → restart → stack opět loguje „Disable APTX HD", priorita −1, MD5/cap stock. Build + 40 testů OK; na zařízení necháno ve stavu OFF (přepínač vypnutý). Změny necommitnuté (se sekcemi 60–61).
 
+---
+
+## 63. Měření QS lagu a posílení Shade Lag Fixu (2026-12-12)
+
+- **Zadání:** „zkus sám nyní změřit, co způsobuje quick settings lag a jak ho snížit" + „restartuj systemui, počkej 30 sekund a proveď všechny testy znovu".
+- **Metoda:** `dumpsys gfxinfo` (framestats per window), `simpleperf` na SystemUI, opakované cykly panelu (hudba přes Gladix/Echo session běžela). Starý fix bez hudby ≈ stock (janky 5,5 % vs 4,8 %) — bez přehrávání wave neběží a fix nemá co řezat.
+- **Co QS lag skutečně stojí:** expanze panelu — špičky `PerformTraversals` a RenderNode prepare (Compose QS panel) na začátku otevření; simpleperf je rozptýlený (RenderNode/Compose layout/skia pipeline), žádný single hotspot v našich hoocích. p99 framů ~48–57 ms v obou polohách fixu — tohle je stock náklad panelu, ne wave.
+- **Kontaminace měření:** jeden běh ukázal falešných 20 % janky — AP teplota 59,9 °C (throttling) + churn po pádu LSPosed daemonu (sám se zvedl přes emulated soft reboot). Nesouvisející `com.samsung.android.app.galaxyregistry` běžel trvale ~96 % CPU (pozorování, ne náš modul).
+- **Hlavní nalezený waste (stock):** po zavření panelu `NotificationShade` dál kreslí ~120 fps (612–726 framů/6 s) při hrající hudbě — wave řetěz běží na display rate i při zavřeném panelu. Starý replay navíc volal `postInvalidateOnAnimation()`, takže ani s fixem řetěz neustal (jen byla levnější cesta).
+- **Změny v `ShadeLagFixHook`/`ShadeLagFixPolicy` (necommitnuté):**
+  - `WAVE_FPS_CAP` 60 → **30**.
+  - Pacing replaye: `postInvalidateDelayed(33 ms)` místo per-vsync — při zavřeném panelu řetěz umře (idle **3 framy/6 s** místo 726), při otevřeném panelu wave dál animuje (~30 fps).
+  - Nový hook `ValueAnimator#setDuration`: QS/shade animátory (stack-sniff `quicksetting`/`.shade.`/`NotificationPanel`, bez `toLowerCase` alokací, limit 24 framů) se škálují na **0,6×** délky → méně expanzních framů.
+- **Ověření (`cmd statusbar` cykly, hudba hraje, build s pacingem):** ON: 1927 framů, janky 6,38 %, slow UI 120, slow issue 34, p95 27 ms vs OFF: 2290 framů, 6,81 %, 151, 50, p95 25 ms. Mírné zlepšení napříč metrikami; jasný přínos je hlavně eliminace idle wave. Čistý rerun předchozího buildu (cap 30 + anim scale, bez pacingu) byl ON/OFF statisticky shodný — měření má vysoký šum.
+- **Poznámky k měření:** `input swipe` z launcheru přestal spolehlivě otevírat shade (použit `cmd statusbar expand-settings/collapse`); na zařízení vrácen `screen_off_timeout=120000` a `pref_shade_lag_fix=1`. Build + unit testy OK.
+
+---
+
+## 64. Enhanced processing / high-performance mode (2026-12-14, necommitnuté)
+
+- **Zadání:** z read-only průzkumu zařízení vybrat jeden kandidát a přidat ho („přidej jenom 5"). Bod 5 = „Enhanced processing" (výkonový režim), v NOTES §9 jako K7.
+- **Recon před implementací:** oba floating-feature tagy na S23 opravdu chybí (`COMMON_SUPPORT_HIGH_PERFORMANCE_MODE`, `SYSTEM_SUPPORT_ENHANCED_CPU_RESPONSIVENESS` — ověřeno čtením `floating_feature.xml`). Scan dexu `com.samsung.android.lool` (Device care) našel všechny tři relevantní klíče (`…_HIGH_PERFORMANCE_MODE`, `…_ENHANCED_CPU_RESPONSIVENESS`, `…_ENHANCED_PROCESSING`) plus třídy `PerformanceProfileProcessor`, `EnhancedCpuTile`, `ProcessingSpeedTile` a res klíče `key_battery_advanced_menu_enhanced_cpu` / `dc_enhanced_processing`.
+- **Implementace (názvy podle existujících vzorů):**
+  - `PrefKeys.SYSTEM_HIGH_PERFORMANCE_MODE = "pref_system_high_performance_mode"`, default **false** (opt-in; teplo/spotřeba).
+  - `HookEntry.hookFloatingFeatures`: v `SemFloatingFeature.getBoolean/getString/getInt` vrací při zapnuté preferenci pro klíče obsahující `HIGH_PERFORMANCE_MODE` / `ENHANCED_CPU_RESPONSIVENESS` / `ENHANCED_PROCESSING` hodnoty `true`/`"TRUE"`/`1`. Jednorázový log marker „Forcing high-performance floating feature: …" (pole `sHighPerfTagLogged`).
+  - `RestartRequirements`: **PACKAGES(com.samsung.android.lool)** (Device care cachuje dostupnost při startu procesu).
+  - Scope: přidán `com.samsung.android.lool` do `scope.list` i `arrays.xml`. **Pozor:** u existující instalace se scope z APK sám nepřevezme — potvrzeno čtením LSPosed DB (`modules_config.db`, tabulka `scope` lool neobsahovala). Uživatel musel scope povolit ručně v LSPosed manažeru; bez toho se modul do loolu nenačte.
+  - UI: přepínač v sekci System tweaks (`title_sys_high_performance_mode` / `desc_…`, EN+CS), `KEY_SYSTEM_HIGH_PERFORMANCE_MODE` v ALL_KEYS i default-false seznamu. Testy: počty klíčů 122 → 123 (2 místa). CHANGELOG `[Unreleased]` (včetně chybějícího bulletu k Shade Lag Fixu ze sekce 63).
+- **Ověření na zařízení (SM-S918B, CSC TPA):**
+  - Build + unit testy OK, APK nainstalován. Po ručním povolení scope: `onPackageReady pkg=com.samsung.android.lool` v logu a při zapnuté preferenci marker „Forcing high-performance floating feature: SEC_FLOATING_FEATURE_COMMON_SUPPORT_HIGH_PERFORMANCE_MODE". A/B: s pref OFF marker není. Na zařízení ponechán pref **OFF** (výchozí).
+  - **UI plochy prověřeny beze změny:** stránka Baterie v Nastavení (čerstvý proces Settings) řádek Performance/Enhanced nemá; lool `BatteryActivity` ukazuje jen profily Light/Standard; `BatteryAdvancedMenuActivity` jen položky nabíjení. Přímý start `EnhancedProcessingActivity` hlásí „class does not exist" — deklarace je v manifestu, ale třída v S23 buildu loolu chybí (vyčištěno R8), takže obrazovku nelze injekcí tagů zobrazit.
+  - Zbývající neověřená cesta: QS dlaždice `EnhancedCpuTile` / `ProcessingSpeedTile` (třídy v dexu jsou) — dostupnost v editačním seznamu QS dlaždic se zařízením neověřila (uživatel může zkusit dlaždici přidat ručně).
+- **Závěr:** injekce tagů funguje na API úrovni a je připravená; viditelný efekt závisí na povrchu, který Samsung v S23 buildu loolu ponechal (aktivita chybí). Riziko chování při zapnutí = teplo/spotřeba, proto default OFF. Změny necommitnuté (včetně sekce 63).
+
+---
+
+## 65. RE: Device care (lool) — co tagy skutečně dělají; oprava sekce 64 (2026-12-14)
+
+- **Oprava sekce 64:** `EnhancedProcessingActivity` v loolu **existuje** (class_def + kód přítomen; `am start` přes komponentu selhal kvůli permission/exportu, přes akci `com.samsung.android.sm.ACTION_ENHANCED_PROCESSING` padá na `SecurityException: requires com.samsung.android.sm.permission.ACCESS_PROCESSING_SPEED`). Tvrzení „třída chybí" bylo špatně.
+- **Metoda:** vlastní dex xref + ruční disassembly (REA jadx nástroje nedostupné — chybí `REA_JADX_MCP_JAR`; hostí jadx CLI padá na vadném záznamu v `~/.jadx` plugins.json). APK: `com.samsung.android.lool` (29 MB, 10260 tříd).
+- **Gate metody (obfuskované názvy, ověřeno kódem):**
+  - `Lbf/e;->c()Z` = `SemFloatingFeature.getBoolean("…_ENHANCED_PROCESSING")` (nová generace).
+  - `Lbf/c;->c()Z` = `getBoolean("…_ENHANCED_CPU_RESPONSIVENESS")` (legacy).
+  - `Lre/c;->f(Context)String` = `"1"` když `HIGH_PERFORMANCE_MODE` && `DYN_RESOLUTION_CONTROL` neprázdné && `isMainUser`, jinak `"0"`.
+  - `Lke/b0;->c()Z` = `getBoolean("…_ENHANCED_APP_LAUNCH_RESPONSIVENESS")` (ZLA/RamUtils; modul neforsuje).
+- **HIGH_PERFORMANCE_MODE → legacy Boost Mode:** jediný konzument je `Lre/c;->b(Context)` (init v loolu), který výsledek zapisuje jako JVM property `System.setProperty("setting.performance.mode", "1"/"0")` (a při `"1"` dál čte `DEF_PERFORMANCE_MODE`). `BootCompletedService` pak čte property `setting.performance.mode.defhigh` + SharedPreferences `performancemode/first_boot` a broadcastuje `BOOST_MODE_NOTIFICATION` do Settings. Na One UI 9 je Boost Mode mrtvá větev — žádný viditelný efekt.
+- **ENHANCED_PROCESSING → tri-state režim:** `Lbf/e;->d(I)V` (validace 0..2) zapisuje `Settings.Global enhanced_processing=<0/1/2>` a synchronně `sem_enhanced_cpu_responsiveness=<0/1>` (1 pokud >0), plus synchronizuje QS dlaždici přes `StatusBarManager` (`re/d.q/r`). Stavy dle logů v `BootCompletedService`: OPTIMIZED (0) / MAXIMUM (2); při prvním bootu s podporou nastaví MAXIMUM. `Lbf/c;->a(Z)` je legacy binární varianta (pouze statusbar tile sync, klíč `sem_enhanced_cpu_responsiveness`).
+- **Dostupnost (entry pointy při gate=true):** (1) `SettingsDevicecareSearchProvider.h()` přidá do indexu řádek s `EnhancedProcessingActivity` (Settings search); (2) QS dlaždice `EnhancedCpuTile` volí bridge: gate true → `bf/d` (nový, tri-state přes `enhanced_processing`, detailní RemoteViews se 3 přepínači), gate false → `bf/b` (legacy, binární přes `sem_enhanced_cpu_responsiveness`); `ProcessingSpeedTile` používá `bf/d` vždy; (3) Routines SDK `isSupported` + akce; (4) dashboard Device care (`ui/i` observuje oba Global klíče + `sem_low_heat_mode`).
+- **Spotřebitelé klíčů mimo lool:** v loolu jen výše uvedení (UI/Routines/boot-restore tile stavu). Vlastní perf efekt (CPU governor apod.) by musel číst framework — v loolu není; na S23 byl stav klíčů `enhanced_processing=null`, `sem_enhanced_cpu_responsiveness=0`, `sem_low_heat_mode=0`.
+- **Živé ověření:** marker v logu potvrzuje vynucení při ON. Settings search s ON výsledek „Enhanced processing" **neukázal** (index Settings Intelligence je cachovaný; force-stop intelligence nepomohl). QS dlaždice `ProcessingSpeedTile` přidaná do `sysui_qs_tiles` (na začátek seznamu) se po restartu SystemUI nevykreslila (komponenta pravděpodobně disabled na S23 buildu; test přerušen zamykací obrazovkou — Bouncer/PIN). Po testu QS dlaždice přesně obnoveny (1575+ znaků původní seznam), modul pref OFF, Global klíče beze změny.
+- **Závěr:** vynucení tagů má reálný kódový efekt (property `setting.performance.mode=1`, gate pro search indexaci a výběr tile bridge), ale na S23 buildu jsou entry pointy buď cachované (search index), nebo nedostupné (disabled tile komponenta, activity za signature permissioní) — bez rebuild indexu/re-enablu komponenty z toho uživatel nic neuvidí. Případný další krok by byl re-enable komponent dlaždic + rebuild search indexu (mimo scope modulu přes hooky).
+
+---
+
+## 66. Enhanced processing odstraněno z aplikace (2026-12-14, necommitnuté)
+
+- **Zadání:** „přepínač z aplikace odstran" (po RE v sekci 65, kdy se ukázalo, že funkce nemá na S23 dosažitelný efekt).
+- **Odstraněno kompletně (bod 5 ze sekce 64):** `PrefKeys.SYSTEM_HIGH_PERFORMANCE_MODE`, větve v `HookEntry.hookFloatingFeatures` (+ helper `isHighPerformanceFloatingKey`, marker pole `sHighPerfTagLogged`), `RestartRequirements` položka PACKAGES(lool), `com.samsung.android.lool` ze scope (`scope.list` + `arrays.xml`), UI přepínač v MainActivity (KEY konstanta, ALL_KEYS, default-false seznam, `switchPref` řádek), stringy EN/CS, CHANGELOG `[Unreleased]` bullet. Počty klíčů v testech zpět 123 → 122. Grep na `HIGH_PERFORMANCE|high_performance` v `app/src` = 0 nálezů.
+- **Ověření:** build + unit testy OK, APK nainstalován. Vyhledávání v aplikaci modulu na „Enhanced processing" → „No matching settings". Osiřelý mirror klíč `s23enh_pref_system_high_performance_mode` na zařízení smazán (`settings delete`, hodnota null). Global klíče `enhanced_processing`/`sem_enhanced_cpu_responsiveness` nikdy nebyly zapsány (stále null/0).
+- **Poznámka ke scope:** modul se do loolu stále načítá, protože ručně povolené scope v LSPosed DB (uživatel, sekce 64) převládá nad APK scope — vynucovací marker už nepadá (kód větví pryč). Pro úplné vyřazení loolu stačí odebrat scope v LSPosed manažeru; není nutné.
+- Změny necommitnuté (včetně sekcí 63–65).
+
+---
+
+## 67. Vypnutí auto memory cleaning v Device care (2026-12-14, necommitnuté)
+
+- **Zadání:** „přidej možnost vypnout auto memory cleaning v device care".
+- **RE nálezy (dex xref + disassembly loolu, viz sekce 65 metoda):**
+  - Funkce = „Advanced cleanup memory" v AutoOptimization (`ki.b` = AutoOptimizationRepo, fragment `ki.a` hostí `AutoOptimizationActivity`).
+  - Stav: SharedPreferences `pref_sm_security.xml`, klíč `auto_opt_advanced_cleanup_memory` (int; zařízení: **1 = zapnuto**, navíc `last_7_day_clean_count=106`). Žádný Settings.Global klíč.
+  - `ki.b.c()Z` = rozhodnutí/UI: `1` → true jen před polednem (hodinová podmínka), `0` → false, unset → true. Volá ho fragment (stav přepínače, `onResume`/`onClick` toggle logika) a exekutor `e()` (výsledek se tam dál nepoužívá — jen log „CleanUpMemory check").
+  - Exekutor: `AutoOptimizationService.onHandleIntent(ACTION_AUTO_OPT_SERVICE)`: `d()` (`auto_opt_enabled` master) → `a()` (obrazovka vypnutá) → `e()` provede čištění (vh/b úkol 1003, Chimera swap po poledni, broadcast disk defrag) → `f(d())` přeplánuje. `e()` je jediný vstup exekuce z této cesty; ruční QuickCleanService jde jinudy.
+  - CSC větev `DISABLEAUTOCLEAN` (sekce 65) míří na property `storage.junk.autoclean` — v loolu žádný konzument (JVM property pro framework junk cleaner), pro memory cleaning nepoužito.
+- **Implementace:**
+  - `PrefKeys.SYSTEM_DISABLE_AUTO_MEMORY_CLEANING = "pref_system_disable_auto_memory_cleaning"`, default false.
+  - `HookEntry.hookAutoMemoryCleaning` (instalován pro balíček `com.samsung.android.lool` v `onPackageReady`): hookuje `ki.b.c()Z` → při zapnuté preferenci `false`, a `ki.b.e()V` → při zapnuté preferenci přeskočí tělo (return null). Jednorázový marker „Auto memory cleaning disabled (Device care gate forced off)".
+  - `RestartRequirements`: **LIVE** (per-call `isPref`, hook instalován bezpodmínečně).
+  - Scope: `com.samsung.android.lool` vrácen do `scope.list` + `arrays.xml` (v DB manažeru už byl povolený ze sekce 64, takže na tomto zařízení funguje okamžitě po instalaci).
+  - UI: přepínač v sekci Privacy & system tweaks (EN/CS), počty testů 122 → 123, CHANGELOG `[Unreleased]`.
+- **Ověření:** build + testy OK, APK nainstalován. V loolu log „Hooked ki.b auto-clean gates" (instalace potvrzena), s pref OFF marker „disabled" nepadá. Naživo marker nevyvolán — všechny trigger cesty ze shellu jsou zamčené signaturními permissiony (`AutoOptimizationActivity`/`AutoOptimizationService` not exported, `DcDumpService` vyžaduje `WRITE_SM_DATA`, Settings search index obsahuje jen staré položky); důkaz funkčnosti stojí na RE řetězci volání (service → `e()`, fragment → `c()`).
+- **Stav zařízení po testu:** testovací mirror klíč smazán (pref OFF), QS dlaždice ani Global klíče `enhanced_processing`/`sem_enhanced_cpu_responsiveness` nedotčeny (null/0). Změny necommitnuté (včetně sekcí 63–66).
+

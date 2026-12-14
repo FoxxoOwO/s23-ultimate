@@ -18,10 +18,13 @@ import android.provider.Settings;
 import android.util.Log;
 
 import java.lang.reflect.Method;
+import java.util.Collections;
+import java.util.Set;
 
 /**
  * SystemUI hook keeping Samsung's {@code pass_through} bypass active globally (even outside games)
- * and notifying the companion app when a compatible PD charger enters Direct Power Mode.
+ * or automatically while selected foreground apps run, and notifying the companion app when a
+ * compatible PD charger enters Direct Power Mode.
  */
 public final class PdBypassHook {
 
@@ -31,13 +34,19 @@ public final class PdBypassHook {
 
     private static volatile boolean sInstalled;
     private static volatile boolean sInitialized;
-    private static volatile boolean sEnabled;
+    private static volatile boolean sManualEnabled;
+    private static volatile boolean sAutoAppForeground;
+    private static volatile Set<String> sAutoApps = Collections.emptySet();
     private static int sLastPlugged;
     private static int sLastMiscEvent;
     private static long sLastReassertMs;
     private static Boolean sLastNotified;
 
     private PdBypassHook() {
+    }
+
+    private static boolean effectiveEnabled() {
+        return PdBypassPolicy.shouldBypassBeActive(sManualEnabled, sAutoAppForeground);
     }
 
     public static synchronized void install(HookEntry entry, ClassLoader cl) {
@@ -79,9 +88,11 @@ public final class PdBypassHook {
             boolean rxOk = false;
 
             try {
-                sEnabled = Settings.Global.getInt(
-                        ctx.getContentResolver(),
-                        SettingsMirror.PREFIX + PdBypassPolicy.PREF_ENABLED, 0) != 0;
+                ContentResolver cr = ctx.getContentResolver();
+                sManualEnabled = Settings.Global.getInt(
+                        cr, SettingsMirror.PREFIX + PdBypassPolicy.PREF_ENABLED, 0) != 0;
+                sAutoApps = PdBypassPolicy.parseAutoApps(
+                        Settings.Global.getString(cr, SettingsMirror.PREFIX + PdBypassPolicy.PREF_AUTO_APPS));
                 prefOk = true;
             } catch (Throwable t) {
                 Log.w(TAG, "PdBypass read pref failed: " + t.getMessage());
@@ -97,6 +108,10 @@ public final class PdBypassHook {
                 };
                 cr.registerContentObserver(
                         Settings.Global.getUriFor(SettingsMirror.PREFIX + PdBypassPolicy.PREF_ENABLED),
+                        false,
+                        globalObserver);
+                cr.registerContentObserver(
+                        Settings.Global.getUriFor(SettingsMirror.PREFIX + PdBypassPolicy.PREF_AUTO_APPS),
                         false,
                         globalObserver);
 
@@ -136,24 +151,46 @@ public final class PdBypassHook {
                 Log.w(TAG, "PdBypass battery receiver setup failed: " + t.getMessage());
             }
 
-            if (sEnabled) {
+            if (effectiveEnabled()) {
                 writeSystemPassThrough(ctx, true);
             }
 
             if (prefOk && obsOk && rxOk) {
                 sInitialized = true;
-                Log.i(TAG, "PdBypassHook initialized: enabled=" + sEnabled);
+                Log.i(TAG, "PdBypassHook initialized: manual=" + sManualEnabled
+                        + ", autoApps=" + sAutoApps.size());
             }
+        }
+    }
+
+    static void onForegroundPackage(Context ctx, String pkg) {
+        if (ctx == null || pkg == null || pkg.isEmpty() || AppLockPolicy.isTransientPackage(pkg)) {
+            return;
+        }
+        ensureInitialized(ctx);
+        boolean nextAuto = sAutoApps.contains(pkg);
+        if (nextAuto == sAutoAppForeground) return;
+        boolean prevEffective = effectiveEnabled();
+        sAutoAppForeground = nextAuto;
+        boolean nextEffective = effectiveEnabled();
+        if (nextEffective != prevEffective) {
+            writeSystemPassThrough(ctx, nextEffective);
+            dispatchNotificationState(ctx);
         }
     }
 
     private static void onPrefChanged(Context ctx) {
         try {
-            boolean next = Settings.Global.getInt(
-                    ctx.getContentResolver(),
-                    SettingsMirror.PREFIX + PdBypassPolicy.PREF_ENABLED, 0) != 0;
-            sEnabled = next;
-            writeSystemPassThrough(ctx, next);
+            ContentResolver cr = ctx.getContentResolver();
+            sManualEnabled = Settings.Global.getInt(
+                    cr, SettingsMirror.PREFIX + PdBypassPolicy.PREF_ENABLED, 0) != 0;
+            sAutoApps = PdBypassPolicy.parseAutoApps(
+                    Settings.Global.getString(cr, SettingsMirror.PREFIX + PdBypassPolicy.PREF_AUTO_APPS));
+            if (sAutoApps.isEmpty()) {
+                sAutoAppForeground = false;
+            }
+            boolean effective = effectiveEnabled();
+            writeSystemPassThrough(ctx, effective);
             dispatchNotificationState(ctx);
         } catch (Throwable t) {
             Log.w(TAG, "PdBypass onPrefChanged failed: " + t.getMessage());
@@ -161,11 +198,12 @@ public final class PdBypassHook {
     }
 
     private static void reassertIfNeeded(Context ctx) {
-        if (!sEnabled) return;
+        boolean effective = effectiveEnabled();
+        if (!effective) return;
         try {
             int cur = Settings.System.getInt(
                     ctx.getContentResolver(), PdBypassPolicy.SYSTEM_SETTING_PASS_THROUGH, 0);
-            if (!PdBypassPolicy.shouldReassertPassThrough(sEnabled, cur)) return;
+            if (!PdBypassPolicy.shouldReassertPassThrough(effective, cur)) return;
             long now = SystemClock.elapsedRealtime();
             if (now - sLastReassertMs < REASSERT_COOLDOWN_MS) return;
             sLastReassertMs = now;
@@ -178,7 +216,7 @@ public final class PdBypassHook {
     private static void onBatteryChanged(Context ctx, Intent intent) {
         sLastPlugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0);
         sLastMiscEvent = intent.getIntExtra(PdBypassPolicy.EXTRA_MISC_EVENT, 0);
-        if (sEnabled && sLastPlugged != 0) {
+        if (effectiveEnabled() && sLastPlugged != 0) {
             reassertIfNeeded(ctx);
         }
         dispatchNotificationState(ctx);
@@ -186,7 +224,7 @@ public final class PdBypassHook {
 
     private static void dispatchNotificationState(Context ctx) {
         boolean directPower = PdBypassPolicy.isDirectPowerActive(sLastMiscEvent, sLastPlugged);
-        boolean shouldNotify = PdBypassPolicy.shouldShowNotification(sEnabled, directPower);
+        boolean shouldNotify = PdBypassPolicy.shouldShowNotification(effectiveEnabled(), directPower);
         if (sLastNotified != null && sLastNotified == shouldNotify) {
             return;
         }

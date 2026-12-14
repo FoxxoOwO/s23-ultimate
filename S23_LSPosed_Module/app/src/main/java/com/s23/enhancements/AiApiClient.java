@@ -143,9 +143,13 @@ public final class AiApiClient {
         bodies.put(geminiBody(c.prompt, text, new JSONObject()));
 
         HttpStatusException last = null;
+        long deadlineMs = System.currentTimeMillis() + 40_000L;
         for (int i = 0; i < bodies.length(); i++) {
+            long remainingMs = deadlineMs - System.currentTimeMillis();
+            if (remainingMs <= 1000L) break;
             try {
-                String resp = post(url, "x-goog-api-key", c.apiKey, bodies.getString(i));
+                String resp = post(url, "x-goog-api-key", c.apiKey, bodies.getString(i),
+                        (int) Math.min(30_000L, remainingMs));
                 JSONArray cand = new JSONObject(resp).optJSONArray("candidates");
                 if (cand == null || cand.length() == 0) throw new Exception("No candidate");
                 JSONObject content = cand.getJSONObject(0).optJSONObject("content");
@@ -158,7 +162,8 @@ public final class AiApiClient {
                 last = e;
             }
         }
-        throw last;
+        if (last != null) throw last;
+        throw new IllegalStateException("AI API request timed out");
     }
 
     private static String geminiBody(String prompt, String text, JSONObject genCfg) throws Exception {
@@ -181,50 +186,53 @@ public final class AiApiClient {
                 .put("messages", new JSONArray()
                         .put(new JSONObject().put("role", "system").put("content", c.prompt))
                         .put(new JSONObject().put("role", "user").put("content", text)));
-        String resp = post(c.url, "Authorization", "Bearer " + c.apiKey, body.toString());
+        String resp = post(c.url, "Authorization", "Bearer " + c.apiKey, body.toString(), 30_000);
         JSONArray choices = new JSONObject(resp).optJSONArray("choices");
         if (choices == null || choices.length() == 0) throw new Exception("No choices");
         JSONObject msg = choices.getJSONObject(0).optJSONObject("message");
         return msg == null ? "" : msg.optString("content", "");
     }
 
-    private static String post(String urlStr, String headerName, String headerValue, String body)
+    private static String post(String urlStr, String headerName, String headerValue,
+                               String body, int readTimeoutMs)
             throws Exception {
         HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
-        conn.setRequestMethod("POST");
-        conn.setRequestProperty("Content-Type", "application/json");
-        conn.setRequestProperty(headerName, headerValue);
-        conn.setConnectTimeout(15000);
-        conn.setReadTimeout(30000);
-        conn.setDoOutput(true);
-        try (OutputStream os = conn.getOutputStream()) {
-            os.write(body.getBytes(StandardCharsets.UTF_8));
-        }
-        int code = conn.getResponseCode();
-        String response;
-        InputStream stream = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
-        if (stream == null) {
-            conn.disconnect();
-            response = "";
-        } else {
-            try (BufferedReader r = new BufferedReader(
-                    new InputStreamReader(stream, StandardCharsets.UTF_8))) {
-                StringBuilder sb = new StringBuilder();
-                char[] buf = new char[4096];
-                int n;
-                while ((n = r.read(buf)) != -1) {
-                    if (sb.length() + n > MAX_RESPONSE_CHARS) {
-                        throw new IllegalStateException("AI API response too large");
-                    }
-                    sb.append(buf, 0, n);
-                }
-                response = sb.toString();
-            } finally {
-                conn.disconnect();
+        try {
+            conn.setInstanceFollowRedirects(false);
+            conn.setRequestMethod("POST");
+            conn.setRequestProperty("Content-Type", "application/json");
+            conn.setRequestProperty(headerName, headerValue);
+            conn.setConnectTimeout(Math.min(15_000, Math.max(1000, readTimeoutMs)));
+            conn.setReadTimeout(Math.max(1000, readTimeoutMs));
+            conn.setDoOutput(true);
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(body.getBytes(StandardCharsets.UTF_8));
             }
+            int code = conn.getResponseCode();
+            String response;
+            InputStream stream = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
+            if (stream == null) {
+                response = "";
+            } else {
+                try (BufferedReader r = new BufferedReader(
+                        new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                    StringBuilder sb = new StringBuilder();
+                    char[] buf = new char[4096];
+                    int n;
+                    while ((n = r.read(buf)) != -1) {
+                        if (sb.length() + n > MAX_RESPONSE_CHARS) {
+                            throw new IllegalStateException("AI API response too large");
+                        }
+                        sb.append(buf, 0, n);
+                    }
+                    response = sb.toString();
+                }
+            }
+            if (code >= 400) throw new HttpStatusException(code, response);
+            return response;
+        } finally {
+            conn.disconnect();
         }
-        if (code >= 400) throw new HttpStatusException(code, response);
-        return response;
     }
 
     private static boolean apiKeyRejected(String body) {

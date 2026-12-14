@@ -39,6 +39,17 @@ public final class PdBypassController {
                 .getBoolean(PdBypassPolicy.PREF_ENABLED, false);
     }
 
+    public static boolean isPassThroughActive(Context ctx) {
+        if (ctx == null) return false;
+        if (isEnabled(ctx)) return true;
+        try {
+            return Settings.System.getInt(
+                    ctx.getContentResolver(), PdBypassPolicy.SYSTEM_SETTING_PASS_THROUGH, 0) == 1;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     public static void setEnabled(Context ctx, boolean enabled) {
         if (ctx == null) return;
         ctx.getSharedPreferences(MainActivity.PREF_NAME, Context.MODE_PRIVATE)
@@ -55,7 +66,7 @@ public final class PdBypassController {
             Log.w(TAG, "PdBypass System write failed: " + t.getMessage());
         }
         requestTileUpdate(ctx);
-        showOrCancelNotification(ctx, enabled && isDirectPowerActiveNow(ctx));
+        showOrCancelNotification(ctx, isPassThroughActive(ctx) && isDirectPowerActiveNow(ctx));
     }
 
     public static boolean isDirectPowerActiveNow(Context ctx) {
@@ -79,7 +90,7 @@ public final class PdBypassController {
         NotificationManager nm = ctx.getSystemService(NotificationManager.class);
         if (nm == null) return;
 
-        if (!active || !isEnabled(ctx)) {
+        if (!active || !isPassThroughActive(ctx)) {
             nm.cancel(NOTIFICATION_ID);
             return;
         }

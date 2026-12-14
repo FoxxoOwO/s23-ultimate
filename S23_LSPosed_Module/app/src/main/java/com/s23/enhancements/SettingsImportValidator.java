@@ -3,6 +3,8 @@ package com.s23.enhancements;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -71,12 +73,38 @@ public final class SettingsImportValidator {
                 if (!(value instanceof Integer || value instanceof Long)) {
                     throw new IllegalArgumentException("Expected integer for " + key);
                 }
-                result.put(key, ((Number) value).intValue());
+                long rawInt = ((Number) value).longValue();
+                if (rawInt < Integer.MIN_VALUE || rawInt > Integer.MAX_VALUE) {
+                    throw new IllegalArgumentException("Out-of-range integer for " + key);
+                }
+                int intVal = (int) rawInt;
+                if (PrefKeys.SYSTEM_VOLUME_STEPS.equals(key)) {
+                    intVal = AudioTweaksPolicy.stepIndexForVolumeSteps(intVal);
+                } else if (PrefKeys.APPLOCK_TIMEOUT_MINUTES.equals(key)) {
+                    intVal = AppLockPolicy.normalizeTimeoutMinutes(intVal);
+                }
+                result.put(key, intVal);
             } else if (stringKeys.contains(key)) {
                 if (!(value instanceof String)) {
                     throw new IllegalArgumentException("Expected string for " + key);
                 }
-                result.put(key, value);
+                String str = (String) value;
+                if (PrefKeys.SYSTEM_DATE_FORMAT.equals(key)
+                        && !OtaDatePolicy.isKnownDateFormat(str)) {
+                    throw new IllegalArgumentException("Invalid date format for " + key);
+                }
+                if (PrefKeys.SUMMARY_BACKEND.equals(key)
+                        && !str.isEmpty()
+                        && !Arrays.asList(SummaryBackend.SAMSUNG, SummaryBackend.BIXBY,
+                                SummaryBackend.LOCAL, SummaryBackend.AI_API).contains(str)) {
+                    throw new IllegalArgumentException("Invalid summary backend for " + key);
+                }
+                if (PrefKeys.SYSTEM_SAMSUNG_WALLET_REGION.equals(key)
+                        && !str.isEmpty()
+                        && !Arrays.asList(SamsungWalletCscHook.REGION_CODES).contains(str)) {
+                    throw new IllegalArgumentException("Invalid wallet region for " + key);
+                }
+                result.put(key, str);
             } else {
                 throw new IllegalArgumentException("Unknown key: " + key);
             }

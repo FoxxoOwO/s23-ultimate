@@ -19,7 +19,6 @@
         <item>com.samsung.android.samsungpass</item>
         <item>com.samsung.android.bixby.agent</item>
         <item>com.sec.android.app.myfiles</item>
-        <item>com.osp.app.signin</item>
         <item>com.samsung.android.app.notes</item>
         <item>com.sec.android.easyonehand</item>
         <item>com.sec.android.app.samsungapps</item>
@@ -28,5 +27,6 @@
         <item>com.samsung.android.app.sharelive</item>
         <item>com.samsung.android.da.daagent</item>
         <item>com.android.settings.intelligence</item>
+        <item>com.samsung.android.lool</item>
     </string-array>
 </resources>

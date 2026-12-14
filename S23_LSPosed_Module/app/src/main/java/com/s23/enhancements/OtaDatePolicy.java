@@ -26,16 +26,15 @@ public final class OtaDatePolicy {
     private OtaDatePolicy() {
     }
 
-    /** Shell command that disables (or re-enables) every OTA package in one go. */
+    /** Shell command that disables (or re-enables) every installed OTA package. */
     public static String buildOtaCommand(boolean disable) {
         String verb = disable ? "pm disable-user" : "pm enable";
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < OTA_PACKAGES.length; i++) {
-            if (i > 0) {
-                sb.append(" && ");
-            }
-            sb.append(verb).append(" --user 0 ").append(OTA_PACKAGES[i]);
+        StringBuilder sb = new StringBuilder("rc=0; for p in");
+        for (String pkg : OTA_PACKAGES) {
+            sb.append(' ').append(pkg);
         }
+        sb.append("; do pm path \"$p\" >/dev/null 2>&1 || continue; ")
+                .append(verb).append(" --user 0 \"$p\" || rc=$?; done; exit $rc");
         return sb.toString();
     }
 
@@ -43,6 +42,9 @@ public final class OtaDatePolicy {
     public static String buildDateFormatCommand(String value) {
         if (value == null || value.isEmpty()) {
             return "settings delete system date_format";
+        }
+        if (!isKnownDateFormat(value)) {
+            throw new IllegalArgumentException("Unsupported date format");
         }
         return "settings put system date_format '" + value + "'";
     }

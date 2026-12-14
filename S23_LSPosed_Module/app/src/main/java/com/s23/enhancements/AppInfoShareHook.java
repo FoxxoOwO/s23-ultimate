@@ -33,7 +33,8 @@ public final class AppInfoShareHook {
     public static final String PREF = PrefKeys.SYSTEM_SHARE_APK;
     private static final String KEY = "s23enh_share_apk";
     private static volatile String sPackage;
-    private static volatile Object sFallbackRow;
+    private static volatile java.lang.ref.WeakReference<Object> sFallbackRow =
+            new java.lang.ref.WeakReference<>(null);
 
     private AppInfoShareHook() {
     }
@@ -76,9 +77,9 @@ public final class AppInfoShareHook {
                     if (pkg == null || pkg.isEmpty()) return result;
                     Object screen = frag.getClass().getMethod("getPreferenceScreen").invoke(frag);
                     if (screen != null) {
-                        sFallbackRow = screen.getClass()
+                        sFallbackRow = new java.lang.ref.WeakReference<>(screen.getClass()
                                 .getMethod("findPreference", CharSequence.class)
-                                .invoke(screen, KEY);
+                                .invoke(screen, KEY));
                     }
                     Object activity = frag.getClass().getMethod("getActivity").invoke(frag);
                     if (activity instanceof android.app.Activity) {
@@ -152,7 +153,7 @@ public final class AppInfoShareHook {
         prefCls.getMethod("setOnPreferenceClickListener", listenerCls).invoke(pref, listener);
         screen.getClass().getMethod("addPreference", prefCls).invoke(screen, pref);
         sPackage = pkg;
-        sFallbackRow = pref;
+        sFallbackRow = new java.lang.ref.WeakReference<>(pref);
         Log.i(TAG, "Added Share APK row for " + pkg);
     }
 
@@ -359,7 +360,7 @@ public final class AppInfoShareHook {
     }
 
     private static void hideFallback() {
-        Object pref = sFallbackRow;
+        Object pref = sFallbackRow.get();
         if (pref == null) return;
         try {
             pref.getClass().getMethod("setVisible", boolean.class).invoke(pref, false);
