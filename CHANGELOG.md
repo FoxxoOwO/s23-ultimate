@@ -2,13 +2,24 @@
 
 All notable changes to **S23 Enhancer** are documented in this file.
 
-## [Unreleased]
+## [4.7] - 2026-12-14
+
+### Changed
+- `versionCode 49`, `versionName "4.7"`.
+- **Shade lag fix strengthened** (`pref_shade_lag_fix`): media-wave path recomputation capped at 30 fps with paced replay invalidation (the collapsed shade no longer redraws at display rate while music plays), and QS/shade animators shortened to 0.6x duration.
 
 ### Added
 - **Disable automatic memory cleaning** (`pref_system_disable_auto_memory_cleaning`): stops Device care auto-optimization (advanced cleanup) from cleaning memory in the background by forcing its decision and executor gates off in `com.samsung.android.lool`. Manual cleaning stays available; no restart needed.
-
-### Changed
-- **Shade lag fix strengthened** (`pref_shade_lag_fix`): media-wave path recomputation capped at 30 fps with paced replay invalidation (the collapsed shade no longer redraws at display rate while music plays), and QS/shade animators shortened to 0.6x duration.
+- **App Lock recents privacy** (`pref_applock_hide_recents`): apps protected by App Lock show the app-theme placeholder instead of a live preview in Recents.
+- **App Lock timeout** (`pref_applock_timeout_minutes`): configurable idle time before locked apps require authentication again.
+- **No low-battery restrictions** (`pref_battery_no_low_limit`): disables Samsung's <=5% battery limits — the brightness cap and the camera capture/flash lockout.
+- **PD bypass auto-apps** (`pref_battery_pd_bypass_auto_apps`): automatically enables PD charging bypass for selected apps.
+- **Biometrics after soft reboot** (`pref_lockscreen_soft_reboot_biometrics`): allows fingerprint/face unlock right after a soft reboot instead of requiring PIN first.
+- **Hide system notifications** (`pref_notif_hide_system_types`): suppresses user-selected persistent system notification categories inside NotificationManagerService.
+- **Allow APK downgrade & legacy APKs** (`pref_system_allow_apk_downgrade`): permits downgrading installed apps and installing APKs with targetSdk < 23 via the system installer.
+- **Disable safe media volume warning** (`pref_system_disable_safe_volume`): bypasses Android/Samsung safe-volume enforcement in system_server.
+- **Media volume steps** (`pref_system_volume_steps`): custom volume step granularity for media playback, applied live.
+- **Soft-reboot performance fix** (`pref_system_soft_reboot_perf_fix`): restarts Samsung/Qualcomm performance HALs and unfreezes cgroup freezers after soft reboots so performance does not stay degraded.
 
 ## [4.6] - 2026-12-11
 
