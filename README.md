@@ -2,6 +2,8 @@
 
 Also check out [Galaxy AI Offline Speech-to-Text & Diarization Module](https://github.com/FoxxoOwO/galaxyai-offline-stt)
 
+[DOWNLOAD⬇️](https://github.com/FoxxoOwO/s23-ultimate/releases/latest)
+
 LSPosed module + companion app built with native **SESL9 (Samsung One UI 9)** components for the **Galaxy S23 Ultra** (SM-S918B, One UI 9 / Android 16–17).
 
 The module unlocks features Samsung software-locks on the S23 and adds SystemUI / status bar customizations. It also includes app lock, PD charging bypass, custom charging limits, an extended power menu, Dual Messenger app unlock, per-app language for all apps, configurable summaries, ADB tiles, APK sharing, and JSON settings backup/restore. Everything is toggled individually in the One UI 9-styled companion app; a smart **Apply** button restarts only the affected processes (or asks before a zygote restart).
