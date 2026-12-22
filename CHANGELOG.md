@@ -2,6 +2,18 @@
 
 All notable changes to **S23 Enhancer** are documented in this file.
 
+## [4.8.1] - 2026-12-22
+
+### Changed
+- `versionCode 51`, `versionName "4.8.1"`.
+
+### Fixed
+- **Gboard AI Writing Tools & flag-based patches (`18.8.4+`)**: added dynamic DEX-based runtime hooks inside Gboard (`DexStringFinder.resolveGboardTargets`, `GboardFlags`, `GboardHooks`) so overrides work in-memory without relying on `shared_prefs/flag_override.xml` or root writes:
+  - Phenotype flag getter hook (`g()`, resolved dynamically — `adfj`, `adfy`, `adgt` on Gboard 18.8.4) for all 6 flag-based Gboard features (`WRITING_TOOLS`, `BACKUP_RESTORE`, `EMOJI_PALETTE_V2`, `QUICK_MAGIC_EMOJI`, `OCR`, `EXTENDED_CLIPBOARD`).
+  - `SharedPreferencesImpl` and `EditorImpl` runtime hooks (`getBoolean`, `getString`, `getAll`, `contains`, `putBoolean`, `putString`).
+  - `ComponentsReadinessManager` Jarvis readiness tags (`HandlerEverProvisionedTag`, `CurrentHandlerModelProvisionedTag`, `CurrentHandlerModelReadyTag`) + `INTENT_AUTO_FIX` disambiguation gate.
+  - Added `Application.onCreate()` initialization so Gboard DEX hooks activate reliably on cold start.
+
 ## [4.8] - 2026-12-22
 
 ### Changed

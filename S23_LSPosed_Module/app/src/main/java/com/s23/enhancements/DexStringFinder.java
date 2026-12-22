@@ -1075,6 +1075,380 @@ public final class DexStringFinder {
         }
     }
 
+    // ---------------------------------------------------------------- Gboard 18.x target discovery
+
+    public static final class GboardTargets {
+        public String flagImplClasses;   // comma-separated Java class names
+        public String crmClass;
+        public String crmNotifyMethod;
+        public String crmRegisterMethod;
+        public String tagHolderClass;
+        public String intentEnumClass;
+        public String ambiguityEnumClass;
+        public String gateClass;
+        public String gateMethods;       // comma-separated method names on gateClass
+
+        public boolean isEmpty() {
+            return flagImplClasses == null && crmClass == null && gateClass == null;
+        }
+
+        public String serialize() {
+            return MapsTargets.join(
+                    flagImplClasses,
+                    crmClass,
+                    crmNotifyMethod,
+                    crmRegisterMethod,
+                    tagHolderClass,
+                    intentEnumClass,
+                    ambiguityEnumClass,
+                    gateClass,
+                    gateMethods);
+        }
+
+        public static GboardTargets deserialize(String s) {
+            if (s == null || s.isEmpty()) return null;
+            String[] p = s.split("\n", -1);
+            if (p.length != 9) return null;
+            GboardTargets t = new GboardTargets();
+            int i = 0;
+            t.flagImplClasses = MapsTargets.emptyToNull(p[i++]);
+            t.crmClass = MapsTargets.emptyToNull(p[i++]);
+            t.crmNotifyMethod = MapsTargets.emptyToNull(p[i++]);
+            t.crmRegisterMethod = MapsTargets.emptyToNull(p[i++]);
+            t.tagHolderClass = MapsTargets.emptyToNull(p[i++]);
+            t.intentEnumClass = MapsTargets.emptyToNull(p[i++]);
+            t.ambiguityEnumClass = MapsTargets.emptyToNull(p[i++]);
+            t.gateClass = MapsTargets.emptyToNull(p[i++]);
+            t.gateMethods = MapsTargets.emptyToNull(p[i++]);
+            return t;
+        }
+    }
+
+    /**
+     * Scans Gboard's APK DEX entries to locate obfuscated Phenotype flag getter classes,
+     * {@code ComponentsReadinessManager} readiness methods, and the AI Writing Tools
+     * {@code INTENT_AUTO_FIX} ambiguity gate.
+     */
+    public static GboardTargets resolveGboardTargets(String apkPath) {
+        if (apkPath == null || apkPath.isEmpty()) return null;
+        GboardTargets out = new GboardTargets();
+        final String[] needles = {
+                "free_cursor",
+                "enable_grammar_checker",
+                "enable_clipboard_history",
+                "com/google/android/libraries/inputmethod/notificationcenter/ComponentsReadinessManager",
+                "ComponentsReadinessManager.notifyOnComponentsReady->NotificationCenter.notify",
+                "HandlerEverProvisionedTag",
+                "INTENT_AUTO_FIX",
+                "COMMAND_AMBIGUITY_TYPE_UNAMBIGUOUS",
+        };
+
+        Set<String> flagIfaceCandidates = new HashSet<>();
+        String crmDesc = null;
+        String ambEnumDesc = null;
+        String intentEnumDesc = null;
+        String crmTagDesc = null;
+
+        try (ZipFile zip = new ZipFile(apkPath)) {
+            List<String> dexNames = new ArrayList<>();
+            java.util.Enumeration<? extends ZipEntry> entries = zip.entries();
+            while (entries.hasMoreElements()) {
+                String n = entries.nextElement().getName();
+                if (n.startsWith("classes") && n.endsWith(".dex") && !n.contains("/")) {
+                    dexNames.add(n);
+                }
+            }
+            Collections.sort(dexNames);
+
+            // Pass 1: locate anchor strings and extract candidate interface / class descriptors.
+            for (String dn : dexNames) {
+                ZipEntry ze = zip.getEntry(dn);
+                if (ze == null) continue;
+                byte[] dex = readEntry(zip, ze);
+                if (dex == null || dex.length < 112) continue;
+                ByteBuffer buf = ByteBuffer.wrap(dex).order(ByteOrder.LITTLE_ENDIAN);
+                int stringIdsSize = buf.getInt(56);
+                int stringIdsOff = buf.getInt(60);
+                int typeIdsSize = buf.getInt(64);
+                int typeIdsOff = buf.getInt(68);
+                int protoIdsSize = buf.getInt(72);
+                int protoIdsOff = buf.getInt(76);
+                int methodIdsSize = buf.getInt(88);
+                int methodIdsOff = buf.getInt(92);
+                int classDefsSize = buf.getInt(96);
+                int classDefsOff = buf.getInt(100);
+
+                Map<Integer, String> targetSids = new HashMap<>();
+                for (int i = 0; i < stringIdsSize; i++) {
+                    String s = readMutf8String(dex, buf.getInt(stringIdsOff + i * 4));
+                    if (s == null) continue;
+                    for (String needle : needles) {
+                        if (needle.equals(s)) {
+                            targetSids.put(i, s);
+                            break;
+                        }
+                    }
+                }
+                if (targetSids.isEmpty()) continue;
+
+                for (int ci = 0; ci < classDefsSize; ci++) {
+                    int base = classDefsOff + ci * 32;
+                    int clsIdx = buf.getInt(base);
+                    int cdataOff = buf.getInt(base + 24);
+                    if (cdataOff == 0) continue;
+                    String clsDesc = readTypeDescriptor(
+                            buf, dex, clsIdx, typeIdsSize, typeIdsOff, stringIdsSize, stringIdsOff);
+                    int[] pos = {cdataOff};
+                    int sf = readUleb128(dex, pos);
+                    int inf = readUleb128(dex, pos);
+                    int dm = readUleb128(dex, pos);
+                    readUleb128(dex, pos); // vm
+                    for (int k = 0; k < sf + inf; k++) {
+                        readUleb128(dex, pos);
+                        readUleb128(dex, pos);
+                    }
+                    int mid = 0;
+                    for (int k = 0; k < dm; k++) {
+                        mid += readUleb128(dex, pos);
+                        readUleb128(dex, pos); // access
+                        int codeOff = readUleb128(dex, pos);
+                        if (codeOff == 0) continue;
+                        int insnsSize = buf.getInt(codeOff + 12);
+                        Set<String> hits = findNeedlesInCode(buf, codeOff + 16, insnsSize, targetSids);
+                        if (hits.isEmpty()) continue;
+                        String[] md = readMethodNameAndDesc(
+                                buf, dex, mid, methodIdsSize, methodIdsOff,
+                                protoIdsSize, protoIdsOff, typeIdsSize, typeIdsOff,
+                                stringIdsSize, stringIdsOff);
+                        if (md == null) continue;
+                        for (String str : hits) {
+                            if ("<clinit>".equals(md[0])
+                                    && ("free_cursor".equals(str)
+                                    || "enable_grammar_checker".equals(str)
+                                    || "enable_clipboard_history".equals(str))) {
+                                collectInvokeReturnTypes(
+                                        buf, dex, codeOff, methodIdsSize, methodIdsOff,
+                                        protoIdsSize, protoIdsOff, typeIdsSize, typeIdsOff,
+                                        stringIdsSize, stringIdsOff, flagIfaceCandidates);
+                            } else if ("com/google/android/libraries/inputmethod/notificationcenter/ComponentsReadinessManager".equals(str)) {
+                                crmDesc = clsDesc;
+                                out.crmClass = descriptorToClassName(clsDesc);
+                            } else if ("ComponentsReadinessManager.notifyOnComponentsReady->NotificationCenter.notify".equals(str)) {
+                                crmDesc = clsDesc;
+                                out.crmClass = descriptorToClassName(clsDesc);
+                                out.crmNotifyMethod = md[0];
+                                if (md[1].startsWith("(L") && md[1].endsWith(")Z")) {
+                                    crmTagDesc = md[1].substring(1, md[1].length() - 2);
+                                }
+                            } else if ("HandlerEverProvisionedTag".equals(str) && "<clinit>".equals(md[0])) {
+                                out.tagHolderClass = descriptorToClassName(clsDesc);
+                            } else if ("INTENT_AUTO_FIX".equals(str) && "<clinit>".equals(md[0])) {
+                                intentEnumDesc = clsDesc;
+                                out.intentEnumClass = descriptorToClassName(clsDesc);
+                            } else if ("COMMAND_AMBIGUITY_TYPE_UNAMBIGUOUS".equals(str) && "<clinit>".equals(md[0])) {
+                                ambEnumDesc = clsDesc;
+                                out.ambiguityEnumClass = descriptorToClassName(clsDesc);
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Pass 2: resolve concrete flag impl classes (1-hop sub-interfaces), CRM register method,
+            // and ambiguity gate methods.
+            Set<String> allFlagIfaces = new HashSet<>(flagIfaceCandidates);
+            Set<String> flagImpls = new HashSet<>();
+            Set<String> gateMethodNames = new HashSet<>();
+
+            for (String dn : dexNames) {
+                ZipEntry ze = zip.getEntry(dn);
+                if (ze == null) continue;
+                byte[] dex = readEntry(zip, ze);
+                if (dex == null || dex.length < 112) continue;
+                ByteBuffer buf = ByteBuffer.wrap(dex).order(ByteOrder.LITTLE_ENDIAN);
+                int stringIdsSize = buf.getInt(56);
+                int stringIdsOff = buf.getInt(60);
+                int typeIdsSize = buf.getInt(64);
+                int typeIdsOff = buf.getInt(68);
+                int protoIdsSize = buf.getInt(72);
+                int protoIdsOff = buf.getInt(76);
+                int methodIdsSize = buf.getInt(88);
+                int methodIdsOff = buf.getInt(92);
+                int classDefsSize = buf.getInt(96);
+                int classDefsOff = buf.getInt(100);
+
+                // Collect 1-hop sub-interfaces of flagIfaceCandidates in this dex.
+                for (int ci = 0; ci < classDefsSize; ci++) {
+                    int base = classDefsOff + ci * 32;
+                    int access = buf.getInt(base + 4);
+                    int ifacesOff = buf.getInt(base + 12);
+                    if (ifacesOff == 0 || (access & 0x200) == 0) continue; // interface only
+                    if (implementsAny(buf, dex, ifacesOff, flagIfaceCandidates,
+                            typeIdsSize, typeIdsOff, stringIdsSize, stringIdsOff)) {
+                        String clsDesc = readTypeDescriptor(
+                                buf, dex, buf.getInt(base), typeIdsSize, typeIdsOff, stringIdsSize, stringIdsOff);
+                        if (clsDesc != null) allFlagIfaces.add(clsDesc);
+                    }
+                }
+
+                for (int ci = 0; ci < classDefsSize; ci++) {
+                    int base = classDefsOff + ci * 32;
+                    int clsIdx = buf.getInt(base);
+                    int access = buf.getInt(base + 4);
+                    int ifacesOff = buf.getInt(base + 12);
+                    int cdataOff = buf.getInt(base + 24);
+                    if (cdataOff == 0) continue;
+                    String clsDesc = readTypeDescriptor(
+                            buf, dex, clsIdx, typeIdsSize, typeIdsOff, stringIdsSize, stringIdsOff);
+                    if (clsDesc == null) continue;
+
+                    boolean isFlagImpl = (access & 0x600) == 0
+                            && ifacesOff != 0
+                            && implementsAny(buf, dex, ifacesOff, allFlagIfaces,
+                                    typeIdsSize, typeIdsOff, stringIdsSize, stringIdsOff);
+                    boolean isCrm = clsDesc.equals(crmDesc);
+                    if (!isFlagImpl && !isCrm && ambEnumDesc == null) continue;
+
+                    int[] pos = {cdataOff};
+                    int sf = readUleb128(dex, pos);
+                    int inf = readUleb128(dex, pos);
+                    int dm = readUleb128(dex, pos);
+                    int vm = readUleb128(dex, pos);
+                    for (int k = 0; k < sf + inf; k++) {
+                        readUleb128(dex, pos);
+                        readUleb128(dex, pos);
+                    }
+                    int mid = 0;
+                    for (int k = 0; k < dm; k++) {
+                        mid += readUleb128(dex, pos);
+                        int mAcc = readUleb128(dex, pos);
+                        readUleb128(dex, pos);
+                        String[] md = readMethodNameAndDesc(
+                                buf, dex, mid, methodIdsSize, methodIdsOff,
+                                protoIdsSize, protoIdsOff, typeIdsSize, typeIdsOff,
+                                stringIdsSize, stringIdsOff);
+                        if (md == null) continue;
+                        if (isCrm && crmTagDesc != null
+                                && md[1].equals("(Ljava/lang/String;" + crmTagDesc + ")V")) {
+                            out.crmRegisterMethod = md[0];
+                        }
+                        if (ambEnumDesc != null && (mAcc & 0x408) == 0
+                                && md[1].endsWith(")" + ambEnumDesc)
+                                && countParams(md[1]) == 1) {
+                            if (out.gateClass == null || out.gateClass.equals(descriptorToClassName(clsDesc))) {
+                                out.gateClass = descriptorToClassName(clsDesc);
+                                gateMethodNames.add(md[0]);
+                            }
+                        }
+                    }
+                    mid = 0;
+                    for (int k = 0; k < vm; k++) {
+                        mid += readUleb128(dex, pos);
+                        int mAcc = readUleb128(dex, pos);
+                        readUleb128(dex, pos);
+                        String[] md = readMethodNameAndDesc(
+                                buf, dex, mid, methodIdsSize, methodIdsOff,
+                                protoIdsSize, protoIdsOff, typeIdsSize, typeIdsOff,
+                                stringIdsSize, stringIdsOff);
+                        if (md == null) continue;
+                        if (isFlagImpl && "g".equals(md[0]) && "()Ljava/lang/Object;".equals(md[1])
+                                && (mAcc & 0x408) == 0) {
+                            flagImpls.add(descriptorToClassName(clsDesc));
+                        }
+                        if (ambEnumDesc != null && (mAcc & 0x408) == 0
+                                && md[1].endsWith(")" + ambEnumDesc)
+                                && countParams(md[1]) == 1) {
+                            if (out.gateClass == null || out.gateClass.equals(descriptorToClassName(clsDesc))) {
+                                out.gateClass = descriptorToClassName(clsDesc);
+                                gateMethodNames.add(md[0]);
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!flagImpls.isEmpty()) {
+                List<String> sorted = new ArrayList<>(flagImpls);
+                Collections.sort(sorted);
+                out.flagImplClasses = String.join(",", sorted);
+            }
+            if (!gateMethodNames.isEmpty()) {
+                List<String> sorted = new ArrayList<>(gateMethodNames);
+                Collections.sort(sorted);
+                out.gateMethods = String.join(",", sorted);
+            }
+            return out.isEmpty() ? null : out;
+        } catch (Throwable t) {
+            Log.w(TAG, "DexStringFinder.resolveGboardTargets failed: " + t);
+            return null;
+        }
+    }
+
+    private static boolean implementsAny(
+            ByteBuffer buf, byte[] dex, int ifacesOff, Set<String> targets,
+            int typeIdsSize, int typeIdsOff, int stringIdsSize, int stringIdsOff) {
+        int cnt = buf.getInt(ifacesOff);
+        for (int i = 0; i < cnt; i++) {
+            int tidx = buf.getShort(ifacesOff + 4 + i * 2) & 0xFFFF;
+            String desc = readTypeDescriptor(buf, dex, tidx, typeIdsSize, typeIdsOff, stringIdsSize, stringIdsOff);
+            if (desc != null && targets.contains(desc)) return true;
+        }
+        return false;
+    }
+
+    private static void collectInvokeReturnTypes(
+            ByteBuffer buf, byte[] dex, int codeOff,
+            int methodIdsSize, int methodIdsOff,
+            int protoIdsSize, int protoIdsOff,
+            int typeIdsSize, int typeIdsOff,
+            int stringIdsSize, int stringIdsOff,
+            Set<String> out) {
+        int insnsSize = buf.getInt(codeOff + 12);
+        int insnsOff = codeOff + 16;
+        int pc = 0;
+        while (pc < insnsSize) {
+            int off = insnsOff + pc * 2;
+            int unit = buf.getShort(off) & 0xFFFF;
+            int op = unit & 0xFF;
+            if (op >= 0x6e && op <= 0x72 && pc + 3 <= insnsSize) {
+                int mid = buf.getShort(off + 2) & 0xFFFF;
+                if (mid < methodIdsSize) {
+                    int mOff = methodIdsOff + mid * 8;
+                    int protoIdx = buf.getShort(mOff + 2) & 0xFFFF;
+                    if (protoIdx < protoIdsSize) {
+                        int retIdx = buf.getInt(protoIdsOff + protoIdx * 12 + 4);
+                        String retDesc = readTypeDescriptor(
+                                buf, dex, retIdx, typeIdsSize, typeIdsOff, stringIdsSize, stringIdsOff);
+                        if (retDesc != null && retDesc.startsWith("L") && !retDesc.startsWith("Ljava/")) {
+                            out.add(retDesc);
+                        }
+                    }
+                }
+            }
+            int w = dalvikInstructionWidth(buf, off, unit, op, insnsSize - pc);
+            if (w <= 0) break;
+            pc += w;
+        }
+    }
+
+    private static int countParams(String desc) {
+        int start = desc.indexOf('(');
+        int end = desc.indexOf(')');
+        if (start < 0 || end <= start + 1) return 0;
+        int count = 0;
+        for (int i = start + 1; i < end; i++) {
+            char c = desc.charAt(i);
+            if (c == '[') continue;
+            if (c == 'L') {
+                int semi = desc.indexOf(';', i);
+                if (semi < 0 || semi >= end) break;
+                i = semi;
+            }
+            count++;
+        }
+        return count;
+    }
+
     private DexStringFinder() {
     }
 }

@@ -155,6 +155,46 @@ public final class GboardFlags {
     private GboardFlags() {
     }
 
+    /** Builds the active runtime Phenotype flag override map for in-memory hooking. */
+    public static Map<String, Object> buildRuntimeOverrides(
+            boolean writingTools,
+            boolean backupRestore,
+            boolean emojiPaletteV2,
+            boolean quickMagicEmoji,
+            boolean ocr,
+            boolean extendedClipboard) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (writingTools) addFeatureOverrides(out, Feature.WRITING_TOOLS);
+        if (backupRestore) addFeatureOverrides(out, Feature.BACKUP_RESTORE);
+        if (emojiPaletteV2) addFeatureOverrides(out, Feature.EMOJI_PALETTE_V2);
+        if (quickMagicEmoji) addFeatureOverrides(out, Feature.QUICK_MAGIC_EMOJI);
+        if (ocr) addFeatureOverrides(out, Feature.OCR);
+        if (extendedClipboard) addFeatureOverrides(out, Feature.EXTENDED_CLIPBOARD);
+        return Collections.unmodifiableMap(out);
+    }
+
+    private static void addFeatureOverrides(Map<String, Object> out, Feature feature) {
+        for (String flag : feature.trueFlags) out.put(flag, Boolean.TRUE);
+        for (String flag : feature.falseFlags) out.put(flag, Boolean.FALSE);
+        out.putAll(feature.longFlags);
+        out.putAll(feature.stringFlags);
+    }
+
+    /** Applies a typed runtime override to a stock Phenotype value, preserving type safety. */
+    public static Object applyRuntimeOverride(Object override, Object stockValue) {
+        if (override == null) return stockValue;
+        if (override instanceof Boolean) {
+            return (stockValue == null || stockValue instanceof Boolean) ? override : stockValue;
+        }
+        if (override instanceof Long) {
+            return (stockValue instanceof Long) ? override : stockValue;
+        }
+        if (override instanceof String) {
+            return (stockValue == null || stockValue instanceof String) ? override : stockValue;
+        }
+        return stockValue;
+    }
+
     /** Builds Gboard's own external preference keys without tripping the PrefKeys lint check. */
     private static String gbPref(String suffix) {
         return "pref" + "_" + suffix;
