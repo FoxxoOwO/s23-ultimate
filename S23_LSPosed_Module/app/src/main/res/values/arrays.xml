@@ -17,7 +17,6 @@
         <item>com.samsung.android.spayfw</item>
         <item>com.samsung.android.spaymini</item>
         <item>com.samsung.android.samsungpass</item>
-        <item>com.samsung.android.bixby.agent</item>
         <item>com.sec.android.app.myfiles</item>
         <item>com.samsung.android.app.notes</item>
         <item>com.sec.android.easyonehand</item>
@@ -28,5 +27,10 @@
         <item>com.samsung.android.da.daagent</item>
         <item>com.android.settings.intelligence</item>
         <item>com.samsung.android.lool</item>
+        <item>com.google.android.projection.gearhead</item>
+        <item>com.google.android.inputmethod.latin</item>
+        <item>com.google.android.apps.photos</item>
+        <item>com.google.android.apps.maps</item>
+        <item>com.google.android.googlequicksearchbox</item>
     </string-array>
 </resources>

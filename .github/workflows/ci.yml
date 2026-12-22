@@ -96,13 +96,14 @@ jobs:
           curl -fsSL -o /tmp/libxposed-api.aar \
             https://repo1.maven.org/maven2/io/github/libxposed/api/102.0.0/api-102.0.0.aar
           unzip -p /tmp/libxposed-api.aar classes.jar > libxposed-api-102.jar
+          echo "a515dd7a53cd7a47c05e101dff77d61acb3091a97b20a885b9ea3494412db985  libxposed-api-102.jar" | sha256sum -c -
 
-      - name: Run JVM unit tests
+      - name: Run JVM unit tests and instrumentation test build
         working-directory: S23_LSPosed_Module
         env:
           GPR_USER: ${{ github.actor }}
           GPR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: ./gradlew :app:testDebugUnitTest --no-daemon
+        run: ./gradlew :app:testDebugUnitTest :app:assembleDebugAndroidTest --no-daemon
 
       # The release task is the only way CI exercises R8 keep rules, AIDL codegen, resource
       # shrinking, manifest merge and signing. lintRelease also guards the manifest/API checks.

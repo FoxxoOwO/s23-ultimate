@@ -34,6 +34,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -88,6 +89,7 @@ public final class ShadeLagFixHook {
 
     private static final Map<Object, WaveSlot> sWaveSlots = new WeakHashMap<>();
     private static final Map<Class<?>, Field> sPlayingFields = new ConcurrentHashMap<>();
+    private static final Set<Class<?>> sNoPlayingFields = ConcurrentHashMap.newKeySet();
 
     private static final class ColorEntry {
         final WeakReference<Bitmap> bitmap;
@@ -220,6 +222,15 @@ public final class ShadeLagFixHook {
             applyTrackedSteps(sColorfulSteps, sColorfulStepField, ShadeLagFixPolicy.COLORFUL_STEP_X, enabled);
         }
         if (!enabled) {
+            synchronized (sWaveSlots) {
+                for (WaveSlot slot : sWaveSlots.values()) {
+                    if (slot != null && slot.node != null) {
+                        slot.node.discardDisplayList();
+                        slot.node = null;
+                    }
+                }
+                sWaveSlots.clear();
+            }
             synchronized (sColorCache) {
                 sColorCache.clear();
             }
@@ -365,50 +376,58 @@ public final class ShadeLagFixHook {
                 }
 
                 long now = System.nanoTime();
-                if (slot.node != null && slot.width == width && slot.height == height
-                        && !ShadeLagFixPolicy.shouldRedrawWave(now, slot.lastRedrawNanos, ShadeLagFixPolicy.WAVE_FPS_CAP)) {
+                synchronized (slot) {
+                    if (slot.node != null && slot.width == width && slot.height == height
+                            && !ShadeLagFixPolicy.shouldRedrawWave(now, slot.lastRedrawNanos, ShadeLagFixPolicy.WAVE_FPS_CAP)) {
+                        try {
+                            canvas.drawRenderNode(slot.node);
+                            // Pace the animation chain at WAVE_FPS_CAP instead of every vsync:
+                            // stock keeps invalidating the collapsed shade at display rate
+                            // while music plays, so per-vsync replay still costs a traversal.
+                            host.postInvalidateDelayed(
+                                    Math.max(1L, 1000L / ShadeLagFixPolicy.WAVE_FPS_CAP));
+                            return null;
+                        } catch (Throwable t) {
+                            slot.node.discardDisplayList();
+                            slot.node = null;
+                            return chain.proceed();
+                        }
+                    }
+
+                    if (slot.node != null && (slot.width != width || slot.height != height)) {
+                        slot.node.discardDisplayList();
+                    }
+                    RenderNode node = slot.node != null ? slot.node : new RenderNode("S23EnhWave");
+                    RecordingCanvas recording;
                     try {
-                        canvas.drawRenderNode(slot.node);
-                        // Pace the animation chain at WAVE_FPS_CAP instead of every vsync:
-                        // stock keeps invalidating the collapsed shade at display rate
-                        // while music plays, so per-vsync replay still costs a traversal.
-                        host.postInvalidateDelayed(
-                                Math.max(1L, 1000L / ShadeLagFixPolicy.WAVE_FPS_CAP));
-                        return null;
+                        node.setPosition(0, 0, width, height);
+                        node.setClipToBounds(false);
+                        recording = node.beginRecording(width, height);
                     } catch (Throwable t) {
+                        node.discardDisplayList();
                         slot.node = null;
                         return chain.proceed();
                     }
-                }
 
-                RenderNode node = slot.node != null ? slot.node : new RenderNode("S23EnhWave");
-                RecordingCanvas recording;
-                try {
-                    node.setPosition(0, 0, width, height);
-                    node.setClipToBounds(false);
-                    recording = node.beginRecording(width, height);
-                } catch (Throwable t) {
-                    slot.node = null;
-                    return chain.proceed();
-                }
+                    Object result;
+                    try {
+                        result = chain.proceed(new Object[]{recording});
+                    } finally {
+                        node.endRecording();
+                    }
 
-                Object result;
-                try {
-                    result = chain.proceed(new Object[]{recording});
-                } finally {
-                    node.endRecording();
+                    try {
+                        canvas.drawRenderNode(node);
+                        slot.node = node;
+                        slot.width = width;
+                        slot.height = height;
+                        slot.lastRedrawNanos = now;
+                    } catch (Throwable t) {
+                        node.discardDisplayList();
+                        slot.node = null;
+                    }
+                    return result;
                 }
-
-                try {
-                    canvas.drawRenderNode(node);
-                    slot.node = node;
-                    slot.width = width;
-                    slot.height = height;
-                    slot.lastRedrawNanos = now;
-                } catch (Throwable t) {
-                    slot.node = null;
-                }
-                return result;
             });
             Log.i(TAG, "Hooked " + type.getSimpleName() + "." + draw.getName() + " for 60 fps cap");
         } catch (Throwable ignored) {
@@ -417,8 +436,9 @@ public final class ShadeLagFixHook {
 
     private static boolean isWavePlaying(View host) {
         Class<?> type = host.getClass();
+        if (sNoPlayingFields.contains(type)) return false;
         Field f = sPlayingFields.get(type);
-        if (f == null && !sPlayingFields.containsKey(type)) {
+        if (f == null) {
             for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
                 try {
                     Field candidate = c.getDeclaredField("isWavePlaying");
@@ -432,6 +452,8 @@ public final class ShadeLagFixHook {
             }
             if (f != null) {
                 sPlayingFields.put(type, f);
+            } else {
+                sNoPlayingFields.add(type);
             }
         }
         if (f == null) return false;

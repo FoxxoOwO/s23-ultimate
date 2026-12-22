@@ -2,10 +2,13 @@ package com.s23.enhancements;
 
 import android.content.Context;
 import android.database.ContentObserver;
+import android.os.Binder;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import android.util.Log;
+
+import java.lang.ref.WeakReference;
 
 /** EXPERIMENTAL: overrides the framework status_bar_height dimension inside SystemUI/system_server
  * so the status bar can be made taller/shorter without editing resources. 0/-1 means system default. */
@@ -13,9 +16,10 @@ public final class StatusBarHeightHook {
 
     private static final String TAG = "S23Enhancer";
     private static final int[] CANDIDATES = new int[12];
-    private static boolean sIdsResolved;
+    private static final Object ID_LOCK = new Object();
+    private static volatile boolean sIdsResolved;
     private static volatile int sLastLoggedPx = -1;
-    private static volatile Object sBarController;
+    private static volatile WeakReference<Object> sBarController = new WeakReference<>(null);
     private static volatile int sCachedHeightDp = Integer.MIN_VALUE;
     private static volatile boolean sObserverRegistered;
 
@@ -29,18 +33,22 @@ public final class StatusBarHeightHook {
                 if (!sIdsResolved) {
                     Context ctx = entry.appContext();
                     if (ctx == null) return chain.proceed();
-                    String[] names = {"status_bar_height", "status_bar_height_default",
-                            "status_bar_height_portrait", "status_bar_height_landscape",
-                            "status_bar_height_compact", "sec_status_bar_height"};
-                    int n = 0;
-                    for (String name : names) {
-                        for (String pkg : new String[]{"android", "com.android.systemui"}) {
-                            if (n >= CANDIDATES.length) break;
-                            int rid = ctx.getResources().getIdentifier(name, "dimen", pkg);
-                            if (rid != 0) CANDIDATES[n++] = rid;
+                    synchronized (ID_LOCK) {
+                        if (!sIdsResolved) {
+                            String[] names = {"status_bar_height", "status_bar_height_default",
+                                    "status_bar_height_portrait", "status_bar_height_landscape",
+                                    "status_bar_height_compact", "sec_status_bar_height"};
+                            int n = 0;
+                            for (String name : names) {
+                                for (String pkg : new String[]{"android", "com.android.systemui"}) {
+                                    if (n >= CANDIDATES.length) break;
+                                    int rid = ctx.getResources().getIdentifier(name, "dimen", pkg);
+                                    if (rid != 0) CANDIDATES[n++] = rid;
+                                }
+                            }
+                            sIdsResolved = true;
                         }
                     }
-                    sIdsResolved = true;
                 }
                 int id = (Integer) chain.getArg(0);
                 boolean match = false;
@@ -100,7 +108,7 @@ public final class StatusBarHeightHook {
                     "com.android.systemui.statusbar.window.StatusBarWindowControllerImpl");
             entry.hookConstructors(impl, chain -> {
                 Object result = chain.proceed();
-                sBarController = chain.getThisObject();
+                sBarController = new WeakReference<>(chain.getThisObject());
                 return result;
             });
             Context ctx = entry.appContext();
@@ -116,11 +124,14 @@ public final class StatusBarHeightHook {
 
     private static void refreshCachedHeight(Context ctx) {
         if (ctx == null) return;
+        long token = Binder.clearCallingIdentity();
         try {
             sCachedHeightDp = Settings.Global.getInt(ctx.getContentResolver(),
                     SettingsMirror.PREFIX + PrefKeys.SB_HEIGHT_DP, -1);
         } catch (Throwable ignored) {
             sCachedHeightDp = -1;
+        } finally {
+            Binder.restoreCallingIdentity(token);
         }
     }
 
@@ -150,7 +161,7 @@ public final class StatusBarHeightHook {
     }
 
     private static void applyNow() {
-        Object controller = sBarController;
+        Object controller = sBarController.get();
         if (controller == null) return;
         try {
             Class<?> c = controller.getClass();

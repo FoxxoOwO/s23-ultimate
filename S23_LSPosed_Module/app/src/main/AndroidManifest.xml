@@ -12,10 +12,6 @@
     <!-- Granted explicitly via root/Shizuku; the app cannot request it via the runtime flow. -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
-    <permission
-        android:name="com.s23.enhancements.permission.PD_BYPASS_CONTROL"
-        android:protectionLevel="signature" />
-    <uses-permission android:name="com.s23.enhancements.permission.PD_BYPASS_CONTROL" />
 
     <queries>
         <intent>
@@ -26,6 +22,8 @@
 
     <application
         android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
@@ -38,8 +36,7 @@
 
         <activity
             android:name="com.s23.enhancements.ui.MainActivity"
-            android:exported="true"
-            android:label="@string/app_name">
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -62,6 +59,7 @@
             android:exported="true"
             android:excludeFromRecents="true"
             android:launchMode="singleInstance"
+            android:resizeableActivity="false"
             android:taskAffinity=""
             android:theme="@style/AppTheme" />
 
@@ -118,27 +116,10 @@
 
         <receiver
             android:name="com.s23.enhancements.ui.PdBypassDisableReceiver"
-            android:exported="true"
-            android:permission="com.s23.enhancements.permission.PD_BYPASS_CONTROL">
-            <intent-filter>
-                <action android:name="com.s23.enhancements.PD_BYPASS_DISABLE" />
-            </intent-filter>
-        </receiver>
-
-        <receiver
-            android:name="com.s23.enhancements.ui.PdBypassReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="com.s23.enhancements.PD_BYPASS_STATE" />
-            </intent-filter>
-        </receiver>
-
-        <receiver
-            android:name="com.s23.enhancements.UpdateInstallReceiver"
             android:exported="false" />
 
         <receiver
-            android:name="com.s23.enhancements.PowerMenuActionReceiver"
+            android:name="com.s23.enhancements.UpdateInstallReceiver"
             android:exported="false" />
 
         <receiver

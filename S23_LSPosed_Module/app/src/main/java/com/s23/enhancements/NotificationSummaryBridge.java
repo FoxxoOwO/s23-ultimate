@@ -41,6 +41,7 @@ public final class NotificationSummaryBridge {
 
     private static HookEntry sEntry;
     private static Context sCtx;
+    private static final ThreadLocal<Boolean> IN_FALLBACK = new ThreadLocal<>();
 
     private static Context ctx() {
         if (sCtx != null) return sCtx;
@@ -68,6 +69,11 @@ public final class NotificationSummaryBridge {
 
     private static volatile boolean sHeaderHooked;
     private static volatile boolean sLocalHooked;
+    private static volatile long sAppliedIdentityAt;
+    private static volatile ClassLoader sSdkCl;
+    private static volatile java.lang.reflect.Field sAppInfoField;
+    private static final java.util.WeakHashMap<Object, Boolean> sSummarizers =
+            new java.util.WeakHashMap<>();
 
     private static void installSummaries(HookEntry entry, ClassLoader cl) {
         // The SCS SDK classes are not visible in the system_server classloader at boot. Hook the
@@ -87,21 +93,16 @@ public final class NotificationSummaryBridge {
                     current = field.get(chain.getThisObject());
                     if (current == null) return result;
                     sdkCl = current.getClass().getClassLoader();
+                    sSdkCl = sdkCl;
+                    sAppInfoField = field;
+                    synchronized (sSummarizers) {
+                        sSummarizers.put(chain.getThisObject(), Boolean.TRUE);
+                    }
                     if (enabled(ctx(), PREF_SUMMARY)) {
                         final Object summarizerObj = chain.getThisObject();
                         final ClassLoader finalLoader = sdkCl;
                         final java.lang.reflect.Field appInfoField = field;
-                        BixbySummaryBridge.runAsync(() -> {
-                            try {
-                                JSONObject json = readIdentity(ctx());
-                                if (json != null) {
-                                    appInfoField.set(summarizerObj, buildAppInfo(finalLoader, json));
-                                    Log.i(TAG, "NotiSummarizer AppInfo switched to Notes CLOUD identity");
-                                }
-                            } catch (Throwable t) {
-                                Log.w(TAG, "Noti async AppInfo override failed: " + t.getMessage());
-                            }
-                        });
+                        BixbySummaryBridge.runAsync(() -> refreshAppInfo(ctx(), summarizerObj, finalLoader, appInfoField));
                     }
                     synchronized (NotificationSummaryBridge.class) {
                         if (!sHeaderHooked) {
@@ -125,17 +126,31 @@ public final class NotificationSummaryBridge {
                         if (!sLocalHooked) {
                             sLocalHooked = true;
                             entry.hookAllMethods(finalSdkCl.loadClass(SUMMARIZER), "summarize", sc -> {
+                                if (Boolean.TRUE.equals(IN_FALLBACK.get())) {
+                                    return sc.proceed();
+                                }
                                 if (!enabled(ctx(), PREF_SUMMARY)) {
                                     return sc.proceed();
                                 }
                                 final boolean useLocal = LocalSummaryProvider.isEnabled(ctx());
                                 final boolean useAi = SummaryBackend.is(ctx(), SummaryBackend.AI_API);
                                 if (!useLocal && !useAi) {
+                                    refreshTrackedAppInfoIfNewer(ctx());
+                                    return sc.proceed();
+                                }
+                                // Skip interception cleanly when local backend is chosen without a model
+                                // (or pass a fallback that delegates to Samsung cloud/original call).
+                                if (useLocal && !LocalSummaryProvider.modelAvailable(ctx())) {
                                     return sc.proceed();
                                 }
                                 java.util.List<Object> a = sc.getArgs();
                                 if (a.size() < 2 || !(a.get(1) instanceof String)) return sc.proceed();
-                                final String input = (String) a.get(1);
+                                final String input = LocalSummaryProvider.clampText((String) a.get(1));
+                                final Object self = sc.getThisObject();
+                                final java.lang.reflect.Method procMethod =
+                                        sc.getExecutable() instanceof java.lang.reflect.Method
+                                                ? (java.lang.reflect.Method) sc.getExecutable() : null;
+                                final Object[] procArgs = a.toArray();
                                 Object task = BixbySummaryBridge.runAsyncTask(finalSdkCl, () -> {
                                     if (useLocal && LocalSummaryProvider.modelAvailable(ctx())) {
                                         String summary = LocalSummaryProvider.summarize(ctx(), input);
@@ -152,7 +167,16 @@ public final class NotificationSummaryBridge {
                                         }
                                     }
                                     return null;
-                                }, null);
+                                }, procMethod != null ? () -> {
+                                    IN_FALLBACK.set(Boolean.TRUE);
+                                    try {
+                                        return procMethod.invoke(self, procArgs);
+                                    } catch (Throwable ignored) {
+                                        return null;
+                                    } finally {
+                                        IN_FALLBACK.remove();
+                                    }
+                                } : null);
                                 return task == null ? sc.proceed() : task;
                             });
                             Log.i(TAG, "Hooked Summarizer for local/AI API backends");
@@ -172,11 +196,50 @@ public final class NotificationSummaryBridge {
             Class<?> summarizerCls = cl.loadClass(
                     "com.android.server.notification.sec.summarize.NotiSummarizer");
             entry.hookAllMethods(summarizerCls, "detect", chain -> {
-                if (enabled(ctx(), PREF_SUMMARY)) NotesMyFilesBridge.maybeRefreshTokenAsync(ctx());
+                if (enabled(ctx(), PREF_SUMMARY)) {
+                    NotesMyFilesBridge.maybeRefreshTokenAsync(ctx());
+                    BixbySummaryBridge.runAsync(() -> refreshTrackedAppInfoIfNewer(ctx()));
+                }
                 return chain.proceed();
             });
         } catch (Throwable t) {
             Log.w(TAG, "Noti detect hook failed: " + t);
+        }
+    }
+
+    private static void refreshAppInfo(
+            Context ctx, Object summarizerObj, ClassLoader sdkCl, java.lang.reflect.Field appInfoField) {
+        try {
+            JSONObject json = readIdentity(ctx);
+            if (json != null && sdkCl != null && appInfoField != null) {
+                appInfoField.set(summarizerObj, buildAppInfo(sdkCl, json));
+                sAppliedIdentityAt = NotesMyFilesBridge.identityTimestamp(ctx);
+                Log.i(TAG, "NotiSummarizer AppInfo switched to Notes CLOUD identity");
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Noti async AppInfo override failed: " + t.getMessage());
+        }
+    }
+
+    private static void refreshTrackedAppInfoIfNewer(Context ctx) {
+        if (ctx == null || sSdkCl == null || sAppInfoField == null) return;
+        long at = NotesMyFilesBridge.identityTimestamp(ctx);
+        if (at <= sAppliedIdentityAt) return;
+        JSONObject json = readIdentity(ctx);
+        if (json == null) return;
+        try {
+            Object newAppInfo = buildAppInfo(sSdkCl, json);
+            synchronized (sSummarizers) {
+                for (Object s : sSummarizers.keySet()) {
+                    if (s != null) {
+                        sAppInfoField.set(s, newAppInfo);
+                    }
+                }
+            }
+            sAppliedIdentityAt = at;
+            Log.i(TAG, "Refreshed NotiSummarizer AppInfo after Notes token update");
+        } catch (Throwable t) {
+            Log.w(TAG, "Noti AppInfo refresh failed: " + t.getMessage());
         }
     }
 

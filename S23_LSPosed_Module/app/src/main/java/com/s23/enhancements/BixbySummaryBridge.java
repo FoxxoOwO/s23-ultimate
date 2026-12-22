@@ -1,19 +1,19 @@
 package com.s23.enhancements;
 
-import android.content.Context;
 import android.os.Bundle;
 import android.util.Log;
 
+import java.lang.reflect.Proxy;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 /**
- * Bixby summary deprecation stub and shared SCS {@code Task} async completion helpers.
- *
- * The Bixby text bridge over Settings.Global is disabled (the Bixby backend is unsupported
- * and world-readable Settings.Global must not carry user text or conversation dumps). We still
- * keep async {@code TaskCompletionSource} helpers for NotificationSummaryBridge and NotesMyFilesBridge.
+ * Shared SCS {@code Task} async completion helpers for NotificationSummaryBridge and
+ * NotesMyFilesBridge (uses a bounded daemon pool and event-driven completion listeners).
  */
 public final class BixbySummaryBridge {
 
@@ -22,37 +22,21 @@ public final class BixbySummaryBridge {
     public static final String KEY_REQUEST = "s23enh_bixby_request";
     public static final String KEY_RESULT = "s23enh_bixby_result";
 
-    private static final ExecutorService BRIDGE_EXECUTOR = Executors.newCachedThreadPool();
+    private static final ExecutorService BRIDGE_EXECUTOR = new ThreadPoolExecutor(
+            1, 4, 30L, TimeUnit.SECONDS,
+            new ArrayBlockingQueue<>(32),
+            r -> {
+                Thread t = new Thread(r, "s23enh-bridge");
+                t.setDaemon(true);
+                return t;
+            },
+            new ThreadPoolExecutor.CallerRunsPolicy());
 
     private BixbySummaryBridge() {
     }
 
     public static void runAsync(Runnable task) {
         if (task != null) BRIDGE_EXECUTOR.execute(task);
-    }
-
-    /** Installed by HookEntry when the Bixby agent package is ready. */
-    public static void install(HookEntry entry, ClassLoader cl) {
-        try {
-            Context c = entry.appContext();
-            if (c != null) {
-                SettingsMirror.delete(c, KEY_REQUEST, KEY_RESULT);
-            }
-        } catch (Throwable ignored) {
-        }
-    }
-
-    /** Build a completed SCS Task carrying a Result with the given content. */
-    public static Object completedTask(ClassLoader cl, String content) {
-        try {
-            Class<?> tcsCls = cl.loadClass("com.samsung.android.sdk.scs.base.tasks.TaskCompletionSource");
-            Object tcs = tcsCls.getConstructor().newInstance();
-            resolveTask(cl, tcsCls, tcs, content);
-            return tcsCls.getMethod("getTask").invoke(tcs);
-        } catch (Throwable t) {
-            Log.w(TAG, "Failed to build completed SCS task: " + t);
-            return null;
-        }
     }
 
     /**
@@ -75,7 +59,7 @@ public final class BixbySummaryBridge {
                     if (fallbackTaskSupplier != null) {
                         Object fallback = fallbackTaskSupplier.get();
                         if (fallback != null) {
-                            forwardTask(fallback, tcsCls, tcs);
+                            forwardTask(cl, fallback, tcsCls, tcs);
                             return;
                         }
                     }
@@ -108,22 +92,59 @@ public final class BixbySummaryBridge {
         }
     }
 
-    private static void forwardTask(Object srcTask, Class<?> tcsCls, Object dstTcs) {
+    private static void deliverCompletedTask(Object srcTask, Class<?> tcsCls, Object dstTcs) {
         try {
-            // Poll briefly or check complete listener if available; SCS Tasks support isComplete()/getResult()/getException()
+            Object ex = srcTask.getClass().getMethod("getException").invoke(srcTask);
+            if (ex instanceof Exception) {
+                failTask(tcsCls, dstTcs, (Exception) ex);
+            } else {
+                Object res = srcTask.getClass().getMethod("getResult").invoke(srcTask);
+                tcsCls.getMethod("setResult", Object.class).invoke(dstTcs, res);
+            }
+        } catch (Throwable t) {
+            failTask(tcsCls, dstTcs, t instanceof Exception ? (Exception) t : new RuntimeException(t));
+        }
+    }
+
+    private static void forwardTask(ClassLoader cl, Object srcTask, Class<?> tcsCls, Object dstTcs) {
+        try {
             java.lang.reflect.Method isComplete = srcTask.getClass().getMethod("isComplete");
-            for (int i = 0; i < 400; i++) {
+            if (Boolean.TRUE.equals(isComplete.invoke(srcTask))) {
+                deliverCompletedTask(srcTask, tcsCls, dstTcs);
+                return;
+            }
+            // Prefer event-driven listener over polling so no worker thread sleeps for 40 s.
+            try {
+                Class<?> listenerCls = cl.loadClass(
+                        "com.samsung.android.sdk.scs.base.tasks.OnCompleteListener");
+                java.lang.reflect.Method addListener =
+                        srcTask.getClass().getMethod("addOnCompleteListener", listenerCls);
+                Object proxy = Proxy.newProxyInstance(
+                        cl,
+                        new Class<?>[]{listenerCls},
+                        (p, method, args) -> {
+                            String name = method.getName();
+                            if ("equals".equals(name)) return p == (args != null && args.length > 0 ? args[0] : null);
+                            if ("hashCode".equals(name)) return System.identityHashCode(p);
+                            if ("toString".equals(name)) return "ScsOnCompleteProxy";
+                            if ("onComplete".equals(name)) {
+                                deliverCompletedTask(srcTask, tcsCls, dstTcs);
+                            }
+                            return null;
+                        });
+                addListener.invoke(srcTask, proxy);
+                return;
+            } catch (Throwable ignored) {
+            }
+
+            CountDownLatch wait = new CountDownLatch(1);
+            long deadline = System.currentTimeMillis() + 15_000L;
+            while (System.currentTimeMillis() < deadline) {
                 if (Boolean.TRUE.equals(isComplete.invoke(srcTask))) {
-                    Object ex = srcTask.getClass().getMethod("getException").invoke(srcTask);
-                    if (ex instanceof Exception) {
-                        failTask(tcsCls, dstTcs, (Exception) ex);
-                    } else {
-                        Object res = srcTask.getClass().getMethod("getResult").invoke(srcTask);
-                        tcsCls.getMethod("setResult", Object.class).invoke(dstTcs, res);
-                    }
+                    deliverCompletedTask(srcTask, tcsCls, dstTcs);
                     return;
                 }
-                Thread.sleep(100L);
+                wait.await(150L, TimeUnit.MILLISECONDS);
             }
             failTask(tcsCls, dstTcs, new IllegalStateException("Fallback task timed out"));
         } catch (Throwable t) {

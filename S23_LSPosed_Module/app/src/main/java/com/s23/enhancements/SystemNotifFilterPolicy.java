@@ -7,6 +7,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Pure filtering rules for hiding noisy persistent system notifications (USB debugging,
@@ -28,6 +29,7 @@ public final class SystemNotifFilterPolicy {
 
     private static final Set<String> VALID_CATEGORIES = Collections.unmodifiableSet(
             new LinkedHashSet<>(Arrays.asList(ALL_CATEGORIES)));
+    private static final Pattern ADB_WORD = Pattern.compile("(?<![a-z0-9])adb(?![a-z0-9])");
 
     private SystemNotifFilterPolicy() {
     }
@@ -75,7 +77,7 @@ public final class SystemNotifFilterPolicy {
                     || hay.contains("usb debugging")
                     || hay.contains("wireless debugging")
                     || hay.contains("lad\u011bn\u00ed")
-                    || hay.contains("adb")) {
+                    || ADB_WORD.matcher(hay).find()) {
                 return true;
             }
         }

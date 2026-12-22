@@ -3,4 +3,5 @@
     <color name="oneui_accent">#2388FF</color>
     <color name="oneui_search_pill_bg">#E9E9EE</color>
     <color name="oneui_search_pill_text">#6B6B73</color>
+    <color name="oneui_window_bg">#F2F2F2</color>
 </resources>

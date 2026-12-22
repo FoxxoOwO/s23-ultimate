@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -46,16 +47,25 @@ public final class AppLockPolicy {
     /** How long a minted remove-lock nonce stays valid. */
     public static final long REMOVE_NONCE_TTL_MS = 60_000L;
 
+    /** Shared lock serializing PREF_PACKAGES read-modify-write across Provider/Activity/UI. */
+    public static final Object PREF_PACKAGES_LOCK = new Object();
+
     // Pending remove-lock nonces, minted by the provider for the launcher hook and
     // consumed by AppLockActivity in this (the module app's) process. Any registered
     // nonce is single-use; entries expire after REMOVE_NONCE_TTL_MS.
-    private static final Map<String, RemoveNonce> REMOVE_NONCES = new ConcurrentHashMap<>();
+    private static final Map<String, NonceEntry> REMOVE_NONCES = new ConcurrentHashMap<>();
+    // Pending lock-mode nonces, registered by AppLockHook via LocalSummaryProvider
+    // and consumed by AppLockActivity so third-party apps cannot spoof lock prompts.
+    private static final Map<String, NonceEntry> LOCK_NONCES = new ConcurrentHashMap<>();
+    private static final int MAX_NONCES = 32;
 
-    private static final class RemoveNonce {
+    private static final class NonceEntry {
+        final int userId;
         final String pkg;
         final long expiresAtMs;
 
-        RemoveNonce(String pkg, long expiresAtMs) {
+        NonceEntry(int userId, String pkg, long expiresAtMs) {
+            this.userId = userId;
             this.pkg = pkg;
             this.expiresAtMs = expiresAtMs;
         }
@@ -68,9 +78,9 @@ public final class AppLockPolicy {
 
     static String mintRemoveNonce(String pkg, long nowMs) {
         if (!canLockPackage(pkg)) return null;
-        purgeRemoveNonces(nowMs);
+        purgeNonces(REMOVE_NONCES, nowMs);
         String nonce = UUID.randomUUID().toString();
-        REMOVE_NONCES.put(nonce, new RemoveNonce(pkg, nowMs + REMOVE_NONCE_TTL_MS));
+        REMOVE_NONCES.put(nonce, new NonceEntry(0, pkg, nowMs + REMOVE_NONCE_TTL_MS));
         return nonce;
     }
 
@@ -81,13 +91,40 @@ public final class AppLockPolicy {
 
     static boolean consumeRemoveNonce(String pkg, String nonce, long nowMs) {
         if (pkg == null || nonce == null || nonce.isEmpty()) return false;
-        RemoveNonce entry = REMOVE_NONCES.remove(nonce);
+        NonceEntry entry = REMOVE_NONCES.remove(nonce);
         if (entry == null) return false;
         return entry.expiresAtMs >= nowMs && pkg.equals(entry.pkg);
     }
 
-    private static void purgeRemoveNonces(long nowMs) {
-        REMOVE_NONCES.entrySet().removeIf(e -> e.getValue().expiresAtMs < nowMs);
+    /** Register a single-use lock-mode nonce issued by SystemUI's {@link AppLockHook}. */
+    public static boolean registerLockNonce(int userId, String pkg, String nonce) {
+        return registerLockNonce(userId, pkg, nonce, System.currentTimeMillis());
+    }
+
+    static boolean registerLockNonce(int userId, String pkg, String nonce, long nowMs) {
+        if (!canLockPackage(pkg) || nonce == null || nonce.isEmpty()) return false;
+        purgeNonces(LOCK_NONCES, nowMs);
+        if (LOCK_NONCES.size() >= MAX_NONCES) {
+            LOCK_NONCES.clear();
+        }
+        LOCK_NONCES.put(nonce, new NonceEntry(userId, pkg, nowMs + REMOVE_NONCE_TTL_MS));
+        return true;
+    }
+
+    /** Consume a registered lock-mode nonce; true only once for the exact (userId, pkg). */
+    public static boolean consumeLockNonce(int userId, String pkg, String nonce) {
+        return consumeLockNonce(userId, pkg, nonce, System.currentTimeMillis());
+    }
+
+    static boolean consumeLockNonce(int userId, String pkg, String nonce, long nowMs) {
+        if (pkg == null || nonce == null || nonce.isEmpty()) return false;
+        NonceEntry entry = LOCK_NONCES.remove(nonce);
+        if (entry == null) return false;
+        return entry.expiresAtMs >= nowMs && entry.userId == userId && pkg.equals(entry.pkg);
+    }
+
+    private static void purgeNonces(Map<String, NonceEntry> map, long nowMs) {
+        map.entrySet().removeIf(e -> e.getValue().expiresAtMs < nowMs);
     }
 
     private static final Set<String> TRANSIENT_PACKAGES = Collections.unmodifiableSet(
@@ -108,7 +145,7 @@ public final class AppLockPolicy {
     private long mTimeoutMs = DEFAULT_TIMEOUT_MINUTES * 60_000L;
     private Set<String> mLockedPackages = Collections.emptySet();
     private final Map<String, Long> mUnlockedAtMs = new HashMap<>();
-    private String mActivePackage;
+    private final Set<String> mActivePackages = new LinkedHashSet<>();
     private String mPendingPackage;
     private String mPendingNonce;
     private long mLastPromptMs;
@@ -141,7 +178,7 @@ public final class AppLockPolicy {
     public static boolean canLockPackage(String pkg) {
         if (pkg == null) return false;
         String trimmed = pkg.trim();
-        return !trimmed.isEmpty()
+        return PatchedAppRestarter.isValidPackageName(trimmed)
                 && !SELF_PACKAGE.equals(trimmed)
                 && !LAUNCHER_PACKAGE.equals(trimmed)
                 && !isTransientPackage(trimmed);
@@ -188,22 +225,46 @@ public final class AppLockPolicy {
         mLockedPackages = locked == null ? Collections.emptySet() : new HashSet<>(locked);
         if (!mEnabled) {
             mUnlockedAtMs.clear();
-            mActivePackage = null;
+            mActivePackages.clear();
             mPendingPackage = null;
             mPendingNonce = null;
         } else {
             mUnlockedAtMs.keySet().removeIf(key -> !mLockedPackages.contains(packageFromKey(key)));
+            mActivePackages.removeIf(key -> !mLockedPackages.contains(packageFromKey(key)));
         }
     }
 
-    private static String userPackageKey(int userId, String pkg) {
+    public static String userPackageKey(int userId, String pkg) {
         return userId + ":" + pkg;
+    }
+
+    private static int userIdFromKey(String key) {
+        if (key == null) return 0;
+        int sep = key.indexOf(':');
+        if (sep <= 0) return 0;
+        try {
+            return Integer.parseInt(key.substring(0, sep));
+        } catch (NumberFormatException ignored) {
+            return 0;
+        }
     }
 
     private static String packageFromKey(String key) {
         if (key == null) return "";
         int sep = key.indexOf(':');
         return sep >= 0 ? key.substring(sep + 1) : key;
+    }
+
+    public static final class PromptRequest {
+        public final int userId;
+        public final String packageName;
+        public final String nonce;
+
+        PromptRequest(int userId, String packageName, String nonce) {
+            this.userId = userId;
+            this.packageName = packageName;
+            this.nonce = nonce;
+        }
     }
 
     /** Evaluates a foreground package transition for user 0. */
@@ -221,38 +282,83 @@ public final class AppLockPolicy {
         if (!mEnabled || pkg == null || pkg.isEmpty() || isTransientPackage(pkg)) {
             return null;
         }
-        String scopedKey = userPackageKey(userId, pkg);
-        if (!scopedKey.equals(mPendingPackage)) {
+        Set<String> single = new LinkedHashSet<>(1);
+        single.add(userPackageKey(userId, pkg));
+        PromptRequest req = onVisiblePackages(single, nowMs);
+        return req != null && pkg.equals(req.packageName) && userId == req.userId ? req.nonce : null;
+    }
+
+    /**
+     * Evaluates the full set of currently visible non-transient tasks (supporting split-screen and
+     * pop-up multi-window without one visible pane evicting another).
+     *
+     * @return at most one pending prompt request if any visible locked package needs authentication
+     */
+    public synchronized PromptRequest onVisiblePackages(Set<String> visibleScopedKeys, long nowMs) {
+        if (!mEnabled || visibleScopedKeys == null || visibleScopedKeys.isEmpty()) {
+            return null;
+        }
+        Set<String> visible = new LinkedHashSet<>();
+        for (String key : visibleScopedKeys) {
+            String pkg = packageFromKey(key);
+            if (!pkg.isEmpty() && !isTransientPackage(pkg)) {
+                visible.add(key);
+            }
+        }
+        if (visible.isEmpty()) return null;
+
+        if (mPendingPackage != null && !visible.contains(mPendingPackage)) {
             mPendingPackage = null;
             mPendingNonce = null;
         }
-        if (mActivePackage != null && !scopedKey.equals(mActivePackage)) {
-            if (mMode == MODE_ON_LEAVE) {
-                mUnlockedAtMs.remove(mActivePackage);
-            } else if (mMode == MODE_TIMEOUT && mUnlockedAtMs.containsKey(mActivePackage)) {
-                mUnlockedAtMs.put(mActivePackage, nowMs);
+
+        // Handle packages that just left the foreground.
+        Set<String> previouslyActive = new HashSet<>(mActivePackages);
+        for (String prevKey : previouslyActive) {
+            if (!visible.contains(prevKey)) {
+                if (mMode == MODE_ON_LEAVE) {
+                    mUnlockedAtMs.remove(prevKey);
+                } else if (mMode == MODE_TIMEOUT && mUnlockedAtMs.containsKey(prevKey)) {
+                    // Timeout measures time after leaving the app.
+                    mUnlockedAtMs.put(prevKey, nowMs);
+                }
+                mActivePackages.remove(prevKey);
             }
         }
-        mActivePackage = scopedKey;
-        if (!mLockedPackages.contains(pkg)) {
-            return null;
-        }
-        Long unlockedAt = mUnlockedAtMs.get(scopedKey);
-        if (unlockedAt != null) {
-            if (mMode == MODE_TIMEOUT && (nowMs < unlockedAt || nowMs - unlockedAt >= mTimeoutMs)) {
-                mUnlockedAtMs.remove(scopedKey);
-            } else {
-                return null;
+
+        for (String scopedKey : visible) {
+            String pkg = packageFromKey(scopedKey);
+            boolean wasActive = previouslyActive.contains(scopedKey);
+            mActivePackages.add(scopedKey);
+            if (!mLockedPackages.contains(pkg)) {
+                continue;
             }
+            Long unlockedAt = mUnlockedAtMs.get(scopedKey);
+            if (unlockedAt != null) {
+                // Only expire MODE_TIMEOUT while returning from outside; never lock mid-use.
+                if (mMode == MODE_TIMEOUT && !wasActive
+                        && (nowMs < unlockedAt || nowMs - unlockedAt >= mTimeoutMs)) {
+                    mUnlockedAtMs.remove(scopedKey);
+                } else {
+                    continue;
+                }
+            }
+            if (scopedKey.equals(mPendingPackage) && mPendingNonce != null) {
+                if (nowMs - mLastPromptMs < PROMPT_DEBOUNCE_MS) {
+                    return null;
+                }
+                // Keep the already-active nonce stable so AppLockActivity doesn't drop a newly
+                // re-minted nonce while the user is mid-authentication.
+                mLastPromptMs = nowMs;
+                return new PromptRequest(userIdFromKey(scopedKey), pkg, mPendingNonce);
+            }
+            String nonce = UUID.randomUUID().toString();
+            mPendingPackage = scopedKey;
+            mPendingNonce = nonce;
+            mLastPromptMs = nowMs;
+            return new PromptRequest(userIdFromKey(scopedKey), pkg, nonce);
         }
-        if (scopedKey.equals(mPendingPackage) && nowMs - mLastPromptMs < PROMPT_DEBOUNCE_MS) {
-            return null;
-        }
-        String nonce = UUID.randomUUID().toString();
-        mPendingPackage = scopedKey;
-        mPendingNonce = nonce;
-        mLastPromptMs = nowMs;
-        return nonce;
+        return null;
     }
 
     public synchronized boolean onUnlocked(String pkg, String nonce) {
@@ -272,13 +378,13 @@ public final class AppLockPolicy {
         mPendingPackage = null;
         mPendingNonce = null;
         mUnlockedAtMs.put(scopedKey, nowMs);
-        mActivePackage = scopedKey;
+        mActivePackages.add(scopedKey);
         return true;
     }
 
     public synchronized void onScreenOff() {
         mUnlockedAtMs.clear();
-        mActivePackage = null;
+        mActivePackages.clear();
         mPendingPackage = null;
         mPendingNonce = null;
     }

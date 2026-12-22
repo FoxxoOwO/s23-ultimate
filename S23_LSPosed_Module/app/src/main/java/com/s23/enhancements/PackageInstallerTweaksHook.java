@@ -50,22 +50,10 @@ final class PackageInstallerTweaksHook {
             }
         }
 
-        try {
-            Class<?> pis = cl.loadClass("com.android.server.pm.PackageInstallerService");
-            entry.hookAllMethods(pis, "createSessionInternal", chain -> {
-                if (entry.isPref(PrefKeys.SYSTEM_ALLOW_APK_DOWNGRADE, false)) {
-                    for (Object arg : chain.getArgs()) {
-                        if (arg instanceof PackageInstaller.SessionParams) {
-                            patchSessionParams((PackageInstaller.SessionParams) arg);
-                            break;
-                        }
-                    }
-                }
-                return chain.proceed();
-            });
-        } catch (Throwable ignored) {
-        }
-
+        // Do not patch SessionParams before createSessionInternal(): PackageInstallerService checks
+        // caller permissions on installFlags (INSTALL_ALLOW_DOWNGRADE / INSTALL_REQUEST_DOWNGRADE),
+        // which throws SecurityException for unprivileged installers (F-Droid, browsers, etc.).
+        // Patching inside PackageInstallerSession.<init> runs after permission checks & flag stripping.
         try {
             Class<?> sessionCls = cl.loadClass("com.android.server.pm.PackageInstallerSession");
             entry.hookConstructors(sessionCls, chain -> {

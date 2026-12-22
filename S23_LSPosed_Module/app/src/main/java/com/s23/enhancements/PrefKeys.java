@@ -6,6 +6,9 @@ package com.s23.enhancements;
 public final class PrefKeys {
 
     public static final String ADB_VPN = "pref_adb_vpn";
+    public static final String AA_ALLOW_ALL_APPS = "pref_aa_allow_all_apps";
+    public static final String AA_BYPASS_RESTRICTIONS = "pref_aa_bypass_restrictions";
+    public static final String AA_UNLOCK_KEYBOARD = "pref_aa_unlock_keyboard";
     public static final String AI_API_KEY = "pref_ai_api_key";
     public static final String AI_DIALECT = "pref_ai_dialect";
     public static final String AI_MODEL = "pref_ai_model";
@@ -64,6 +67,15 @@ public final class PrefKeys {
     public static final String NOTIF_HIDE_SYSTEM_TYPES = "pref_notif_hide_system_types";
     public static final String NOTIF_KEEP_SILENT_SMALL = "pref_notif_keep_silent_small";
     public static final String PERMISSIONS_WARNED = "pref_permissions_warned";
+    public static final String PHOTOS_PIXEL_XL_SPOOF = "pref_photos_pixel_xl_spoof";
+    public static final String MAPS_HIGH_REFRESH_RATE = "pref_maps_high_refresh_rate";
+    public static final String MAPS_BLACK_THEME = "pref_maps_black_theme";
+    public static final String MAPS_REMOVE_TELEMETRY = "pref_maps_remove_telemetry";
+    public static final String MAPS_ENABLE_SPEEDOMETER = "pref_maps_enable_speedometer";
+    public static final String MAPS_FORCE_ZOOM_BUTTONS = "pref_maps_force_zoom_buttons";
+    public static final String MAPS_HIDE_ADS = "pref_maps_hide_ads";
+    public static final String MAPS_POWER_SAVING_MODE = "pref_maps_power_saving_mode";
+    public static final String DISCOVER_HIDE_ADS = "pref_discover_hide_ads";
     public static final String QUICKSHARE_TAP_TO_SHARE = "pref_quickshare_tap_to_share";
     public static final String RECENTS_CLEAR_CACHE = "pref_recents_clear_cache";
     public static final String RECENTS_FORCE_STOP = "pref_recents_force_stop";
@@ -113,6 +125,14 @@ public final class PrefKeys {
     public static final String SYSTEM_EXTENDED_POWER_MENU = "pref_system_extended_power_menu";
     public static final String SYSTEM_FP_IMPROVE_ACCURACY = "pref_system_fp_improve_accuracy";
     public static final String SYSTEM_GBOARD_RAMBLER = "pref_system_gboard_rambler";
+    public static final String GBOARD_WRITING_TOOLS = "pref_gboard_writing_tools";
+    public static final String GBOARD_AMOLED_DARK = "pref_gboard_amoled_dark";
+    public static final String GBOARD_BACKUP_RESTORE = "pref_gboard_backup_restore";
+    public static final String GBOARD_CLEAN_CLIPBOARD_LINKS = "pref_gboard_clean_clipboard_links";
+    public static final String GBOARD_EMOJI_PALETTE_V2 = "pref_gboard_emoji_palette_v2";
+    public static final String GBOARD_QUICK_MAGIC_EMOJI = "pref_gboard_quick_magic_emoji";
+    public static final String GBOARD_OCR = "pref_gboard_ocr";
+    public static final String GBOARD_EXTENDED_CLIPBOARD = "pref_gboard_extended_clipboard";
     public static final String SYSTEM_SAMSUNG_WALLET_CSC = "pref_system_samsung_wallet_csc";
     public static final String SYSTEM_SAMSUNG_WALLET_REGION = "pref_system_samsung_wallet_region";
     public static final String SYSTEM_SHARE_APK = "pref_system_share_apk";

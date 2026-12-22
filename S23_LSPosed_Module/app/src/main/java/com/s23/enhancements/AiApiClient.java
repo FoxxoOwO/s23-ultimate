@@ -67,9 +67,28 @@ public final class AiApiClient {
         String url = p.getString(KEY_URL,
                 DIALECT_GEMINI.equals(dialect) ? DEFAULT_GEMINI_URL : DEFAULT_OPENAI_URL);
         String model = p.getString(KEY_MODEL, DEFAULT_MODEL);
-        String key = p.getString(KEY_API_KEY, "");
+        String key = AiKeyStore.get(ctx);
         String prompt = p.getString(KEY_PROMPT, DEFAULT_PROMPT);
         return new Config(dialect, url, model, key, prompt);
+    }
+
+    public static boolean isValidModelName(String model) {
+        if (model == null) return false;
+        String trimmed = model.trim();
+        if (trimmed.startsWith("models/")) {
+            trimmed = trimmed.substring(7);
+        }
+        int len = trimmed.length();
+        if (len < 1 || len > 128) return false;
+        for (int i = 0; i < len; i++) {
+            char c = trimmed.charAt(i);
+            boolean ok = (c >= 'a' && c <= 'z')
+                    || (c >= 'A' && c <= 'Z')
+                    || (c >= '0' && c <= '9')
+                    || c == '.' || c == '_' || c == '-';
+            if (!ok) return false;
+        }
+        return true;
     }
 
     public static boolean isErrorOutput(String summary) {
@@ -100,33 +119,82 @@ public final class AiApiClient {
         }
     }
 
+    public static final class CompletionResult {
+        public final boolean ok;
+        public final String text;
+
+        CompletionResult(boolean ok, String text) {
+            this.ok = ok;
+            this.text = text;
+        }
+    }
+
     public static String summarize(Context ctx, String text) {
         return complete(ctx, null, text);
     }
 
     /** Like summarize(), but with a caller-supplied system prompt (null keeps the configured one). */
     public static String complete(Context ctx, String systemPrompt, String userText) {
+        return completeInternal(ctx, systemPrompt, userText, false).text;
+    }
+
+    /** Localized, structured completion variant for UI and provider bridges. */
+    public static CompletionResult completeDetailed(Context ctx, String systemPrompt, String userText) {
+        return completeInternal(ctx, systemPrompt, userText, true);
+    }
+
+    private static CompletionResult completeInternal(Context ctx, String systemPrompt,
+                                                     String userText, boolean localized) {
         Config base = config(ctx);
         Config c = (systemPrompt == null || systemPrompt.isEmpty()) ? base
                 : new Config(base.dialect, base.url, base.model, base.apiKey, systemPrompt);
-        if (c.apiKey == null || c.apiKey.isEmpty()) return "AI API key not configured";
-        if (c.url == null || c.url.isEmpty()) return "AI API URL not configured";
-        if (!isAllowedEndpointUrl(c.url)) {
-            return "AI API error: HTTPS required for non-local endpoint";
+        if (c.apiKey == null || c.apiKey.isEmpty()) {
+            return new CompletionResult(false, localized
+                    ? ctx.getString(R.string.ai_err_no_key) : "AI API key not configured");
+        }
+        if (c.url == null || c.url.isEmpty()) {
+            return new CompletionResult(false, localized
+                    ? ctx.getString(R.string.ai_err_no_url) : "AI API URL not configured");
+        }
+        if (!isValidModelName(c.model)) {
+            return new CompletionResult(false, localized
+                    ? ctx.getString(R.string.ai_err_invalid_model)
+                    : "AI API error: Invalid model name");
+        }
+        boolean gemini = DIALECT_GEMINI.equals(c.dialect);
+        String resolvedUrl = c.url;
+        if (gemini) {
+            String model = c.model.trim();
+            if (model.startsWith("models/")) model = model.substring(7);
+            resolvedUrl = c.url.replace("{model}", model);
+        }
+        if (!isAllowedEndpointUrl(resolvedUrl)) {
+            return new CompletionResult(false, localized
+                    ? ctx.getString(R.string.ai_err_https_required)
+                    : "AI API error: HTTPS required for non-local endpoint");
         }
         try {
-            String raw = DIALECT_GEMINI.equals(c.dialect)
-                    ? callGemini(c, userText) : callOpenAi(c, userText);
-            return sanitize(raw);
+            String raw = gemini
+                    ? callGemini(c, resolvedUrl, userText) : callOpenAi(c, userText);
+            String clean = sanitize(raw);
+            if (clean.isEmpty()) {
+                return new CompletionResult(false, localized
+                        ? ctx.getString(R.string.ai_err_empty_response)
+                        : "AI API error: Empty response");
+            }
+            return new CompletionResult(true, clean);
         } catch (Throwable t) {
             Log.w(TAG, "AI API completion failed: " + t);
-            return "AI API error: " + t.getMessage();
+            String detail = t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName();
+            return new CompletionResult(false, localized
+                    ? ctx.getString(R.string.ai_err_failed, detail)
+                    : "AI API error: " + detail);
         }
     }
 
-    private static String callGemini(Config c, String text) throws Exception {
-        String model = c.model.startsWith("models/") ? c.model.substring(7) : c.model;
-        String url = c.url.replace("{model}", model);
+    private static String callGemini(Config c, String resolvedUrl, String text) throws Exception {
+        String model = c.model.trim();
+        if (model.startsWith("models/")) model = model.substring(7);
         String lower = model.toLowerCase(Locale.ROOT);
         boolean newer = lower.startsWith("gemini-3") || lower.startsWith("gemini-4");
         boolean pro = lower.contains("-pro");
@@ -148,7 +216,7 @@ public final class AiApiClient {
             long remainingMs = deadlineMs - System.currentTimeMillis();
             if (remainingMs <= 1000L) break;
             try {
-                String resp = post(url, "x-goog-api-key", c.apiKey, bodies.getString(i),
+                String resp = post(resolvedUrl, "x-goog-api-key", c.apiKey, bodies.getString(i),
                         (int) Math.min(30_000L, remainingMs));
                 JSONArray cand = new JSONObject(resp).optJSONArray("candidates");
                 if (cand == null || cand.length() == 0) throw new Exception("No candidate");
@@ -196,6 +264,9 @@ public final class AiApiClient {
     private static String post(String urlStr, String headerName, String headerValue,
                                String body, int readTimeoutMs)
             throws Exception {
+        if (!isAllowedEndpointUrl(urlStr)) {
+            throw new SecurityException("Disallowed AI API endpoint URL");
+        }
         HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
         try {
             conn.setInstanceFollowRedirects(false);

@@ -50,23 +50,26 @@ public final class PdBypassController {
         }
     }
 
-    public static void setEnabled(Context ctx, boolean enabled) {
-        if (ctx == null) return;
-        ctx.getSharedPreferences(MainActivity.PREF_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putBoolean(PdBypassPolicy.PREF_ENABLED, enabled)
-                .apply();
-        SettingsMirror.putBoolean(ctx, PdBypassPolicy.PREF_ENABLED, enabled);
+    public static boolean setEnabled(Context ctx, boolean enabled) {
+        if (ctx == null) return false;
+        boolean sysOk = true;
         try {
-            Settings.System.putInt(
+            sysOk = Settings.System.putInt(
                     ctx.getContentResolver(),
                     PdBypassPolicy.SYSTEM_SETTING_PASS_THROUGH,
                     enabled ? 1 : 0);
         } catch (Throwable t) {
             Log.w(TAG, "PdBypass System write failed: " + t.getMessage());
+            sysOk = false;
         }
+        ctx.getSharedPreferences(MainActivity.PREF_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(PdBypassPolicy.PREF_ENABLED, enabled)
+                .apply();
+        SettingsMirror.putBoolean(ctx, PdBypassPolicy.PREF_ENABLED, enabled);
         requestTileUpdate(ctx);
         showOrCancelNotification(ctx, isPassThroughActive(ctx) && isDirectPowerActiveNow(ctx));
+        return sysOk;
     }
 
     public static boolean isDirectPowerActiveNow(Context ctx) {

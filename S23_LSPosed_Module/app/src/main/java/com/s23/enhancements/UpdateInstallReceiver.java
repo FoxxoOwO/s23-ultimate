@@ -42,7 +42,8 @@ public final class UpdateInstallReceiver extends BroadcastReceiver {
             String msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
             Log.w(TAG, "Update install failed (" + status + "): " + msg);
             Toast.makeText(context,
-                    context.getString(R.string.update_failed, msg != null ? msg : ("status " + status)),
+                    context.getString(R.string.update_failed,
+                            msg != null ? msg : context.getString(R.string.update_err_status, status)),
                     Toast.LENGTH_LONG).show();
         }
     }

@@ -2,4 +2,5 @@
 <resources>
     <color name="oneui_search_pill_bg">#222226</color>
     <color name="oneui_search_pill_text">#9A9AA2</color>
+    <color name="oneui_window_bg">#010101</color>
 </resources>

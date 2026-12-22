@@ -4,11 +4,11 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="colorPrimary">@color/oneui_accent</item>
-        <item name="colorPrimaryDark">@color/sesl_round_and_bgcolor_light</item>
+        <item name="colorPrimaryDark">@color/oneui_window_bg</item>
         <item name="colorAccent">@color/oneui_accent</item>
-        <item name="android:windowBackground">@color/sesl_round_and_bgcolor_light</item>
-        <item name="android:statusBarColor">@color/sesl_round_and_bgcolor_light</item>
-        <item name="android:navigationBarColor">@color/sesl_round_and_bgcolor_light</item>
+        <item name="android:windowBackground">@color/oneui_window_bg</item>
+        <item name="android:statusBarColor">@color/oneui_window_bg</item>
+        <item name="android:navigationBarColor">@color/oneui_window_bg</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>

@@ -53,6 +53,7 @@ public final class AppUpdater {
     /** Upper bound for the release JSON; a normal latest-release payload is a few KB. */
     static final int MAX_JSON_BYTES = 2 * 1024 * 1024;
     private static final AtomicBoolean sChecking = new AtomicBoolean(false);
+    private static final AtomicBoolean sUserInitiated = new AtomicBoolean(false);
     private static final AtomicBoolean sDownloading = new AtomicBoolean(false);
 
     private static final class ReleaseInfo {
@@ -100,8 +101,14 @@ public final class AppUpdater {
     }
 
     private static void runCheck(Activity activity, SharedPreferences prefs, boolean userInitiated) {
+        if (userInitiated) {
+            sUserInitiated.set(true);
+        }
         if (!sChecking.compareAndSet(false, true)) {
             return;
+        }
+        if (!userInitiated) {
+            sUserInitiated.set(false);
         }
         final java.lang.ref.WeakReference<Activity> activityRef =
                 new java.lang.ref.WeakReference<>(activity);
@@ -113,6 +120,7 @@ public final class AppUpdater {
                 if (prefs != null) {
                     prefs.edit().putLong(KEY_LAST_CHECK_MS, System.currentTimeMillis()).apply();
                 }
+                boolean notifyUser = sUserInitiated.get();
                 Activity act = activityRef.get();
                 if (act == null || act.isFinishing() || act.isDestroyed()) return;
                 if (isNewerVersion(info.tag, currentVer)) {
@@ -122,7 +130,7 @@ public final class AppUpdater {
                             promptUpdate(ui, info);
                         }
                     });
-                } else if (userInitiated) {
+                } else if (notifyUser) {
                     act.runOnUiThread(() -> {
                         Activity ui = activityRef.get();
                         if (ui != null && !ui.isFinishing() && !ui.isDestroyed()) {
@@ -135,13 +143,14 @@ public final class AppUpdater {
             } catch (Throwable t) {
                 Log.w(TAG, "Update check failed: " + t.getMessage());
                 Activity act = activityRef.get();
-                if (userInitiated && act != null && !act.isFinishing() && !act.isDestroyed()) {
+                if (sUserInitiated.get() && act != null && !act.isFinishing() && !act.isDestroyed()) {
                     String msg = t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName();
                     act.runOnUiThread(() -> Toast.makeText(appCtx,
                             appCtx.getString(R.string.update_failed, msg),
                             Toast.LENGTH_LONG).show());
                 }
             } finally {
+                sUserInitiated.set(false);
                 sChecking.set(false);
             }
         }, "s23enh-update-check").start();
@@ -266,7 +275,8 @@ public final class AppUpdater {
         }
         if (!isAllowedDownloadUrl(info.apkUrl)) {
             Toast.makeText(activity,
-                    activity.getString(R.string.update_failed, "Disallowed update URL"),
+                    activity.getString(R.string.update_failed,
+                            activity.getString(R.string.update_err_disallowed_url)),
                     Toast.LENGTH_LONG).show();
             return;
         }
@@ -290,6 +300,8 @@ public final class AppUpdater {
         final String currentVer = getCurrentVersion(appCtx);
 
         new Thread(() -> {
+            PackageInstaller pi = null;
+            int sessionId = -1;
             PackageInstaller.Session session = null;
             HttpURLConnection conn = null;
             final File apkFile = new File(appCtx.getCacheDir(), "s23enh-update.apk");
@@ -310,7 +322,7 @@ public final class AppUpdater {
                     while ((n = in.read(buf)) > 0) {
                         total += n;
                         if (total > MAX_APK_BYTES) {
-                            throw new SecurityException("APK exceeds maximum allowed size");
+                            throw new SecurityException(appCtx.getString(R.string.update_err_too_large));
                         }
                         out.write(buf, 0, n);
                     }
@@ -320,26 +332,26 @@ public final class AppUpdater {
 
                 // Fail closed: an asset without a published digest cannot be integrity-checked.
                 if (info.apkSha256 == null) {
-                    throw new SecurityException("Release asset has no SHA-256 digest");
+                    throw new SecurityException(appCtx.getString(R.string.update_err_no_sha256));
                 }
                 if (!digestsEqual(info.apkSha256, sha256Hex(apkFile))) {
-                    throw new SecurityException("APK SHA-256 does not match release asset");
+                    throw new SecurityException(appCtx.getString(R.string.update_err_sha_mismatch));
                 }
                 // The signer check is a second layer; also verify the APK is actually this app and
                 // carries a higher version before handing it to PackageInstaller.
                 PackageInfo candidate = appCtx.getPackageManager().getPackageArchiveInfo(
                         apkFile.getAbsolutePath(), PackageManager.GET_SIGNING_CERTIFICATES);
                 if (candidate == null) {
-                    throw new SecurityException("Candidate APK is not readable");
+                    throw new SecurityException(appCtx.getString(R.string.update_err_unreadable));
                 }
                 if (!appCtx.getPackageName().equals(candidate.packageName)) {
-                    throw new SecurityException("Candidate APK has a different package name");
+                    throw new SecurityException(appCtx.getString(R.string.update_err_wrong_package));
                 }
                 try {
                     PackageInfo installed = appCtx.getPackageManager().getPackageInfo(
                             appCtx.getPackageName(), 0);
                     if (candidate.getLongVersionCode() <= installed.getLongVersionCode()) {
-                        throw new SecurityException("Candidate APK is not a newer version");
+                        throw new SecurityException(appCtx.getString(R.string.update_err_not_newer));
                     }
                 } catch (SecurityException se) {
                     throw se;
@@ -349,17 +361,17 @@ public final class AppUpdater {
                 String expectedSig = installedSignatureSha256(appCtx);
                 String actualSig = apkSignatureSha256(appCtx, apkFile.getAbsolutePath());
                 if (!digestsEqual(expectedSig, actualSig)) {
-                    throw new SecurityException("APK signature does not match installed app");
+                    throw new SecurityException(appCtx.getString(R.string.update_err_sig_mismatch));
                 }
 
-                PackageInstaller pi = appCtx.getPackageManager().getPackageInstaller();
+                pi = appCtx.getPackageManager().getPackageInstaller();
                 PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(
                         PackageInstaller.SessionParams.MODE_FULL_INSTALL);
                 // setAppPackageName() was added in API 31; this app still supports API 30.
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     params.setAppPackageName(appCtx.getPackageName());
                 }
-                int sessionId = pi.createSession(params);
+                sessionId = pi.createSession(params);
                 session = pi.openSession(sessionId);
 
                 try (InputStream in = new FileInputStream(apkFile);
@@ -390,6 +402,11 @@ public final class AppUpdater {
                         session.abandon();
                     } catch (Throwable ignored) {
                     }
+                } else if (pi != null && sessionId >= 0) {
+                    try {
+                        pi.abandonSession(sessionId);
+                    } catch (Throwable ignored) {
+                    }
                 }
                 Activity act = activityRef.get();
                 if (act != null && !act.isFinishing() && !act.isDestroyed()) {
@@ -399,7 +416,6 @@ public final class AppUpdater {
                             Toast.LENGTH_LONG).show());
                 }
             } finally {
-                sDownloading.set(false);
                 if (session != null) {
                     try {
                         session.close();
@@ -410,6 +426,7 @@ public final class AppUpdater {
                 if (apkFile.exists() && !apkFile.delete()) {
                     Log.w(TAG, "Could not delete temporary update APK");
                 }
+                sDownloading.set(false);
             }
         }, "s23enh-update-dl").start();
     }
@@ -511,23 +528,28 @@ public final class AppUpdater {
                 throw new SecurityException("Disallowed update URL");
             }
             HttpURLConnection conn = (HttpURLConnection) new URL(cur).openConnection();
-            conn.setInstanceFollowRedirects(false);
-            conn.setConnectTimeout(TIMEOUT_MS);
-            conn.setReadTimeout(30_000);
-            conn.setRequestProperty("User-Agent", "S23Enhancer/" + currentVer);
-            int code = conn.getResponseCode();
-            if (code == HttpURLConnection.HTTP_MOVED_PERM
-                    || code == HttpURLConnection.HTTP_MOVED_TEMP
-                    || code == 307 || code == 308) {
-                String loc = conn.getHeaderField("Location");
-                conn.disconnect();
-                if (loc == null || loc.isEmpty()) {
-                    throw new IllegalStateException("Redirect without Location header");
+            try {
+                conn.setInstanceFollowRedirects(false);
+                conn.setConnectTimeout(TIMEOUT_MS);
+                conn.setReadTimeout(30_000);
+                conn.setRequestProperty("User-Agent", "S23Enhancer/" + currentVer);
+                int code = conn.getResponseCode();
+                if (code == HttpURLConnection.HTTP_MOVED_PERM
+                        || code == HttpURLConnection.HTTP_MOVED_TEMP
+                        || code == 307 || code == 308) {
+                    String loc = conn.getHeaderField("Location");
+                    conn.disconnect();
+                    if (loc == null || loc.isEmpty()) {
+                        throw new IllegalStateException("Redirect without Location header");
+                    }
+                    cur = new URL(new URL(cur), loc).toString();
+                    continue;
                 }
-                cur = new URL(new URL(cur), loc).toString();
-                continue;
+                return conn;
+            } catch (Throwable t) {
+                conn.disconnect();
+                throw t;
             }
-            return conn;
         }
         throw new IllegalStateException("Too many redirects");
     }

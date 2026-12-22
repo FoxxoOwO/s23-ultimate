@@ -67,10 +67,11 @@ public final class GboardRambler {
      */
     public static String script(boolean enable) {
         String prefs = "/data/user/0/" + PACKAGE + "/shared_prefs";
-        String ovr = prefs + "/flag_override.xml";
+        String mirror = "/data_mirror/data_ce/null/0/" + PACKAGE + "/shared_prefs";
         return String.join("\n",
                 "PREFS=" + prefs,
-                "OVR=" + ovr,
+                "[ -d \"$PREFS\" ] || PREFS=" + mirror,
+                "OVR=\"$PREFS/flag_override.xml\"",
                 "[ -d \"$PREFS\" ] || exit 3",
                 "TMPDIR=$(mktemp -d /data/local/tmp/s23enh.XXXXXX) || exit 1",
                 "chmod 700 \"$TMPDIR\"",

@@ -2,6 +2,28 @@
 
 All notable changes to **S23 Enhancer** are documented in this file.
 
+## [4.8] - 2026-12-22
+
+### Changed
+- `versionCode 50`, `versionName "4.8"`.
+- **Settings organization**: grouped module preferences into sub-screens for cleaner navigation.
+- **Security & manifest cleanup**: encrypted AI API key storage via Android Keystore (`AiKeyStore`), added `data_extraction_rules.xml` (`fullBackupContent="false"`), removed unused/exported receivers (`PdBypassReceiver`, `PowerMenuActionReceiver`, custom `PD_BYPASS_CONTROL` permission), set `PdBypassDisableReceiver` to `exported="false"`, and marked `AppLockActivity` `resizeableActivity="false"`.
+- **LSPosed scope cleanup**: removed `com.samsung.android.bixby.agent` from default scope and added Android Auto, Gboard, Google Photos, Google Maps, and Google App (Discover). `com.google.android.gms` remains excluded to preserve Play Integrity / Google Wallet.
+- **CI hygiene**: pinned SHA-256 verification for `libxposed-api-102.jar` and added `:app:assembleDebugAndroidTest` to CI.
+
+### Added
+- **Android Auto** (`com.google.android.projection.gearhead`): allow all apps (`pref_aa_allow_all_apps`), bypass driving restrictions (`pref_aa_bypass_restrictions`), and unlock keyboard while driving (`pref_aa_unlock_keyboard`).
+- **Gboard** (`com.google.android.inputmethod.latin`): AI Writing Tools & Flow mode (`pref_gboard_writing_tools`), AMOLED dark theme (`pref_gboard_amoled_dark`), Backup & Restore (`pref_gboard_backup_restore`), clean clipboard links (`pref_gboard_clean_clipboard_links`), Emoji Palette v2 (`pref_gboard_emoji_palette_v2`), Quick/Magic/Henai emoji (`pref_gboard_quick_magic_emoji`), OCR (`pref_gboard_ocr`), and extended clipboard / screenshot chips (`pref_gboard_extended_clipboard`), with Direct Boot safety guard.
+- **Google Photos Pixel XL spoof** (`pref_photos_pixel_xl_spoof`): spoofs `com.google.android.apps.photos` as 1st-gen Pixel XL (`marlin`) including `PIXEL_PRELOAD` and `PIXEL_2016_PRELOAD` feature flags without touching `com.google.android.gms`. Uses `sun.misc.Unsafe` with ART `Field.getOffset()` resolution to reliably override `public static final` `Build.*` fields on Android 16/17.
+- **Google Maps** (`com.google.android.apps.maps`): dynamic DEX-based runtime hooks (`DexStringFinder`) for 120 Hz refresh rate (`pref_maps_high_refresh_rate`), black theme (`pref_maps_black_theme`), telemetry removal (`pref_maps_remove_telemetry`), speedometer & speed limits keeping metric km/h (`pref_maps_enable_speedometer`), forced zoom buttons with left-edge floating `+`/`−` overlay hidden in PiP (`pref_maps_force_zoom_buttons`), ad removal (`pref_maps_hide_ads`), and MinMode power saving mode at 30 Hz (`pref_maps_power_saving_mode`).
+- **Google Discover ad removal** (`pref_discover_hide_ads`): filters promoted/ad feed slices inside `com.google.android.googlequicksearchbox`, including the One UI `-1` launcher overlay panel.
+
+### Fixed
+- Audit fixes across hooks, `ShellExec`, `AppUpdater`, `SettingsImportValidator`, `RestartRequirements`, and localization parity (EN/CS).
+- **Google Photos `Build.*` spoofing on Android 16/17 ART**: resolved `IllegalAccessException` on `static final` fields and fixed `PIXEL_2016_PRELOAD` classification.
+- **Google Maps PiP overlay**: floating `+`/`−`/`⚡` controls now hide automatically when entering Picture-in-Picture mode, with a tighter pinch-zoom step (`72dp ↔ 148dp`).
+- **Google Discover `-1` overlay**: added `Application.onCreate()` hook so ad filtering also initializes in `DrawerOverlayService` without an `Activity`.
+
 ## [4.7] - 2026-12-14
 
 ### Changed

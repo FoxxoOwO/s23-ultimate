@@ -425,11 +425,13 @@ public final class AppInfoShareHook {
     }
 
     private static void share(Context ctx, String pkg) {
+        Context rawApp = ctx.getApplicationContext();
+        final Context appCtx = rawApp != null ? rawApp : ctx;
         Handler main = new Handler(Looper.getMainLooper());
-        String shareFailed = HookEntry.isCzech(ctx) ? "Sdílení APK selhalo" : "APK share failed";
-        String prepareFailed = HookEntry.isCzech(ctx)
+        String shareFailed = HookEntry.isCzech(appCtx) ? "Sdílení APK selhalo" : "APK share failed";
+        String prepareFailed = HookEntry.isCzech(appCtx)
                 ? "Příprava APK selhala" : "APK prepare failed";
-        String title = shareLabel(ctx);
+        String title = shareLabel(appCtx);
         // The provider copies every split of the APK (tens of MB). Doing that on the caller's
         // UI thread froze Settings/launcher long enough to risk an ANR, so prepare off-thread.
         new Thread(() -> {
@@ -438,7 +440,7 @@ public final class AppInfoShareHook {
             try {
                 Bundle extras = new Bundle();
                 extras.putString(LocalSummaryProvider.ARG_PACKAGE, pkg);
-                Bundle result = ctx.getContentResolver().call(LocalSummaryProvider.URI,
+                Bundle result = appCtx.getContentResolver().call(LocalSummaryProvider.URI,
                         LocalSummaryProvider.METHOD_SHARE_APK, null, extras);
                 values = result == null ? null
                         : result.getStringArrayList(LocalSummaryProvider.RES_URIS);
@@ -449,11 +451,11 @@ public final class AppInfoShareHook {
                         : resMime;
             } catch (Throwable t) {
                 Log.w(TAG, "APK share failed: " + t);
-                main.post(() -> Toast.makeText(ctx, shareFailed, Toast.LENGTH_SHORT).show());
+                main.post(() -> Toast.makeText(appCtx, shareFailed, Toast.LENGTH_SHORT).show());
                 return;
             }
             if (values == null || values.isEmpty()) {
-                main.post(() -> Toast.makeText(ctx, prepareFailed, Toast.LENGTH_SHORT).show());
+                main.post(() -> Toast.makeText(appCtx, prepareFailed, Toast.LENGTH_SHORT).show());
                 return;
             }
             Uri uri = Uri.parse(values.get(0));
@@ -467,10 +469,10 @@ public final class AppInfoShareHook {
             chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             main.post(() -> {
                 try {
-                    ctx.startActivity(chooser);
+                    appCtx.startActivity(chooser);
                 } catch (Throwable t) {
                     Log.w(TAG, "APK share failed: " + t);
-                    Toast.makeText(ctx, shareFailed, Toast.LENGTH_SHORT).show();
+                    Toast.makeText(appCtx, shareFailed, Toast.LENGTH_SHORT).show();
                 }
             });
         }, "s23enh-apk-share").start();

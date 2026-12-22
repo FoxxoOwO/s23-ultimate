@@ -3,13 +3,15 @@ package com.s23.enhancements;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 
 import com.s23.enhancements.ui.MainActivity;
 
+import java.io.File;
+
 /**
- * Checks on {@code BOOT_COMPLETED} (which fires after both cold and soft reboots) whether any
- * Samsung/Qualcomm performance HALs survived an earlier KernelSU/module soft reboot and restarts
- * stale ones automatically when enabled.
+ * Runs on {@code BOOT_COMPLETED} (both cold and soft reboots) to restart any stale performance HALs
+ * from an earlier soft reboot and re-apply persistent root bind-mounts (such as Network mode unlock).
  */
 public class SoftRebootBootReceiver extends BroadcastReceiver {
 
@@ -18,18 +20,25 @@ public class SoftRebootBootReceiver extends BroadcastReceiver {
         if (context == null || intent == null || !Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) {
             return;
         }
-        if (!context.getSharedPreferences(MainActivity.PREF_NAME, Context.MODE_PRIVATE)
-                .getBoolean(PrefKeys.SYSTEM_SOFT_REBOOT_PERF_FIX, true)) {
+        SharedPreferences prefs = context.getSharedPreferences(MainActivity.PREF_NAME, Context.MODE_PRIVATE);
+        final boolean healPerf = prefs.getBoolean(PrefKeys.SYSTEM_SOFT_REBOOT_PERF_FIX, true);
+        final boolean mountCcf = prefs.getBoolean(PrefKeys.NETWORK_MODE_UNLOCK, false);
+        if (!healPerf && !mountCcf) {
             return;
         }
         final PendingResult pending = goAsync();
         Thread worker = new Thread(() -> {
             try {
-                SoftRebootPerfFix.healIfStale();
+                if (healPerf) {
+                    SoftRebootPerfFix.healIfStale();
+                }
+                if (mountCcf && new File(CcFeatureUnlock.PATCH_FILE).exists()) {
+                    CcFeatureUnlock.ensureMounted();
+                }
             } finally {
                 pending.finish();
             }
-        }, "s23enh-boot-perf-fix");
+        }, "s23enh-boot-tasks");
         worker.start();
     }
 }

@@ -115,9 +115,13 @@ public final class NotesMyFilesBridge {
     private static final String LIVE_TRANSLATION_TEXT =
             "com.samsung.android.livetranslation.text.a";
 
-    private static boolean sMyFilesInstalled;
-    private static boolean sRefreshRequested;
-    private static boolean sNotesRefreshHandled;
+    private static final boolean DEFAULT_ALLOW_NOTES_REFRESH = true;
+    private static final long REFRESH_COOLDOWN_MS = 60_000L;
+    private static volatile boolean sMyFilesInstalled;
+    private static final java.util.concurrent.atomic.AtomicLong sLastRefreshReqMs =
+            new java.util.concurrent.atomic.AtomicLong(0L);
+    private static final java.util.concurrent.atomic.AtomicLong sLastNotesRefreshMs =
+            new java.util.concurrent.atomic.AtomicLong(0L);
 
     private NotesMyFilesBridge() {
     }
@@ -179,8 +183,9 @@ public final class NotesMyFilesBridge {
             Log.w(TAG, "Notes SCS hook failed: " + t.getMessage());
         }
 
-        // Broadcast receiver inside the already-running Notes process. No Activity is ever started,
-        // so the Notes UI can never appear on top of My Files.
+        // Dynamic receiver inside the already-running Notes process. Needs RECEIVER_EXPORTED on
+        // API 33+ to accept explicit cross-UID broadcasts from My Files; rate-limited via
+        // sLastNotesRefreshMs so repeat broadcasts cannot flood Samsung Account refresh.
         try {
             Class<?> app = cl.loadClass("com.samsung.android.app.notes.MemoApplication");
             entry.hookAllMethods(app, "onCreate", chain -> {
@@ -190,12 +195,13 @@ public final class NotesMyFilesBridge {
                     BroadcastReceiver receiver = new BroadcastReceiver() {
                         @Override
                         public void onReceive(Context c, Intent intent) {
+                            if (intent == null || !ACTION_REFRESH.equals(intent.getAction())) return;
                             BixbySummaryBridge.runAsync(() -> refreshTokenInNotes(cl));
                         }
                     };
                     IntentFilter filter = new IntentFilter(ACTION_REFRESH);
                     if (android.os.Build.VERSION.SDK_INT >= 33) {
-                        ctx.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
+                        ctx.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
                     } else {
                         ctx.registerReceiver(receiver, filter);
                     }
@@ -212,8 +218,11 @@ public final class NotesMyFilesBridge {
     }
 
     private static void refreshTokenInNotes(ClassLoader cl) {
-        if (sNotesRefreshHandled) return;
-        sNotesRefreshHandled = true;
+        long now = System.currentTimeMillis();
+        long prev = sLastNotesRefreshMs.get();
+        if (now - prev < REFRESH_COOLDOWN_MS || !sLastNotesRefreshMs.compareAndSet(prev, now)) {
+            return;
+        }
         Log.i(TAG, "Notes token refresh requested via broadcast");
         try {
             Class<?> tools = cl.loadClass(NOTES_SCS_TOOLS);
@@ -353,7 +362,8 @@ public final class NotesMyFilesBridge {
                 Context app = currentApp();
                 ClassLoader sdkCl = chain.getThisObject().getClass().getClassLoader();
                 final Object arg0 = args.get(0);
-                final String inputText = (String) args.get(1);
+                final String rawInput = (String) args.get(1);
+                final String inputText = LocalSummaryProvider.clampText(rawInput);
                 final Object arg3 = args.get(3);
                 if (SummaryBackend.is(app, SummaryBackend.LOCAL)
                         || SummaryBackend.is(app, SummaryBackend.AI_API)) {
@@ -367,9 +377,7 @@ public final class NotesMyFilesBridge {
                             }
                         }
                         if (SummaryBackend.is(app, SummaryBackend.AI_API)) {
-                            String answer = LocalSummaryProvider.summarizeAi(app,
-                                    "Summarize the following text in a few sentences. Return only the summary:\n"
-                                            + inputText);
+                            String answer = LocalSummaryProvider.summarizeAi(app, inputText);
                             if (answer != null) {
                                 Log.i(TAG, "My Files summary served by AI API backend");
                                 return wrapAsBrief(answer);
@@ -381,7 +389,7 @@ public final class NotesMyFilesBridge {
                         if (readIdentity() == null) return null;
                         try {
                             Object s = ctor.newInstance(currentApp());
-                            return summarize.invoke(s, arg0, inputText, level, subTask, arg3);
+                            return summarize.invoke(s, arg0, rawInput, level, subTask, arg3);
                         } catch (Throwable ignored) {
                             return null;
                         }
@@ -469,14 +477,24 @@ public final class NotesMyFilesBridge {
         }
         try {
             Class<?> checker = cl.loadClass("ck.c");
-            entry.hookAllMethods(checker, "a", chain -> Boolean.TRUE);
+            for (Method m : checker.getDeclaredMethods()) {
+                if ("a".equals(m.getName()) && !m.isBridge() && !m.isSynthetic()
+                        && (m.getReturnType() == boolean.class || m.getReturnType() == Boolean.class)) {
+                    entry.hook(m).intercept(chain -> Boolean.TRUE);
+                }
+            }
             Log.i(TAG, "Hooked My Files AiFeatureChecker#a (KeywordExtraction)");
         } catch (Throwable t) {
             Log.w(TAG, "My Files AiFeatureChecker hook failed: " + t.getMessage());
         }
         try {
             Class<?> prefs = cl.loadClass("hv.c");
-            entry.hookAllMethods(prefs, "G", chain -> Boolean.TRUE);
+            for (Method m : prefs.getDeclaredMethods()) {
+                if ("G".equals(m.getName()) && !m.isBridge() && !m.isSynthetic()
+                        && (m.getReturnType() == boolean.class || m.getReturnType() == Boolean.class)) {
+                    entry.hook(m).intercept(chain -> Boolean.TRUE);
+                }
+            }
             Log.i(TAG, "Hooked My Files hv.c#G (short_summary_pref_key)");
         } catch (Throwable t) {
             Log.w(TAG, "My Files summary pref hook failed: " + t.getMessage());
@@ -499,41 +517,33 @@ public final class NotesMyFilesBridge {
         return true;
     }
 
-    /** Ask Notes (invisibly) to rebuild its AppInfo when the stored token is missing or old. */
-    /** Only ask Notes to refresh when its process is already alive. Never launch it from My Files. */
-    private static boolean notesAlreadyRunning(Context ctx) {
-        try {
-            android.app.ActivityManager am = (android.app.ActivityManager)
-                    ctx.getSystemService(Context.ACTIVITY_SERVICE);
-            if (am == null) return false;
-            for (android.app.ActivityManager.RunningAppProcessInfo p : am.getRunningAppProcesses()) {
-                if (p != null && p.processName != null
-                        && p.processName.contains("com.samsung.android.app.notes")) return true;
-            }
-        } catch (Throwable ignored) {
-        }
-        return false;
-    }
-
     /** A captured identity is good for 30 minutes; a missing one must be fetched again. */
     static boolean identityStale(boolean hasIdentity, long capturedAt, long now) {
         return !hasIdentity || now - capturedAt > 30L * 60 * 1000;
     }
 
     public static void maybeRefreshTokenAsync(Context ctx) {
-        if (ctx == null || sRefreshRequested) return;
+        if (ctx == null) return;
+        long now = System.currentTimeMillis();
+        if (now - sLastRefreshReqMs.get() < REFRESH_COOLDOWN_MS) return;
         Context app = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
         BixbySummaryBridge.runAsync(() -> maybeRefreshToken(app));
     }
 
     public static void maybeRefreshToken(Context ctx) {
-        if (ctx == null || sRefreshRequested || !notesAlreadyRunning(ctx)) return;
+        if (ctx == null) return;
+        long now = System.currentTimeMillis();
+        long prev = sLastRefreshReqMs.get();
+        if (now - prev < REFRESH_COOLDOWN_MS) return;
         try {
             JSONObject identity = loadIdentity(ctx);
             long at = identityTimestamp(ctx);
-            boolean stale = identityStale(identity != null, at, System.currentTimeMillis());
+            boolean stale = identityStale(identity != null, at, now);
             if (!stale) return;
-            sRefreshRequested = true;
+            if (!sLastRefreshReqMs.compareAndSet(prev, now)) return;
+            // Send an explicit broadcast directly to the dynamic receiver in Notes:
+            // Android does not start a stopped/dead process for a dynamic receiver, and
+            // ActivityManager#getRunningAppProcesses() hides other apps in non-system UIDs.
             Intent intent = new Intent(ACTION_REFRESH);
             intent.setPackage("com.samsung.android.app.notes");
             ctx.sendBroadcast(intent);

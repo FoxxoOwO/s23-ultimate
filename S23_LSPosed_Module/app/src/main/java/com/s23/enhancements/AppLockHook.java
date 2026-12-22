@@ -115,40 +115,37 @@ public final class AppLockHook {
     private static boolean hookTaskListeners(HookEntry entry, Class<?> cls) {
         boolean any = false;
         try {
-            entry.hookAllMethods(cls, "onTaskMovedToFront", chain -> {
-                Object res = chain.proceed();
-                if (!chain.getArgs().isEmpty()
-                        && chain.getArg(0) instanceof ActivityManager.RunningTaskInfo) {
-                    handleTaskInfo((ActivityManager.RunningTaskInfo) chain.getArg(0));
-                } else {
-                    checkVisibleTasks(resolveRealAppContext(sEntry));
-                }
-                return res;
-            });
-            any = true;
-        } catch (Throwable ignored) {
-        }
-
-        try {
-            entry.hookAllMethods(cls, "onTaskCreated", chain -> {
-                Object res = chain.proceed();
-                if (chain.getArgs().size() >= 2 && chain.getArg(1) instanceof ComponentName) {
-                    ComponentName cn = (ComponentName) chain.getArg(1);
-                    handleForeground(0, cn.getPackageName());
-                }
-                return res;
-            });
-            any = true;
-        } catch (Throwable ignored) {
-        }
-
-        try {
-            entry.hookAllMethods(cls, "onTaskStackChanged", chain -> {
+            if (entry.hookAllMethodsCount(cls, "onTaskMovedToFront", chain -> {
                 Object res = chain.proceed();
                 checkVisibleTasks(resolveRealAppContext(sEntry));
                 return res;
-            });
-            any = true;
+            }) > 0) {
+                any = true;
+            }
+        } catch (Throwable ignored) {
+        }
+
+        try {
+            // Do not hardcode userId = 0 in onTaskCreated (breaks Work Profile / Dual Messenger):
+            // query visible tasks to get the real task userId.
+            if (entry.hookAllMethodsCount(cls, "onTaskCreated", chain -> {
+                Object res = chain.proceed();
+                checkVisibleTasks(resolveRealAppContext(sEntry));
+                return res;
+            }) > 0) {
+                any = true;
+            }
+        } catch (Throwable ignored) {
+        }
+
+        try {
+            if (entry.hookAllMethodsCount(cls, "onTaskStackChanged", chain -> {
+                Object res = chain.proceed();
+                checkVisibleTasks(resolveRealAppContext(sEntry));
+                return res;
+            }) > 0) {
+                any = true;
+            }
         } catch (Throwable ignored) {
         }
         return any;
@@ -157,59 +154,47 @@ public final class AppLockHook {
     private static boolean hookShellTaskOrganizer(HookEntry entry, Class<?> shellOrg) {
         boolean any = false;
         try {
-            entry.hookAllMethods(shellOrg, "onTaskAppeared", chain -> {
+            if (entry.hookAllMethodsCount(shellOrg, "onTaskAppeared", chain -> {
                 Object res = chain.proceed();
-                if (!chain.getArgs().isEmpty()
-                        && chain.getArg(0) instanceof ActivityManager.RunningTaskInfo) {
-                    ActivityManager.RunningTaskInfo info = (ActivityManager.RunningTaskInfo) chain.getArg(0);
-                    if (isVisibleTask(info)) {
-                        handleTaskInfo(info);
-                    }
-                }
+                checkVisibleTasks(resolveRealAppContext(sEntry));
                 return res;
-            });
-            any = true;
+            }) > 0) {
+                any = true;
+            }
         } catch (Throwable ignored) {
         }
 
         try {
-            entry.hookAllMethods(shellOrg, "onTaskInfoChanged", chain -> {
+            if (entry.hookAllMethodsCount(shellOrg, "onTaskInfoChanged", chain -> {
                 Object res = chain.proceed();
-                if (!chain.getArgs().isEmpty()
-                        && chain.getArg(0) instanceof ActivityManager.RunningTaskInfo) {
-                    ActivityManager.RunningTaskInfo info = (ActivityManager.RunningTaskInfo) chain.getArg(0);
-                    if (isVisibleTask(info)) {
-                        handleTaskInfo(info);
-                    }
-                }
+                checkVisibleTasks(resolveRealAppContext(sEntry));
                 return res;
-            });
-            any = true;
+            }) > 0) {
+                any = true;
+            }
         } catch (Throwable ignored) {
         }
         return any;
     }
 
-    private static void handleTaskInfo(ActivityManager.RunningTaskInfo info) {
-        String pkg = packageFromTaskInfo(info);
-        if (pkg != null) {
-            handleForeground(userIdFromTaskInfo(info), pkg);
-        }
-    }
-
-    private static void handleForeground(int userId, String pkg) {
-        HookEntry entry = sEntry;
-        if (entry == null || pkg == null || pkg.isEmpty()) return;
-        Context ctx = resolveRealAppContext(entry);
-        if (ctx == null) return;
-        ensureInitialized(ctx);
-
-        PdBypassHook.onForegroundPackage(ctx, pkg);
-
-        String nonce = POLICY.onForegroundPackage(userId, pkg, SystemClock.elapsedRealtime());
-        if (nonce == null) return;
-
-        MAIN.post(() -> launchLockScreen(ctx, userId, pkg, nonce));
+    private static void launchLockScreenWithNonce(Context ctx, int userId, String pkg, String nonce) {
+        final Context appCtx = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
+        BixbySummaryBridge.runAsync(() -> {
+            try {
+                android.os.Bundle extras = new android.os.Bundle();
+                extras.putString(LocalSummaryProvider.ARG_PACKAGE, pkg);
+                extras.putString(LocalSummaryProvider.ARG_NONCE, nonce);
+                extras.putInt(LocalSummaryProvider.ARG_USER_ID, userId);
+                appCtx.getContentResolver().call(
+                        LocalSummaryProvider.URI,
+                        LocalSummaryProvider.METHOD_LOCK_APPLOCK_NONCE,
+                        null,
+                        extras);
+            } catch (Throwable t) {
+                Log.w(TAG, "Failed to register AppLock nonce: " + t.getMessage());
+            }
+            MAIN.post(() -> launchLockScreen(appCtx, userId, pkg, nonce));
+        });
     }
 
     private static void launchLockScreen(Context ctx, int userId, String pkg, String nonce) {
@@ -345,16 +330,30 @@ public final class AppLockHook {
     @SuppressWarnings("deprecation")
     private static void checkVisibleTasks(Context ctx) {
         if (ctx == null) return;
+        ensureInitialized(ctx);
         try {
             ActivityManager am = (ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
             if (am == null) return;
             List<ActivityManager.RunningTaskInfo> tasks = am.getRunningTasks(4);
             if (tasks == null || tasks.isEmpty()) return;
+            Set<String> visibleScoped = new java.util.LinkedHashSet<>();
+            Set<String> visiblePkgs = new java.util.LinkedHashSet<>();
             for (int i = 0; i < tasks.size(); i++) {
                 ActivityManager.RunningTaskInfo info = tasks.get(i);
                 if (i == 0 || isVisibleTask(info)) {
-                    handleTaskInfo(info);
+                    String pkg = packageFromTaskInfo(info);
+                    if (pkg != null && !pkg.isEmpty() && !AppLockPolicy.isTransientPackage(pkg)) {
+                        visiblePkgs.add(pkg);
+                        visibleScoped.add(AppLockPolicy.userPackageKey(userIdFromTaskInfo(info), pkg));
+                    }
                 }
+            }
+            if (visiblePkgs.isEmpty()) return;
+            PdBypassHook.onVisiblePackages(ctx, visiblePkgs);
+            AppLockPolicy.PromptRequest req =
+                    POLICY.onVisiblePackages(visibleScoped, SystemClock.elapsedRealtime());
+            if (req != null) {
+                launchLockScreenWithNonce(ctx, req.userId, req.packageName, req.nonce);
             }
         } catch (Throwable ignored) {
         }

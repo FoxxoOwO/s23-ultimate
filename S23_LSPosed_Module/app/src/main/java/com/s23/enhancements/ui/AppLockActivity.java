@@ -9,6 +9,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.hardware.biometrics.BiometricManager;
 import android.hardware.biometrics.BiometricPrompt;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.CancellationSignal;
 import android.provider.Settings;
@@ -23,6 +24,9 @@ import android.widget.Toast;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 import com.s23.enhancements.AppLockPolicy;
 import com.s23.enhancements.R;
@@ -46,6 +50,8 @@ public final class AppLockActivity extends AppCompatActivity {
     private String mAppLabel;
     private boolean mPromptActive;
     private boolean mAuthenticated;
+    private int mPromptGeneration;
+    private Runnable mPendingFinishRunnable;
     private CancellationSignal mCancelSignal;
 
     private ImageView mIconView;
@@ -85,13 +91,31 @@ public final class AppLockActivity extends AppCompatActivity {
             @Override
             public void handleOnBackPressed() {
                 if (mRemoveLockMode) {
-                    finish();
-                    overridePendingTransition(0, 0);
+                    finishNoAnim();
                 } else {
                     cancelToHome();
                 }
             }
         });
+    }
+
+    private void clearPendingFinish() {
+        if (mTitleView != null && mPendingFinishRunnable != null) {
+            mTitleView.removeCallbacks(mPendingFinishRunnable);
+            mPendingFinishRunnable = null;
+        }
+    }
+
+    private void finishNoAnim() {
+        clearPendingFinish();
+        finish();
+        if (Build.VERSION.SDK_INT >= 34) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0);
+        } else {
+            @SuppressWarnings("deprecation")
+            Runnable unused = null;
+            overridePendingTransition(0, 0);
+        }
     }
 
     @Override
@@ -101,19 +125,23 @@ public final class AppLockActivity extends AppCompatActivity {
         boolean incomingRemove = intent.getBooleanExtra(AppLockPolicy.EXTRA_REMOVE_LOCK, false);
         String incomingPkg = intent.getStringExtra(AppLockPolicy.EXTRA_TARGET_PACKAGE);
         String incomingNonce = intent.getStringExtra(AppLockPolicy.EXTRA_NONCE);
-        // Never allow an unverified third-party intent to interrupt or replace an active lock prompt.
-        if (mPromptActive && !mAuthenticated && !incomingRemove) {
-            return;
-        }
+        int incomingUserId = intent.getIntExtra(AppLockPolicy.EXTRA_USER_ID, 0);
+        // Validate any incoming intent BEFORE modifying state so third-party apps cannot
+        // interrupt or replace an active lock prompt.
+        boolean validRemove = false;
+        boolean validLock = false;
         if (incomingRemove) {
-            if (!AppLockPolicy.consumeRemoveNonce(incomingPkg, incomingNonce)) {
-                return;
-            }
-            mRemoveLockNonceConsumed = true;
+            validRemove = AppLockPolicy.consumeRemoveNonce(incomingPkg, incomingNonce);
+            if (!validRemove) return;
         } else {
-            mRemoveLockNonceConsumed = false;
+            validLock = AppLockPolicy.consumeLockNonce(incomingUserId, incomingPkg, incomingNonce);
+            if (!validLock) return;
         }
+        mRemoveLockNonceConsumed = validRemove;
+        mLockNonceConsumed = validLock;
+        clearPendingFinish();
         setIntent(intent);
+        mPromptGeneration++;
         mPromptActive = false;
         mAuthenticated = false;
         if (mCancelSignal != null) {
@@ -124,6 +152,7 @@ public final class AppLockActivity extends AppCompatActivity {
     }
 
     private boolean mRemoveLockNonceConsumed;
+    private boolean mLockNonceConsumed;
 
     @Override
     protected void onResume() {
@@ -135,6 +164,8 @@ public final class AppLockActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        mPromptGeneration++;
+        clearPendingFinish();
         if (mCancelSignal != null) {
             mCancelSignal.cancel();
             mCancelSignal = null;
@@ -148,6 +179,12 @@ public final class AppLockActivity extends AppCompatActivity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER);
         root.setPadding(pad, pad, pad, pad);
+        ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
+            Insets sys = insets.getInsets(WindowInsetsCompat.Type.systemBars()
+                    | WindowInsetsCompat.Type.displayCutout());
+            v.setPadding(pad + sys.left, pad + sys.top, pad + sys.right, pad + sys.bottom);
+            return insets;
+        });
 
         mIconView = new ImageView(this);
         int iconSize = dp(64);
@@ -196,9 +233,8 @@ public final class AppLockActivity extends AppCompatActivity {
         mNonce = intent.getStringExtra(AppLockPolicy.EXTRA_NONCE);
         mUserId = intent.getIntExtra(AppLockPolicy.EXTRA_USER_ID, 0);
         mRemoveLockMode = intent.getBooleanExtra(AppLockPolicy.EXTRA_REMOVE_LOCK, false);
-        // Both modes need a nonce: lock mode's is issued by the in-process hook, remove
-        // mode's by the provider for the launcher hook. Without one this activity must
-        // never show a prompt (any app can start an exported activity).
+        // Both modes need a verified single-use nonce registered via LocalSummaryProvider
+        // so third-party apps cannot spoof BiometricPrompt or force cancelToHome().
         if (mTargetPackage == null || mTargetPackage.isEmpty()
                 || mNonce == null || mNonce.isEmpty()
                 || !AppLockPolicy.canLockPackage(mTargetPackage)) {
@@ -210,6 +246,14 @@ public final class AppLockActivity extends AppCompatActivity {
                     || AppLockPolicy.consumeRemoveNonce(mTargetPackage, mNonce);
             mRemoveLockNonceConsumed = false;
             if (!ok) {
+                finish();
+                return;
+            }
+        } else {
+            boolean ok = mLockNonceConsumed
+                    || AppLockPolicy.consumeLockNonce(mUserId, mTargetPackage, mNonce);
+            mLockNonceConsumed = false;
+            if (!ok || !isPackageCurrentlyLocked(mTargetPackage)) {
                 finish();
                 return;
             }
@@ -242,22 +286,41 @@ public final class AppLockActivity extends AppCompatActivity {
         }
     }
 
+    private boolean isPackageCurrentlyLocked(String pkg) {
+        if (pkg == null) return false;
+        SharedPreferences sp = getSharedPreferences(MainActivity.PREF_NAME, MODE_PRIVATE);
+        if (!sp.getBoolean(AppLockPolicy.PREF_ENABLED, false)) {
+            if (Settings.Global.getInt(getContentResolver(),
+                    SettingsMirror.PREFIX + AppLockPolicy.PREF_ENABLED, 0) == 0) {
+                return false;
+            }
+        }
+        String csv = sp.getString(AppLockPolicy.PREF_PACKAGES, null);
+        if (csv == null) {
+            csv = Settings.Global.getString(getContentResolver(),
+                    SettingsMirror.PREFIX + AppLockPolicy.PREF_PACKAGES);
+        }
+        return AppLockPolicy.parsePackages(csv).contains(pkg);
+    }
+
     private void triggerPrompt() {
-        if (mTargetPackage == null || mNonce == null || isFinishing() || isDestroyed()) {
+        if (mPromptActive || mAuthenticated
+                || mTargetPackage == null || mNonce == null
+                || isFinishing() || isDestroyed()) {
             return;
         }
         if (!canAuthenticateDevice(this)) {
             // Fail closed: no credential means no way to prove the user owns the device,
             // so never unlock/remove here. Remove mode just closes; lock mode goes home.
-            Toast.makeText(this, R.string.applock_no_credential, Toast.LENGTH_LONG).show();
+            Toast.makeText(getApplicationContext(), R.string.applock_no_credential, Toast.LENGTH_LONG).show();
             if (mRemoveLockMode) {
-                finish();
-                overridePendingTransition(0, 0);
+                finishNoAnim();
             } else {
                 cancelToHome();
             }
             return;
         }
+        final int gen = ++mPromptGeneration;
         mPromptActive = true;
         mCancelSignal = showBiometricPrompt(
                 this,
@@ -268,6 +331,7 @@ public final class AppLockActivity extends AppCompatActivity {
                 new BiometricPrompt.AuthenticationCallback() {
                     @Override
                     public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+                        if (gen != mPromptGeneration || isFinishing() || isDestroyed()) return;
                         mPromptActive = false;
                         mAuthenticated = true;
                         if (mRemoveLockMode) {
@@ -279,10 +343,10 @@ public final class AppLockActivity extends AppCompatActivity {
 
                     @Override
                     public void onAuthenticationError(int errorCode, CharSequence errString) {
+                        if (gen != mPromptGeneration || isFinishing() || isDestroyed()) return;
                         mPromptActive = false;
                         if (mRemoveLockMode) {
-                            finish();
-                            overridePendingTransition(0, 0);
+                            finishNoAnim();
                         } else {
                             cancelToHome();
                         }
@@ -291,20 +355,21 @@ public final class AppLockActivity extends AppCompatActivity {
     }
 
     private void removeLockAndFinish() {
-        SharedPreferences sp = getSharedPreferences(MainActivity.PREF_NAME, MODE_PRIVATE);
-        String current = sp.getString(AppLockPolicy.PREF_PACKAGES, null);
-        if (current == null) {
-            current = Settings.Global.getString(getContentResolver(),
-                    SettingsMirror.PREFIX + AppLockPolicy.PREF_PACKAGES);
+        synchronized (AppLockPolicy.PREF_PACKAGES_LOCK) {
+            SharedPreferences sp = getSharedPreferences(MainActivity.PREF_NAME, MODE_PRIVATE);
+            String current = sp.getString(AppLockPolicy.PREF_PACKAGES, null);
+            if (current == null) {
+                current = Settings.Global.getString(getContentResolver(),
+                        SettingsMirror.PREFIX + AppLockPolicy.PREF_PACKAGES);
+            }
+            String updated = AppLockPolicy.removePackage(current, mTargetPackage);
+            sp.edit().putString(AppLockPolicy.PREF_PACKAGES, updated).apply();
+            SettingsMirror.putString(this, AppLockPolicy.PREF_PACKAGES, updated);
         }
-        String updated = AppLockPolicy.removePackage(current, mTargetPackage);
-        sp.edit().putString(AppLockPolicy.PREF_PACKAGES, updated).apply();
-        SettingsMirror.putString(this, AppLockPolicy.PREF_PACKAGES, updated);
         String label = mAppLabel != null && !mAppLabel.isEmpty() ? mAppLabel : mTargetPackage;
-        Toast.makeText(this, getString(R.string.toast_applock_removed, label),
+        Toast.makeText(getApplicationContext(), getString(R.string.toast_applock_removed, label),
                 Toast.LENGTH_SHORT).show();
-        finish();
-        overridePendingTransition(0, 0);
+        finishNoAnim();
     }
 
     private void notifyUnlockedAndFinish() {
@@ -314,12 +379,14 @@ public final class AppLockActivity extends AppCompatActivity {
         ack.putExtra(AppLockPolicy.EXTRA_NONCE, mNonce);
         ack.putExtra(AppLockPolicy.EXTRA_USER_ID, mUserId);
         sendBroadcast(ack);
-        mTitleView.postDelayed(() -> {
-            if (!isFinishing()) {
-                finish();
-                overridePendingTransition(0, 0);
+        clearPendingFinish();
+        mPendingFinishRunnable = () -> {
+            mPendingFinishRunnable = null;
+            if (!isFinishing() && !isDestroyed()) {
+                finishNoAnim();
             }
-        }, 80L);
+        };
+        mTitleView.postDelayed(mPendingFinishRunnable, 80L);
     }
 
     private void cancelToHome() {
@@ -330,8 +397,7 @@ public final class AppLockActivity extends AppCompatActivity {
             startActivity(home);
         } catch (Throwable ignored) {
         }
-        finish();
-        overridePendingTransition(0, 0);
+        finishNoAnim();
     }
 
     private int dp(int value) {

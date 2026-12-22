@@ -66,7 +66,16 @@
     <string name="sec_ai_summaries">Summaries</string>
     <string name="sec_battery_status">Battery status</string>
     <string name="sub_system_connectivity">Calls, Wi-Fi &amp; CSC</string>
+    <string name="sub_conn_calls_sum">Call recording, Wi-Fi passwords, Wallet CSC, 6 GHz hotspot, network modes and aptX HD</string>
+    <string name="sub_conn_adb">ADB &amp; remote access</string>
+    <string name="sub_conn_adb_sum">Wireless ADB over VPN, TCP 5555 toggle and IP address</string>
+    <string name="sub_android_auto_sum">Sideloaded apps, keyboard unlock and restriction bypass</string>
     <string name="sub_system_tweaks">Privacy &amp; system tweaks</string>
+    <string name="sub_adv_system_sum">FLAG_SECURE, telemetry, app info, power menu, volume steps and OTA</string>
+    <string name="sub_gboard_sum">Rambler, AI Writing Tools, AMOLED dark, clipboard, emoji and OCR</string>
+    <string name="sub_google_photos_sum">Pixel XL spoof for original-quality backups</string>
+    <string name="sub_google_maps_sum">Speedometer, zoom buttons, hide ads, 120 Hz, AMOLED and telemetry block</string>
+    <string name="sub_google_discover_sum">Remove ads and sponsored cards from Discover feed</string>
     <string name="sec_maintenance">Updates &amp; restarts</string>
     <string name="tile_adb_label">ADB</string>
     <string name="tile_adb_on">ADB enabled</string>
@@ -86,8 +95,10 @@
     <string name="ai_test_running">Testing…</string>
     <string name="ai_test_ok_detail">OK: %1$s</string>
     <string name="ai_test_fail_detail">Error: %1$s</string>
+    <string name="ai_test_no_response">no response</string>
+    <string name="ai_key_not_set">not set</string>
     <string name="title_summary_backend">Summary backend</string>
-    <string name="desc_summary_backend">Choose where summaries are computed: Samsung (Notes/SCS cloud), Bixby (experimental, unusable), or a local 200M model on device.</string>
+    <string name="desc_summary_backend">Choose where summaries are computed: Samsung (Notes/SCS cloud), AI API (Gemini / OpenAI-compatible), or a local 200M model on device.</string>
     <string name="backend_samsung">Samsung (Notes / SCS)</string>
     <string name="backend_bixby">Bixby (unavailable)</string>
     <string name="toast_bixby_unavailable">Bixby summaries are not functional yet. Choose another backend.</string>
@@ -187,19 +198,19 @@
     <string name="wallet_region_eux_gb">EUX — United Kingdom (GB)</string>
     <string name="wallet_region_eux_fr">EUX — France (FR)</string>
     <string name="wallet_region_xaa_us">XAA — United States (US)</string>
-        <string name="title_vulkan">Force Vulkan renderer</string>
+    <string name="title_vulkan">Force Vulkan renderer</string>
     <string name="desc_vulkan">Renders UI through Skia\'s Vulkan backend (debug.hwui.renderer=skiavk) instead of OpenGL ES. Restart the apps to apply; the property resets on reboot. Requires root or Shizuku.</string>
     <string name="toast_vulkan_ok">Renderer set — restart the apps to apply</string>
     <string name="toast_vulkan_fail">Could not set the renderer (root or Shizuku required)</string>
     <string name="title_hotspot_6ghz">Mobile Hotspot 6 GHz band</string>
-    <string name="desc_hotspot_6ghz">Makes Mobile Hotspot offer the 6 GHz band (WPA3). Samsung only offers it for a few CSC countries; this sets the vendor.wifiap.6gbandcountry override and restarts zygote with ro.product_ship temporarily false, which system_server reads once, then puts the prop back. Needs KernelSU resetprop; the band appears after the Apply.</string>
+    <string name="desc_hotspot_6ghz">Makes Mobile Hotspot offer the 6 GHz band (WPA3). Samsung only offers it for a few CSC countries; this sets the vendor.wifiap.6gbandcountry override and restarts zygote with ro.product_ship kept false until disabled. Needs KernelSU resetprop; the band appears after tapping Apply.</string>
     <string name="title_network_mode_unlock">LTE only and 5G only in Network mode</string>
     <string name="desc_network_mode_unlock">Adds the entries LTE only and 5G only to Settings &gt; Connections &gt; Mobile networks &gt; Network mode. Samsung only lists them when the carrier feature file of the SIM asks for it, so this patches that file and mounts it over the stock one. Apply then restarts Settings and the phone app so the list is read again; the module re-mounts the patch in those processes after a reboot, so no KernelSU module is needed.</string>
-    <string name="toast_netmode_on">Carrier features patched, restart zygote with Apply to see the new entries</string>
-    <string name="toast_netmode_off">Carrier feature patch removed, restart zygote with Apply to hide the entries</string>
+    <string name="toast_netmode_on">Carrier features patched — tap Apply to restart Settings &amp; Phone</string>
+    <string name="toast_netmode_off">Carrier feature patch removed — tap Apply to restart Settings &amp; Phone</string>
     <string name="toast_netmode_fail">Could not patch the carrier feature file (root needed)</string>
     <string name="title_gboard_rambler">Gboard Rambler dictation</string>
-    <string name="desc_gboard_rambler">Unlocks Rambler in Gboard voice typing (Gemini dictation that drops filler words and takes spoken edits), which Google sends only to Pixel 10 and 11. It writes the Gboard flag overrides through root and restarts Gboard, which starts using them right away. Pick it in Gboard settings > Voice typing > Dictation type > Rambler.</string>
+    <string name="desc_gboard_rambler">Unlocks Rambler in Gboard voice typing (Gemini dictation that drops filler words and takes spoken edits), which Google sends only to Pixel 10 and 11. It writes the Gboard flag overrides through root and restarts Gboard, which starts using them right away. Pick it in Gboard settings &gt; Voice typing &gt; Dictation type &gt; Rambler.</string>
     <string name="title_galaxy_store_no_ads">Remove Galaxy Store ads</string>
     <string name="desc_galaxy_store_no_ads">Blocks Samsung Mobile Ad Service banners, sponsored CPT/SAP ad slots, and full-screen promotional popups in Galaxy Store. Requires Galaxy Store enabled in LSPosed scope.</string>
     <string name="title_block_auto_update">Block auto-updates for selected apps</string>
@@ -212,7 +223,7 @@
     <string name="toast_rambler_fail">Could not write the Gboard flags (root needed)</string>
     <string name="toast_rambler_unknown">Gboard flag file has an unknown layout; left it alone</string>
     <string name="toast_rambler_locked">Gboard storage is locked; open Gboard and try again</string>
-<string name="title_adb_vpn">Wireless ADB without Wi-Fi (VPN)</string>
+    <string name="title_adb_vpn">Wireless ADB without Wi-Fi (VPN)</string>
     <string name="desc_adb_vpn">Bypasses Android\'s Wi-Fi checks. Requires a system_server restart to take effect.</string>
     <string name="title_aptx_hd">aptX HD audio</string>
     <string name="desc_aptx_hd">Enables the aptX HD Bluetooth codec Samsung disables (48 kHz / 24-bit), for aptX HD headphones. Patches one byte in the phone\'s own Bluetooth library (exact build checked), adds aptx_hd to the A2DP offload capability. It takes effect after you tap Apply below and confirm the restart. Select aptX HD in Developer options afterwards; Separate app sound must be off for hardware offload. After a reboot it is re-prepared when you open the app - tap Apply to activate.</string>
@@ -220,8 +231,10 @@
     <string name="toast_aptx_off">aptX HD off</string>
     <string name="toast_aptx_fail">aptX HD failed (unsupported build or no root)</string>
     <string name="row_adb_tcp">Enable ADB on TCP 5555 now</string>
-    <string name="desc_adb_tcp">Immediate alternative via root/Shizuku; ADB then works over VPN with no Wi-Fi. Reconnect to your VPN IP:5555.</string>
-    <string name="toast_adb_tcp_ok">adbd restarted on TCP 5555 — reconnect over VPN</string>
+    <string name="row_adb_tcp_disable">Disable TCP ADB now</string>
+    <string name="desc_adb_tcp">Immediate alternative via root/Shizuku; ADB then works over Wi-Fi or VPN. Reconnect to IP:5555.</string>
+    <string name="toast_adb_tcp_ok">adbd restarted on TCP 5555 — reconnect via Wi-Fi or VPN</string>
+    <string name="toast_adb_tcp_disabled">adbd restarted in USB-only mode</string>
     <string name="toast_adb_tcp_fail">Could not configure adbd (root/Shizuku unavailable)</string>
     <string name="row_adb_address">ADB address (tap to copy)</string>
     <string name="adb_address_inactive">TCP ADB off — IP: %1$s</string>
@@ -233,7 +246,7 @@
     <string name="title_settings_home_row">S23 Enhancer row in Settings</string>
     <string name="desc_settings_home_row">Adds an S23 Enhancer shortcut to the Settings home screen, between the Samsung account card and Warranty and care.</string>
     <string name="title_settings_search_ai">AI natural-language search in Settings</string>
-    <string name="desc_settings_search_ai">When searching Settings, also asks your configured AI API which settings match your wording (e.g. "my eyes are tired") and adds them to the results. The query and the settings titles are sent to the AI API. Experimental: slower, needs the AI API key; restart Settings Intelligence once after enabling.</string>
+    <string name="desc_settings_search_ai">When searching Settings, also asks your configured AI API which settings match your wording (e.g. \"my eyes are tired\") and adds them to the results. The query, screen names, and setting titles are sent to the AI API. Experimental: slower, needs the AI API key; restart Settings Intelligence once after enabling.</string>
     <string name="title_app_info_details">App info package &amp; install date</string>
     <string name="desc_app_info_details">Shows package name (tap to copy) and install/update date in Settings &gt; Apps &gt; App info.</string>
     <string name="title_app_language_all_apps">Per-app language for all apps</string>
@@ -301,24 +314,24 @@
     <string name="title_battery_info">Detailed Battery Info</string>
     <string name="desc_battery_info">Unlocks Battery health, Cycle count, First used date, and Manufacture date rows in Settings &gt; Battery &gt; Battery information. Values depend on private EFS nodes and may stay blank.</string>
     <string name="title_battery_pd_bypass">PD Charging Bypass</string>
-    <string name="desc_battery_pd_bypass">Powers the phone directly from a compatible USB PD charger without charging the battery, even outside games. Requires WRITE_SECURE_SETTINGS / WRITE_SETTINGS (granted automatically via SystemUI hook) and SystemUI restart to activate notifications.</string>
+    <string name="desc_battery_pd_bypass">Powers the phone directly from a compatible USB PD charger without charging the battery, even outside games. Requires WRITE_SECURE_SETTINGS / WRITE_SETTINGS (grant via root/Shizuku in Permissions) and SystemUI in LSPosed scope for notifications and per-app auto-activation.</string>
     <string name="row_battery_pd_bypass_auto_apps">Auto PD Bypass apps</string>
     <string name="pd_bypass_auto_apps_none">None (manual or QS tile only)</string>
     <string name="pd_bypass_auto_apps_count">%1$d app(s) enabled</string>
     <string name="title_battery_no_low_limit" formatted="false">Disable ≤5% brightness &amp; camera limits</string>
     <string name="desc_battery_no_low_limit" formatted="false">Prevents Samsung from forcing screen dimming, blocking Camera launch or disabling flash when battery drops to 5% or below.</string>
     <string name="title_battery_psm_refresh">Refresh Rate in Power Saving</string>
-        <string name="title_battery_force_doze">Force deep Doze</string>
+    <string name="title_battery_force_doze">Force deep Doze</string>
     <string name="desc_battery_force_doze">Enter Android deep Doze as soon as the screen turns off instead of waiting for the usual inactivity timers. Network and background work are suspended the same way Doze normally suspends them.</string>
     <string name="row_battery_doze_exclusions">Doze exclusions</string>
     <string name="doze_exclusions_none">No app excluded</string>
     <string name="doze_exclusions_count">%1$d app(s) excluded</string>
-<string name="row_battery_psm_refresh">Refresh rate in power saving</string>
+    <string name="row_battery_psm_refresh">Refresh rate in power saving</string>
     <string name="psm_rate_stock">60 Hz (Samsung default)</string>
     <string name="psm_rate_90">90 Hz (96 Hz panel mode)</string>
     <string name="psm_rate_120">120 Hz</string>
     <string name="title_battery_charge_limit">Custom charging limit</string>
-    <string name="desc_battery_charge_limit" formatted="false">Stops charging at any percentage between 50% and 99% using Samsung Battery Protection.</string>
+    <string name="desc_battery_charge_limit" formatted="false">Stops charging at any percentage between 50% and 99% using Samsung Battery Protection, and restores your previous protection mode when disabled.</string>
     <string name="battery_charge_limit_off">Off (Stock)</string>
     <string name="battery_charge_limit_val">%1$d%%</string>
     <string name="title_battery_no_wake_on_charge">Don\'t wake screen on charge</string>
@@ -354,6 +367,8 @@
     <string name="action_custom">Custom…</string>
     <string name="action_custom_title">Custom duration (seconds)</string>
     <string name="action_custom_hint">e.g. 45</string>
+    <string name="action_timeout_min">%1$d min</string>
+    <string name="action_timeout_sec">%1$d s</string>
     <string name="action_set">Apply</string>
 
     <!-- Status & messages -->
@@ -594,7 +609,7 @@
     <string name="title_export_settings">Export settings</string>
     <string name="desc_export_settings">Writes the current settings to a JSON file you choose.</string>
     <string name="title_import_settings">Import settings</string>
-    <string name="desc_import_settings">Applies settings from a JSON file and marks a SystemUI restart as required.</string>
+    <string name="desc_import_settings">Applies settings from a JSON file, marks modified target apps for restart, and reloads the UI.</string>
     <string name="toast_settings_exported">Settings exported</string>
     <string name="toast_settings_imported">Settings imported</string>
     <string name="toast_settings_io_failed">Could not read or write the file</string>
@@ -636,14 +651,116 @@
     <string name="diag_hooks_unknown">unknown</string>
     <string name="diag_hooks_none">⚪ no hook records yet</string>
     <string name="diag_hooks_detail_title">Hook status (Settings.Global):</string>
-    <string name="diag_hooks_errors">%1$d error(s)</string>
+    <string name="diag_hooks_errors">Errors: %1$d</string>
     <string name="diag_hooks_last_update">Last update: %1$s</string>
     <string name="diag_hooks_last_error">Last error: %1$s</string>
     <string name="diag_scs_missing">SCS identity (Samsung Account via Notes): missing — open Notes and run a cloud summary, then check again</string>
     <string name="diag_scs_age">SCS identity (Samsung Account via Notes): captured %1$d min ago</string>
 
+    <!-- Soft reboot performance diagnostics & background errors -->
+    <string name="diag_perf_root_unavailable">⚪ root unavailable</string>
+    <string name="diag_perf_root_required">Root access is required to inspect performance HALs.</string>
+    <string name="diag_perf_no_hal_status">Could not read HAL process status.</string>
+    <string name="diag_perf_hal_stopped">stopped</string>
+    <string name="diag_perf_hal_stale">❌ STALE</string>
+    <string name="diag_perf_pid">PID %1$s</string>
+    <string name="diag_perf_freezer_unknown">unknown</string>
+    <string name="diag_perf_hyper_dead">DEAD</string>
+    <string name="diag_perf_hyper_alive">alive</string>
+    <string name="diag_perf_summary_ok">✅ %1$d/%2$d HALs OK · 0 dead HyPer locks</string>
+    <string name="diag_perf_summary_issues">⚠ %1$d stale HALs · %2$d dead HyPer locks</string>
+    <string name="diag_perf_zygote_header">zygote64 PID %1$s (start %2$s)</string>
+    <string name="diag_perf_hals_header">HALs (%1$d/%2$d OK):</string>
+    <string name="diag_perf_hyper_header">HyPer locks:</string>
+    <string name="diag_perf_cpu_header">CPU frequency caps:</string>
+    <string name="diag_perf_cpu_line">• %1$s: %2$s / max %3$s (hw %4$s)</string>
+    <string name="diag_perf_freezer_header">Cgroup freezers:</string>
+
+    <string name="model_dl_in_progress">Download already in progress</string>
+    <string name="model_dl_failed">Download failed</string>
+    <string name="model_dl_http_error">HTTP %1$d</string>
+    <string name="model_dl_unexpected_size">Unexpected size: %1$d</string>
+    <string name="model_dl_size_exceeded">Unexpected size: exceeds %1$d</string>
+    <string name="model_dl_incomplete">Incomplete download: %1$d/%2$d</string>
+    <string name="model_dl_sha_mismatch">SHA-256 mismatch</string>
+    <string name="model_dl_rename_failed">Cannot rename model file</string>
+    <string name="model_dl_ready">Model ready (%1$d bytes)</string>
+
+    <string name="update_err_disallowed_url">Disallowed update URL</string>
+    <string name="update_err_too_large">APK exceeds maximum allowed size</string>
+    <string name="update_err_no_sha256">Release asset has no SHA-256 digest</string>
+    <string name="update_err_sha_mismatch">APK SHA-256 does not match release asset</string>
+    <string name="update_err_unreadable">Candidate APK is not readable</string>
+    <string name="update_err_wrong_package">Candidate APK has a different package name</string>
+    <string name="update_err_not_newer">Candidate APK is not a newer version</string>
+    <string name="update_err_sig_mismatch">APK signature does not match installed app</string>
+    <string name="update_err_status">status %1$d</string>
+
+    <string name="ai_err_no_key">AI API key not configured</string>
+    <string name="ai_err_no_url">AI API URL not configured</string>
+    <string name="ai_err_invalid_model">Invalid model name</string>
+    <string name="ai_err_https_required">HTTPS required for non-local endpoint</string>
+    <string name="ai_err_empty_response">Empty API response</string>
+    <string name="ai_err_failed">Request failed: %1$s</string>
+
     <!-- About -->
     <string name="about_made_by">Made by FoxxoOwO ❤️</string>
     <string name="about_github_title">GitHub repository</string>
     <string name="about_github_url">https://github.com/FoxxoOwO/s23-ultimate</string>
+
+    <!-- Android Auto -->
+    <string name="sec_android_auto">Android Auto</string>
+    <string name="title_aa_allow_all_apps">Allow sideloaded apps</string>
+    <string name="desc_aa_allow_all_apps">Spoofs Google Play as the installer inside Android Auto (without hooking GMS) so sideloaded apps like Fermata Auto appear in the launcher. Restart Android Auto via Apply after changing.</string>
+    <string name="title_aa_unlock_keyboard">Unlock keyboard while driving</string>
+    <string name="desc_aa_unlock_keyboard">Clears NO_KEYBOARD restrictions and spoofs parked sensor state inside Android Auto so the on-screen QWERTY keyboard stays available. For passenger use only; restart Android Auto via Apply.</string>
+    <string name="title_aa_bypass_restrictions">Bypass tap limit &amp; speed locks</string>
+    <string name="desc_aa_bypass_restrictions">Removes distraction lockouts, scrolling/tap limits, and content caps inside Android Auto (without hooking GMS). For passenger use only; restart Android Auto via Apply.</string>
+
+    <!-- Gboard -->
+    <string name="sec_gboard">Gboard</string>
+    <string name="toast_gboard_flags_on">Gboard flags written, Gboard restarted</string>
+    <string name="toast_gboard_flags_off">Gboard flags removed, Gboard restarted</string>
+    <string name="title_gboard_writing_tools">AI Writing Tools &amp; Flow mode</string>
+    <string name="desc_gboard_writing_tools">Enables Gboard AI Writing Tools (proofread, rewrite, smart edit) and llm_pc flow-mode flags for all languages, writes opt-in preferences (requires Gboard in LSPosed scope), and restarts Gboard via root.</string>
+    <string name="title_gboard_amoled_dark">AMOLED dark keyboard</string>
+    <string name="desc_gboard_amoled_dark">Forces pure black (#000000) background on Gboard keyboard areas in dark mode. Requires Gboard in LSPosed scope.</string>
+    <string name="title_gboard_backup_restore">Backup &amp; Restore</string>
+    <string name="desc_gboard_backup_restore">Enables Gboard backup and restore flags for dictionary, settings, and themes via root and restarts Gboard.</string>
+    <string name="title_gboard_clean_clipboard_links">Clean clipboard links</string>
+    <string name="desc_gboard_clean_clipboard_links">Strips tracking parameters (utm_*, fbclid, gclid, igshid, and YouTube si) from URLs read from the clipboard in Gboard. Requires Gboard in LSPosed scope.</string>
+    <string name="title_gboard_emoji_palette_v2">Emoji Palette V2 &amp; size slider</string>
+    <string name="desc_gboard_emoji_palette_v2">Enables the redesigned emoji drawer, frequent/recent tab switch, and emoji scale slider via root and restarts Gboard.</string>
+    <string name="title_gboard_quick_magic_emoji">Quick, Magic &amp; GenAI Emoji</string>
+    <string name="desc_gboard_quick_magic_emoji">Enables fast-access emoji bar, Magic Emoji (emojify), and Emogen GenAI emoji maker flags via root and restarts Gboard.</string>
+    <string name="title_gboard_ocr">Scan text (Camera OCR)</string>
+    <string name="desc_gboard_ocr">Unlocks Gboard\'s camera OCR text scanner in the toolbar via root and restarts Gboard.</string>
+    <string name="title_gboard_extended_clipboard">Extended clipboard &amp; screenshot chips</string>
+    <string name="desc_gboard_extended_clipboard">Enables 20,000-char clipboard items, retention slider (1h, 24h, 7d, 30d, Never), and floating screenshot suggestion chips via root and restarts Gboard.</string>
+
+    <!-- Google Photos -->
+    <string name="sec_google_photos">Google Photos</string>
+    <string name="title_photos_pixel_xl_spoof">Spoof as Pixel XL</string>
+    <string name="desc_photos_pixel_xl_spoof">Spoofs Build properties and Pixel 1 system features inside Google Photos (without hooking GMS) for unlimited original-quality backup. Requires Google Photos in LSPosed scope; restart via Apply after changing.</string>
+
+    <!-- Google Maps -->
+    <string name="sec_google_maps">Google Maps</string>
+    <string name="title_maps_high_refresh_rate">120 Hz refresh rate</string>
+    <string name="desc_maps_high_refresh_rate">Lifts Maps\' 60 Hz window and surface cap so it can run at the display\'s full refresh rate (e.g. 120 Hz) while leaving 30 Hz power-saving caps alone. Requires Google Maps in LSPosed scope; restart via Apply.</string>
+    <string name="title_maps_black_theme">AMOLED black theme (surfaces)</string>
+    <string name="desc_maps_black_theme">Forces pure black (#000000) on window chrome, system bars, and dark neutral backgrounds in night mode. Full vector/tile remapping still requires Morphe Manager. Requires Google Maps in LSPosed scope.</string>
+    <string name="title_maps_remove_telemetry">Block Firebase telemetry</string>
+    <string name="desc_maps_remove_telemetry">Disables Firebase Analytics collection, event logging, and user properties at runtime inside Google Maps. Requires Google Maps in LSPosed scope; restart via Apply.</string>
+    <string name="title_maps_enable_speedometer">Enable speedometer &amp; speed limits</string>
+    <string name="desc_maps_enable_speedometer">Forces speedometer and speed limit flags on regardless of region restrictions (keeps metric units; does not force mph). Requires Google Maps in LSPosed scope; restart via Apply.</string>
+    <string name="title_maps_force_zoom_buttons">Force zoom buttons</string>
+    <string name="desc_maps_force_zoom_buttons">Adds floating +/− zoom buttons on the left edge of Google Maps (dispatching smooth pinch-zoom gestures) and forces built-in car zoom button flags on. Requires Google Maps in LSPosed scope.</string>
+    <string name="title_maps_hide_ads">Hide ads</string>
+    <string name="desc_maps_hide_ads">Blocks ad impression beacon URLs, collapses sponsored search/list rows, strips ListPromotedPinAds RPC, and blocks NavigationAdsLabelController. Requires Google Maps in LSPosed scope; restart via Apply.</string>
+    <string name="title_maps_power_saving_mode">Power saving mode (MinMode)</string>
+    <string name="desc_maps_power_saving_mode">Unlocks Pixel\'s built-in black-and-white minimal OLED navigation screen (MinMode) on Samsung S23 without Shizuku or Notification Listener, and adds a quick launch button during navigation. Keeps MinMode below 120 Hz. Requires Google Maps in LSPosed scope.</string>
+    <!-- Google Discover -->
+    <string name="sec_google_discover">Google Discover</string>
+    <string name="title_discover_hide_ads">Remove Discover ads</string>
+    <string name="desc_discover_hide_ads">Filters out sponsored and feedads slices from Google Discover before rendering (works in both the Google app and launcher -1 panel). Requires Google app (com.google.android.googlequicksearchbox) in LSPosed scope; restart via Apply.</string>
 </resources>

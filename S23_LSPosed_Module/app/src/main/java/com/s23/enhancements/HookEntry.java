@@ -6,6 +6,7 @@ import android.database.ContentObserver;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.hardware.camera2.CaptureRequest;
+import android.os.Binder;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Process;
@@ -115,9 +116,9 @@ public class HookEntry extends XposedModule {
     private volatile boolean mCamShutterMute = true;
     private volatile boolean mCam4k120SlowMo = true;
     private volatile boolean mCamFront4k60 = true;
-    private volatile boolean mCam24Fps = true;
-    private volatile boolean mCamUltraFlash = true;
-    private volatile boolean mCamZoomRocker = true;
+    private volatile boolean mCam24Fps = false;
+    private volatile boolean mCamUltraFlash = false;
+    private volatile boolean mCamZoomRocker = false;
     private volatile boolean mCamPro200Mp = false;
     private volatile boolean mCamMotionExtras = false;
     private final java.util.concurrent.atomic.AtomicBoolean mPro200MpLogged =
@@ -135,18 +136,51 @@ public class HookEntry extends XposedModule {
      */
     private static final String GLOBAL_PREFIX = "s23enh_";
 
-    private SharedPreferences mPrefs;
+    private volatile SharedPreferences mPrefs;
     private volatile Context mAppContext;
-    private Context mSystemContext;
-    // Cached Settings.Global mirror values, invalidated per key by ContentObserver.
-    private final java.util.concurrent.ConcurrentHashMap<String, Boolean> mPrefCache =
+    private volatile Context mSystemContext;
+    private static final Object ABSENT_SENTINEL = new Object();
+    // Cached Settings.Global mirror values (including ABSENT_SENTINEL for unset keys), invalidated by ContentObserver.
+    private final java.util.concurrent.ConcurrentHashMap<String, Object> mPrefCache =
             new java.util.concurrent.ConcurrentHashMap<>();
-    private final java.util.concurrent.ConcurrentHashMap<String, Integer> mIntCache =
+    private final java.util.concurrent.ConcurrentHashMap<String, Object> mIntCache =
             new java.util.concurrent.ConcurrentHashMap<>();
-    private final java.util.concurrent.ConcurrentHashMap<String, String> mStringCache =
+    private final java.util.concurrent.ConcurrentHashMap<String, Object> mStringCache =
             new java.util.concurrent.ConcurrentHashMap<>();
+    private final Object mObserverLock = new Object();
     private volatile boolean mObserverRegistered;
-    private String mProcessName;
+    private volatile String mProcessName;
+    private final java.util.Set<String> mInstalledHooks =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final java.util.concurrent.atomic.AtomicReference<XposedInterface.HookHandle> mLoadClassHookHandle =
+            new java.util.concurrent.atomic.AtomicReference<>();
+    private final java.util.List<XposedInterface.HookHandle> mPathClHookHandles =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    private static volatile Method sCurrentAppMethod;
+    private static volatile Method sCurrentActivityThreadMethod;
+    private static volatile Method sGetApplicationMethod;
+    private static volatile Method sGetSystemContextMethod;
+    private static final ThreadLocal<Boolean> sInCameraRequestBuild =
+            ThreadLocal.withInitial(() -> Boolean.FALSE);
+    private volatile java.util.Map<String, Object> mResolutionMap;
+
+    private static long clearIdentityIfSystemServer() {
+        return Process.myUid() == Process.SYSTEM_UID ? Binder.clearCallingIdentity() : -1L;
+    }
+
+    private static void restoreIdentityIfCleared(long token) {
+        if (token != -1L) {
+            Binder.restoreCallingIdentity(token);
+        }
+    }
+
+    private void clearPrefCaches() {
+        mPrefCache.clear();
+        mIntCache.clear();
+        mStringCache.clear();
+        mCamPrefsLoaded = false;
+    }
 
     void setAppContext(Context ctx) {
         if (ctx == null) return;
@@ -161,9 +195,12 @@ public class HookEntry extends XposedModule {
 
     boolean isPref(String key, boolean defVal) {
         String gkey = GLOBAL_PREFIX + key;
-        Boolean cached = mPrefCache.get(gkey);
-        if (cached != null) return cached;
+        Object cached = mPrefCache.get(gkey);
+        if (cached != null) {
+            return cached == ABSENT_SENTINEL ? readRemoteBoolPref(key, defVal) : (Boolean) cached;
+        }
         // 1) Settings.Global mirror written by the companion app (authoritative).
+        long token = clearIdentityIfSystemServer();
         try {
             Context ctx = systemContext();
             if (ctx != null) {
@@ -171,19 +208,23 @@ public class HookEntry extends XposedModule {
                 int v = Settings.Global.getInt(ctx.getContentResolver(), gkey, -1);
                 if (v >= 0) {
                     boolean b = v != 0;
-                    mPrefCache.put(gkey, b);
+                    if (mObserverRegistered) mPrefCache.put(gkey, b);
                     return b;
                 }
+                if (mObserverRegistered) mPrefCache.put(gkey, ABSENT_SENTINEL);
             }
         } catch (Throwable ignored) {
+        } finally {
+            restoreIdentityIfCleared(token);
         }
+        return readRemoteBoolPref(key, defVal);
+    }
 
-        // 2) Legacy LSPosed remote preferences (may be empty depending on the build).
+    private boolean readRemoteBoolPref(String key, boolean defVal) {
         if (mPrefs == null) {
             try {
                 mPrefs = getRemotePreferences("s23_preferences");
-            } catch (Throwable t) {
-                // Ignore fallback to defVal
+            } catch (Throwable ignored) {
             }
         }
         if (mPrefs != null) {
@@ -197,36 +238,54 @@ public class HookEntry extends XposedModule {
 
     int getIntPref(String key, int defVal) {
         String gkey = GLOBAL_PREFIX + key;
-        Integer cached = mIntCache.get(gkey);
-        if (cached != null) return cached;
+        Object cached = mIntCache.get(gkey);
+        if (cached != null) {
+            return cached == ABSENT_SENTINEL ? defVal : (Integer) cached;
+        }
+        long token = clearIdentityIfSystemServer();
         try {
             Context ctx = systemContext();
             if (ctx != null) {
                 ensurePrefObserver(ctx);
-                int v = Settings.Global.getInt(ctx.getContentResolver(), gkey, defVal);
-                mIntCache.put(gkey, v);
-                return v;
+                String raw = Settings.Global.getString(ctx.getContentResolver(), gkey);
+                if (raw != null) {
+                    try {
+                        int v = Integer.parseInt(raw.trim());
+                        if (mObserverRegistered) mIntCache.put(gkey, v);
+                        return v;
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+                if (mObserverRegistered) mIntCache.put(gkey, ABSENT_SENTINEL);
             }
         } catch (Throwable ignored) {
+        } finally {
+            restoreIdentityIfCleared(token);
         }
         return defVal;
     }
 
     String getStringPref(String key, String defVal) {
         String gkey = GLOBAL_PREFIX + key;
-        String cached = mStringCache.get(gkey);
-        if (cached != null) return cached;
+        Object cached = mStringCache.get(gkey);
+        if (cached != null) {
+            return cached == ABSENT_SENTINEL ? defVal : (String) cached;
+        }
+        long token = clearIdentityIfSystemServer();
         try {
             Context ctx = systemContext();
             if (ctx != null) {
                 ensurePrefObserver(ctx);
                 String v = Settings.Global.getString(ctx.getContentResolver(), gkey);
                 if (v != null) {
-                    mStringCache.put(gkey, v);
+                    if (mObserverRegistered) mStringCache.put(gkey, v);
                     return v;
                 }
+                if (mObserverRegistered) mStringCache.put(gkey, ABSENT_SENTINEL);
             }
         } catch (Throwable ignored) {
+        } finally {
+            restoreIdentityIfCleared(token);
         }
         return defVal;
     }
@@ -234,35 +293,40 @@ public class HookEntry extends XposedModule {
     /**
      * Register one ContentObserver on the Global settings URI table; on change, drop the cached
      * value for that key so the next read re-reads Settings. Best effort: if registration
-     * fails the caches simply never fill (reads still go to Settings every time only when
-     * the observer is absent — see {@link #ensurePrefObserver}).
+     * fails the caches stay empty until a real observer is registered.
      */
     private void ensurePrefObserver(Context ctx) {
-        if (mObserverRegistered) return;
-        try {
-            Uri uri = Settings.Global.CONTENT_URI;
-            ContentObserver obs = new ContentObserver(new Handler(Looper.getMainLooper())) {
-                @Override
-                public void onChange(boolean selfChange, Uri uri) {
-                    if (uri == null) return;
-                    String path = uri.getLastPathSegment();
-                    if (path != null) {
+        if (mObserverRegistered || ctx == null) return;
+        synchronized (mObserverLock) {
+            if (mObserverRegistered) return;
+            long token = clearIdentityIfSystemServer();
+            try {
+                Uri uri = Settings.Global.CONTENT_URI;
+                ContentObserver obs = new ContentObserver(diagHandler()) {
+                    @Override
+                    public void onChange(boolean selfChange, Uri changedUri) {
+                        if (changedUri == null) {
+                            clearPrefCaches();
+                            return;
+                        }
+                        String path = changedUri.getLastPathSegment();
+                        if (path == null || "global".equals(path)) {
+                            clearPrefCaches();
+                            return;
+                        }
                         mPrefCache.remove(path);
                         mIntCache.remove(path);
                         mStringCache.remove(path);
+                        mCamPrefsLoaded = false;
                     }
-                }
-            };
-            ctx.getContentResolver().registerContentObserver(uri, true, obs);
-            mObserverRegistered = true;
-        } catch (Throwable ignored) {
-            // Without an observer we must not cache; leave mObserverRegistered false so a
-            // later call with a working context can retry. Caches stay empty meanwhile
-            // only if no value was ever put — but a value put before a failed registration
-            // would never expire. To stay safe, clear caches on registration failure.
-            mPrefCache.clear();
-            mIntCache.clear();
-            mStringCache.clear();
+                };
+                ctx.getContentResolver().registerContentObserver(uri, true, obs);
+                mObserverRegistered = true;
+            } catch (Throwable ignored) {
+                clearPrefCaches();
+            } finally {
+                restoreIdentityIfCleared(token);
+            }
         }
     }
 
@@ -282,15 +346,23 @@ public class HookEntry extends XposedModule {
         return null;
     }
 
-    private String getStringPrefAppCtx(String key, String defVal) {
-        Context ctx = currentApp();
-        if (ctx != null) {
+    /** Shared reflection helper: walk superclasses, return accessible 0-arg method or null. */
+    static Method findMethod(Class<?> type, String name, Class<?>... params) {
+        if (type == null) return null;
+        Class<?> c = type;
+        while (c != null && c != Object.class) {
             try {
-                String v = Settings.Global.getString(ctx.getContentResolver(), GLOBAL_PREFIX + key);
-                if (v != null) return v;
-            } catch (Throwable ignored) {
+                Method m = c.getDeclaredMethod(name, params);
+                m.setAccessible(true);
+                return m;
+            } catch (NoSuchMethodException ignored) {
+                c = c.getSuperclass();
             }
         }
+        return null;
+    }
+
+    private String getStringPrefAppCtx(String key, String defVal) {
         return getStringPref(key, defVal);
     }
 
@@ -313,51 +385,85 @@ public class HookEntry extends XposedModule {
      * System context usable from any injected process, including before the app context
      * exists (onPackageReady runs before Application#onCreate).
      */
+    private static void ensureActivityThreadMethods() throws Exception {
+        if (sCurrentAppMethod != null) return;
+        Class<?> at = Class.forName("android.app.ActivityThread");
+        Method curApp = at.getMethod("currentApplication");
+        curApp.setAccessible(true);
+        Method curAt = at.getMethod("currentActivityThread");
+        curAt.setAccessible(true);
+        Method getApp = at.getMethod("getApplication");
+        getApp.setAccessible(true);
+        Method getSys = at.getDeclaredMethod("getSystemContext");
+        getSys.setAccessible(true);
+        sCurrentActivityThreadMethod = curAt;
+        sGetApplicationMethod = getApp;
+        sGetSystemContextMethod = getSys;
+        sCurrentAppMethod = curApp;
+    }
+
     private Context systemContext() {
-        // Framework contexts (getSystemContext) carry the "android" package identity, and in an app
-        // process Settings lookups through them throw "Package android does not belong to <uid>".
-        // So an app context always wins when one exists.
+        // An app context always wins over the "android" framework context so Settings
+        // lookups in non-system UIDs never throw "Package android does not belong to <uid>".
+        Context app = mAppContext;
+        if (app != null) return app;
         try {
-            Class<?> at = Class.forName("android.app.ActivityThread");
-            try {
-                Object app = at.getMethod("currentApplication").invoke(null);
-                if (app instanceof Context) {
-                    mAppContext = (Context) app;
-                    return mAppContext;
-                }
-            } catch (Throwable ignored) {
+            ensureActivityThreadMethods();
+            Object curApp = sCurrentAppMethod.invoke(null);
+            if (curApp instanceof Context) {
+                mAppContext = (Context) curApp;
+                return mAppContext;
             }
-            if (mAppContext != null) return mAppContext;
+            if (Process.myUid() != Process.SYSTEM_UID) {
+                Object thread = sCurrentActivityThreadMethod.invoke(null);
+                if (thread != null) {
+                    try {
+                        Object threadApp = sGetApplicationMethod.invoke(thread);
+                        if (threadApp instanceof Context) {
+                            mAppContext = (Context) threadApp;
+                            return mAppContext;
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+                return null;
+            }
             if (mSystemContext != null) return mSystemContext;
-            Object thread = at.getMethod("currentActivityThread").invoke(null);
+            Object thread = sCurrentActivityThreadMethod.invoke(null);
             if (thread == null) return null;
             try {
-                Object app = at.getMethod("getApplication").invoke(thread);
-                if (app instanceof Context) {
-                    mAppContext = (Context) app;
+                Object threadApp = sGetApplicationMethod.invoke(thread);
+                if (threadApp instanceof Context) {
+                    mAppContext = (Context) threadApp;
                     return mAppContext;
                 }
             } catch (Throwable ignored) {
             }
-            Method getSystemContext = at.getDeclaredMethod("getSystemContext");
-            getSystemContext.setAccessible(true);
-            mSystemContext = (Context) getSystemContext.invoke(thread);
+            mSystemContext = (Context) sGetSystemContextMethod.invoke(thread);
         } catch (Throwable ignored) {
         }
-        return mSystemContext != null ? mSystemContext : mAppContext;
+        return mAppContext != null ? mAppContext : mSystemContext;
     }
 
     void hookAllMethods(Class<?> clazz, String methodName, XposedInterface.Hooker hooker) {
-        if (clazz == null) return;
+        hookAllMethodsCount(clazz, methodName, hooker);
+    }
+
+    int hookAllMethodsCount(Class<?> clazz, String methodName, XposedInterface.Hooker hooker) {
+        if (clazz == null) return 0;
+        int count = 0;
         for (Method m : clazz.getDeclaredMethods()) {
+            if (m.isBridge() || m.isSynthetic()) continue;
             if (m.getName().equals(methodName)) {
                 try {
                     hook(m).intercept(hooker);
+                    count++;
                 } catch (Throwable t) {
                     Log.w(TAG, "Failed to hook method " + methodName + " on " + clazz.getName() + ": " + t.getMessage());
                 }
             }
         }
+        return count;
     }
 
     @Override
@@ -366,7 +472,16 @@ public class HookEntry extends XposedModule {
         Log.i(TAG, "=== onModuleLoaded: process=" + mProcessName + ", isSystemServer=" + param.isSystemServer() + " ===");
     }
 
-    private static final Handler sDiagHandler = new Handler(Looper.getMainLooper());
+    private volatile Handler mDiagHandler;
+
+    private Handler diagHandler() {
+        Handler h = mDiagHandler;
+        if (h == null) {
+            h = new Handler(Looper.getMainLooper());
+            mDiagHandler = h;
+        }
+        return h;
+    }
 
     /**
      * onPackageReady runs before ActivityThread.currentApplication() exists. Wait briefly for a
@@ -383,7 +498,8 @@ public class HookEntry extends XposedModule {
             action.accept(ctx);
             return;
         }
-        sDiagHandler.postDelayed(new Runnable() {
+        Handler h = diagHandler();
+        h.postDelayed(new Runnable() {
             int tries;
             @Override
             public void run() {
@@ -391,7 +507,7 @@ public class HookEntry extends XposedModule {
                 if (c != null) {
                     action.accept(c);
                 } else if (++tries < 10) {
-                    sDiagHandler.postDelayed(this, 500);
+                    h.postDelayed(this, 500);
                 }
             }
         }, 300L);
@@ -416,7 +532,8 @@ public class HookEntry extends XposedModule {
      * pending-zygote markers after any soft or full reboot. */
     private void publishSystemServerStartedAt() {
         final long startedAt = System.currentTimeMillis();
-        sDiagHandler.postDelayed(new Runnable() {
+        Handler h = diagHandler();
+        h.postDelayed(new Runnable() {
             int tries;
             @Override
             public void run() {
@@ -430,7 +547,7 @@ public class HookEntry extends XposedModule {
                 } catch (Throwable ignored) {
                 }
                 if (++tries < 15) {
-                    sDiagHandler.postDelayed(this, 2000L);
+                    h.postDelayed(this, 2000L);
                 }
             }
         }, 2000L);
@@ -449,7 +566,8 @@ public class HookEntry extends XposedModule {
             HookDiagnostics.reportError(ctx, subsystem, detail);
             return;
         }
-        sDiagHandler.postDelayed(new Runnable() {
+        Handler h = diagHandler();
+        h.postDelayed(new Runnable() {
             int tries;
             @Override
             public void run() {
@@ -457,7 +575,7 @@ public class HookEntry extends XposedModule {
                 if (c != null) {
                     HookDiagnostics.reportError(c, subsystem, detail);
                 } else if (++tries < 10) {
-                    sDiagHandler.postDelayed(this, 500);
+                    h.postDelayed(this, 500);
                 }
             }
         }, 300L);
@@ -510,103 +628,149 @@ public class HookEntry extends XposedModule {
             hookSystemProperties(cl);
 
             publishStartMarker(pkg);
-            // The Network mode entries live in the carrier feature file; mount the patch off-thread
-            // once an application context exists (Settings.Global reads fail before onCreate in non-system UIDs).
-            if ("com.android.settings".equals(pkg) || "com.android.phone".equals(pkg)
-                    || "com.samsung.android.app.telephonyui".equals(pkg)) {
-                withAppContext(ctx -> {
-                    if (isPref(PrefKeys.NETWORK_MODE_UNLOCK, false)) {
-                        BixbySummaryBridge.runAsync(CcFeatureUnlock::ensureMounted);
-                    }
-                });
-            }
             if ("com.sec.android.app.camera".equals(pkg)) {
-                hookCamera(cl);
-                hookCameraPro200Mp(cl);
-                hookCameraJpeg(cl);
-                hookCameraShutterSound(cl);
-                hookCameraPostProcessing(cl);
-                hookCameraSettingsToggle(cl);
-                LowBatteryLimitHook.installInCamera(this, cl);
-                reportHookStatus("camera", true);
+                if (mInstalledHooks.add("camera")) {
+                    hookCamera(cl);
+                    hookCameraPro200Mp(cl);
+                    hookCameraJpeg(cl);
+                    hookCameraShutterSound(cl);
+                    hookCameraPostProcessing(cl);
+                    hookCameraSettingsToggle(cl);
+                    LowBatteryLimitHook.installInCamera(this, cl);
+                    reportHookStatus("camera", true);
+                }
             } else if ("com.samsung.android.incallui".equals(pkg) ||
                        "com.samsung.android.dialer".equals(pkg) ||
                        "com.samsung.android.app.telephonyui".equals(pkg) ||
                        "com.android.phone".equals(pkg)) {
-                hookCallRecording(cl);
-                reportHookStatus("telephony", true);
+                // Call recording & network mode CSC overrides are handled by hookCscFeatures().
+                if (mInstalledHooks.add("telephony")) {
+                    reportHookStatus("telephony", true);
+                }
             } else if ("com.android.settings".equals(pkg)) {
-                hookSettings(cl);
-                AppInfoShareHook.install(this, cl);
-                AppLanguageHook.install(this, cl);
-                reportHookStatus("settings", true);
+                if (mInstalledHooks.add("settings")) {
+                    hookSettings(cl);
+                    AppInfoShareHook.install(this, cl);
+                    AppLanguageHook.install(this, cl);
+                    reportHookStatus("settings", true);
+                }
             } else if ("com.android.systemui".equals(pkg)) {
                 if (mProcessName == null || "com.android.systemui".equals(mProcessName)) {
-                    hookSystemUI(cl);
-                    StatusBarHeightHook.install(this, cl);
-                    StatusBarHeightHook.installLive(this, cl);
-                    AppLockHook.install(this, cl);
-                    PdBypassHook.install(this, cl);
-                    ShadeLagFixHook.install(this, cl);
-                    AodClockWeightHook.install(this, cl);
-                    ExtendedPowerMenuHook.install(this, cl);
-                    SoftRebootBiometricsHook.installInSystemUi(this, cl);
-                    reportHookStatus("systemui", true);
+                    if (mInstalledHooks.add("systemui")) {
+                        hookSystemUI(cl);
+                        StatusBarHeightHook.install(this, cl);
+                        StatusBarHeightHook.installLive(this, cl);
+                        AppLockHook.install(this, cl);
+                        PdBypassHook.install(this, cl);
+                        ShadeLagFixHook.install(this, cl);
+                        AodClockWeightHook.install(this, cl);
+                        ExtendedPowerMenuHook.install(this, cl);
+                        SoftRebootBiometricsHook.installInSystemUi(this, cl);
+                        reportHookStatus("systemui", true);
+                    }
                 } else {
                     Log.i(TAG, "Skipping SystemUI hooks in secondary process: " + mProcessName);
                 }
             } else if ("com.samsung.android.app.aodservice".equals(pkg)) {
-                hookLockscreenWidgets(cl, pkg);
-                ChargingInfoHooks.installInAod(this, cl);
-                AodClockWeightHook.install(this, cl);
-                reportHookStatus("aod", true);
+                if (mInstalledHooks.add("aodservice")) {
+                    hookLockscreenWidgets(cl, pkg);
+                    ChargingInfoHooks.installInAod(this, cl);
+                    AodClockWeightHook.install(this, cl);
+                    reportHookStatus("aod", true);
+                }
             } else if ("com.samsung.android.app.dressroom".equals(pkg)) {
-                hookLockscreenWidgets(cl, pkg);
-                reportHookStatus("aod", true);
+                if (mInstalledHooks.add("dressroom")) {
+                    hookLockscreenWidgets(cl, pkg);
+                    reportHookStatus("aod", true);
+                }
             } else if ("com.sec.android.app.launcher".equals(pkg)) {
-                RecentsMenuHooks.install(this, cl, pkg);
-                LauncherShareHook.install(this, cl);
-                LauncherAppLockHook.install(this, cl);
-                reportHookStatus("recents", true);
+                if (mInstalledHooks.add("launcher")) {
+                    RecentsMenuHooks.install(this, cl, pkg);
+                    LauncherShareHook.install(this, cl);
+                    LauncherAppLockHook.install(this, cl);
+                    reportHookStatus("recents", true);
+                }
             } else if ("com.android.settings.intelligence".equals(pkg)) {
-                SettingsSearchAiBridge.install(this, cl);
-                reportHookStatus("settings_search", true);
+                if (mInstalledHooks.add("settings_search")) {
+                    SettingsSearchAiBridge.install(this, cl);
+                    reportHookStatus("settings_search", true);
+                }
             } else if ("com.samsung.android.lool".equals(pkg)) {
-                hookAutoMemoryCleaning(cl);
-                reportHookStatus("lool_autoclean", true);
-            } else if ("com.samsung.android.bixby.agent".equals(pkg)) {
-                BixbySummaryBridge.install(this, cl);
-                reportHookStatus("bixby_agent", true);
+                if (mInstalledHooks.add("lool")) {
+                    hookAutoMemoryCleaning(cl);
+                    reportHookStatus("lool_autoclean", true);
+                }
             } else if ("com.samsung.android.app.notes".equals(pkg)) {
-                NotesMyFilesBridge.installNotes(this, cl);
+                if (mInstalledHooks.add("notes")) {
+                    NotesMyFilesBridge.installNotes(this, cl);
+                    reportHookStatus("notes", true);
+                }
             } else if ("com.sec.android.app.myfiles".equals(pkg)) {
-                NotesMyFilesBridge.installMyFiles(this, cl);
+                if (mInstalledHooks.add("myfiles")) {
+                    NotesMyFilesBridge.installMyFiles(this, cl);
+                    reportHookStatus("myfiles", true);
+                }
             } else if ("com.sec.android.app.samsungapps".equals(pkg)) {
-                hookGalaxyStore(cl);
-                hookStoreAutoUpdateBlocker(cl, pkg);
-                reportHookStatus("galaxystore", true);
+                if (mInstalledHooks.add("galaxystore")) {
+                    hookGalaxyStore(cl);
+                    hookStoreAutoUpdateBlocker(cl, pkg);
+                    reportHookStatus("galaxystore", true);
+                }
             } else if ("com.android.vending".equals(pkg)) {
-                hookStoreAutoUpdateBlocker(cl, pkg);
-                reportHookStatus("playstore", true);
+                if (mInstalledHooks.add("playstore")) {
+                    hookStoreAutoUpdateBlocker(cl, pkg);
+                    reportHookStatus("playstore", true);
+                }
             } else if ("com.android.server.telecom".equals(pkg)) {
                 hookTelecomThirdPartyCallLogs(cl, false);
                 reportHookStatus("telecom", true);
             } else if ("com.samsung.android.app.sharelive".equals(pkg)) {
-                hookQuickShareTapToShare(cl);
-                reportHookStatus("quickshare", true);
+                if (mInstalledHooks.add("quickshare")) {
+                    hookQuickShareTapToShare(cl);
+                    reportHookStatus("quickshare", true);
+                }
             } else if ("com.samsung.android.da.daagent".equals(pkg)) {
-                DualMessengerHook.installInDaAgent(this, cl);
-                reportHookStatus("daagent", true);
+                if (mInstalledHooks.add("daagent")) {
+                    DualMessengerHook.installInDaAgent(this, cl);
+                    reportHookStatus("daagent", true);
+                }
             } else if ("com.google.android.gms".equals(pkg)) {
                 if (mProcessName == null || "com.google.android.gms".equals(mProcessName)) {
-                    hookGmsGestureExchange(cl);
-                    reportHookStatus("gms_gestureexchange", true);
+                    if (mInstalledHooks.add("gms")) {
+                        hookGmsGestureExchange(cl);
+                        reportHookStatus("gms_gestureexchange", true);
+                    }
                 }
             } else if (SamsungWalletCscHook.isTargetPackage(pkg)) {
-                SamsungWalletCscHook.install(this, cl, pkg);
+                if (mInstalledHooks.add("wallet:" + pkg)) {
+                    SamsungWalletCscHook.install(this, cl, pkg);
+                    reportHookStatus("wallet", true);
+                }
             } else if (OneHandedModeHook.isTargetPackage(pkg)) {
-                if (OneHandedModeHook.install(this, cl)) {
+                if (mInstalledHooks.add("onehand") && OneHandedModeHook.install(this, cl)) {
                     reportHookStatus("onehand", true);
+                }
+            } else if (AndroidAutoPolicy.isTargetPackage(pkg)) {
+                String procKey = mProcessName != null ? mProcessName : pkg;
+                if (mInstalledHooks.add("android_auto:" + procKey)
+                        && AndroidAutoHooks.install(this, cl, procKey)) {
+                    reportHookStatus("android_auto", true);
+                }
+            } else if (GboardHooks.isTargetPackage(pkg)) {
+                if (mInstalledHooks.add("gboard") && GboardHooks.install(this, cl)) {
+                    reportHookStatus("gboard", true);
+                }
+            } else if (GooglePhotosSpoofHook.isTargetPackage(pkg)) {
+                if (mInstalledHooks.add("photos") && GooglePhotosSpoofHook.install(this, cl)) {
+                    reportHookStatus("photos", true);
+                }
+            } else if (GoogleMapsHooks.isTargetPackage(pkg)) {
+                if (mInstalledHooks.add("maps") && GoogleMapsHooks.install(this, cl)) {
+                    reportHookStatus("maps", true);
+                }
+            } else if (DiscoverAdsHook.isTargetPackage(pkg)) {
+                if (mInstalledHooks.add("discover") && DiscoverAdsHook.install(this, cl, mProcessName)) {
+                    reportHookStatus("discover", true);
                 }
             }
         } catch (Throwable t) {
@@ -720,7 +884,6 @@ public class HookEntry extends XposedModule {
     private Boolean forcedBooleanTag(String tag) {
         reloadCamPrefs();
         if (tag == null) return null;
-        if ("SUPPORT_THERMISTOR_TEMPERATURE".equals(tag)) return Boolean.FALSE;
         if (mCamLogVideo) {
             for (String t : CAM_LOG_VIDEO_TAGS) {
                 if (t.equals(tag)) return Boolean.TRUE;
@@ -777,23 +940,28 @@ public class HookEntry extends XposedModule {
             Class<?> resCls = cl.loadClass("com.sec.android.app.camera.interfaces.Resolution");
             hookAllMethods(resCls, "getResolution", chain -> {
                 Object arg = chain.getArgs().isEmpty() ? null : chain.getArg(0);
-                if (arg instanceof String) {
-                    String s = (String) arg;
-                    if (s.startsWith("RESOLUTION_")) {
-                        s = s.substring(11).toLowerCase(Locale.ROOT);
-                    }
+                if (arg instanceof String && ((String) arg).startsWith("RESOLUTION_")) {
+                    String s = ((String) arg).substring(11).toLowerCase(Locale.ROOT);
                     try {
-                        Method valuesMethod = resCls.getMethod("values");
-                        Method getStringMethod = resCls.getMethod("getString");
-                        Object[] values = (Object[]) valuesMethod.invoke(null);
-                        if (values != null) {
-                            for (Object r : values) {
-                                String str = (String) getStringMethod.invoke(r);
-                                if (s.equalsIgnoreCase(str)) {
-                                    return r;
+                        java.util.Map<String, Object> map = mResolutionMap;
+                        if (map == null) {
+                            Method valuesMethod = resCls.getMethod("values");
+                            Method getStringMethod = resCls.getMethod("getString");
+                            Object[] values = (Object[]) valuesMethod.invoke(null);
+                            java.util.HashMap<String, Object> built = new java.util.HashMap<>();
+                            if (values != null) {
+                                for (Object r : values) {
+                                    String str = (String) getStringMethod.invoke(r);
+                                    if (str != null) {
+                                        built.put(str.toLowerCase(Locale.ROOT), r);
+                                    }
                                 }
                             }
+                            mResolutionMap = built;
+                            map = built;
                         }
+                        Object hit = map.get(s);
+                        if (hit != null) return hit;
                     } catch (Throwable ignored) {}
                 }
                 return chain.proceed();
@@ -1092,12 +1260,16 @@ public class HookEntry extends XposedModule {
             hookAllMethods(crbCls, "build", chain -> {
                 reloadCamPrefs();
                 if (mCamLenses) {
+                    sInCameraRequestBuild.set(Boolean.TRUE);
                     try {
                         CaptureRequest.Builder b = (CaptureRequest.Builder) chain.getThisObject();
                         b.set(KEY_DUAL_CAMERA_DISABLE, Boolean.TRUE);
                         Long curPolicy = b.get(KEY_SPECIAL_IMAGE_QUALITY_POLICY);
                         b.set(KEY_SPECIAL_IMAGE_QUALITY_POLICY, (curPolicy != null ? curPolicy : 0L) | 2L);
-                    } catch (Throwable ignored) {}
+                    } catch (Throwable ignored) {
+                    } finally {
+                        sInCameraRequestBuild.set(Boolean.FALSE);
+                    }
                 }
                 return chain.proceed();
             });
@@ -1108,8 +1280,11 @@ public class HookEntry extends XposedModule {
 
         try {
             hookAllMethods(CaptureRequest.Builder.class, "set", chain -> {
+                if (Boolean.TRUE.equals(sInCameraRequestBuild.get())) {
+                    return chain.proceed();
+                }
                 reloadCamPrefs();
-                Object key = chain.getArg(0);
+                Object key = chain.getArgs().isEmpty() ? null : chain.getArg(0);
                 if (key instanceof CaptureRequest.Key) {
                     String name = ((CaptureRequest.Key<?>) key).getName();
                     if (mCamLenses && "samsung.android.control.dualCameraDisable".equals(name)) {
@@ -1155,22 +1330,14 @@ public class HookEntry extends XposedModule {
      * "android" package, so reading Settings through it throws SecurityException in app processes.
      */
     private boolean isPrefAppCtx(String key, boolean defVal) {
-        Context ctx = currentApp();
-        if (ctx != null) {
-            try {
-                int v = Settings.Global.getInt(ctx.getContentResolver(), GLOBAL_PREFIX + key, -1);
-                if (v >= 0) return v != 0;
-            } catch (Throwable ignored) {
-            }
-        }
         return isPref(key, defVal);
     }
 
     /** Application object of the hooked process, or null outside an app process. */
     private static Context currentApp() {
         try {
-            Object app = Class.forName("android.app.ActivityThread")
-                    .getMethod("currentApplication").invoke(null);
+            ensureActivityThreadMethods();
+            Object app = sCurrentAppMethod.invoke(null);
             if (app instanceof Context) return (Context) app;
         } catch (Throwable ignored) {
         }
@@ -1385,7 +1552,11 @@ public class HookEntry extends XposedModule {
                 .invoke(pref, java.lang.reflect.Proxy.newProxyInstance(cl,
                         new Class<?>[]{cl.loadClass("androidx.preference.Preference$OnPreferenceClickListener")},
                         (proxy, method, args) -> {
-                            if (!"onPreferenceClick".equals(method.getName())) return false;
+                            String mName = method.getName();
+                            if ("equals".equals(mName)) return proxy == (args != null && args.length > 0 ? args[0] : null);
+                            if ("hashCode".equals(mName)) return System.identityHashCode(proxy);
+                            if ("toString".equals(mName)) return "S23CamSkipPrefClick";
+                            if (!"onPreferenceClick".equals(mName)) return false;
                             boolean next = !isSkipPostProcEnabled();
                             cameraPrefs(appCtx).edit().putBoolean(CAM_UI_PREF_KEY, next).apply();
                             Class<?> switchCls = cl.loadClass("androidx.preference.TwoStatePreference");
@@ -1488,6 +1659,7 @@ public class HookEntry extends XposedModule {
      * System Properties hooks (telemetry disable, 100% JPEG quality)
      */
     private void hookSystemProperties(ClassLoader cl) {
+        if (!mInstalledHooks.add("sysprops")) return;
         try {
             Class<?> spCls = cl.loadClass("android.os.SystemProperties");
             hookAllMethods(spCls, "get", chain -> {
@@ -1534,62 +1706,44 @@ public class HookEntry extends XposedModule {
         } catch (Throwable ignored) {}
     }
 
-    /**
-     * Native Call Recording hook
-     */
-    private void hookCallRecording(ClassLoader cl) {
+    private void hookAutoMemoryCleaning(ClassLoader cl) {
         try {
-            Class<?> cscClass = cl.loadClass("com.samsung.android.feature.SemCscFeature");
-            hookAllMethods(cscClass, "getString", chain -> {
-                if ("CscFeature_VoiceCall_ConfigRecording".equals(chain.getArg(0))) {
-                    if (isPref(PrefKeys.TELEPHONY_CALL_RECORDING, true)) {
-                        return "RecordingAllowed";
-                    }
+            Class<?> repoCls = cl.loadClass("ki.b");
+            for (Method m : repoCls.getDeclaredMethods()) {
+                if (m.isBridge() || m.isSynthetic()) continue;
+                if ("c".equals(m.getName()) && m.getParameterCount() == 0
+                        && (m.getReturnType() == boolean.class || m.getReturnType() == Boolean.class)) {
+                    hook(m).intercept(chain -> {
+                        if (isPref(PrefKeys.SYSTEM_DISABLE_AUTO_MEMORY_CLEANING, false)) {
+                            logAutoCleanBlocked();
+                            return false;
+                        }
+                        return chain.proceed();
+                    });
+                } else if ("e".equals(m.getName()) && m.getParameterCount() == 0
+                        && m.getReturnType() == void.class) {
+                    hook(m).intercept(chain -> {
+                        if (isPref(PrefKeys.SYSTEM_DISABLE_AUTO_MEMORY_CLEANING, false)) {
+                            logAutoCleanBlocked();
+                            return null;
+                        }
+                        return chain.proceed();
+                    });
                 }
-                return chain.proceed();
-            });
-            Log.i(TAG, "Hooked SemCscFeature for Call Recording");
+            }
+            Log.i(TAG, "Hooked ki.b auto-clean gates");
         } catch (Throwable ignored) {}
     }
 
     private void logAutoCleanBlocked() {
-        if (!sAutoCleanLogged) {
-            sAutoCleanLogged = true;
-            Log.i(TAG, "Auto memory cleaning disabled (Device care gate forced off)");
-        }
-    }
-
-    /**
-     * Device care (lool) auto-optimization advanced cleanup: ki.b is AutoOptimizationRepo.
-     * c() is the enabled check (also drives the settings switch state), e() is the executor
-     * the scheduled AutoOptimizationService runs. Forcing both off stops background memory
-     * cleaning; manual clean-now paths do not go through e().
-     */
-    private void hookAutoMemoryCleaning(ClassLoader cl) {
-        try {
-            Class<?> repoCls = cl.loadClass("ki.b");
-            hookAllMethods(repoCls, "c", chain -> {
-                if (isPref(PrefKeys.SYSTEM_DISABLE_AUTO_MEMORY_CLEANING, false)) {
-                    logAutoCleanBlocked();
-                    return false;
-                }
-                return chain.proceed();
-            });
-            hookAllMethods(repoCls, "e", chain -> {
-                if (isPref(PrefKeys.SYSTEM_DISABLE_AUTO_MEMORY_CLEANING, false)) {
-                    logAutoCleanBlocked();
-                    return null;
-                }
-                return chain.proceed();
-            });
-            Log.i(TAG, "Hooked ki.b auto-clean gates");
-        } catch (Throwable ignored) {}
+        Log.i(TAG, "Blocked lool auto-memory-cleaning");
     }
 
     /**
      * Floating feature hook for EAD (Adaptive Color Tone / eyes comfort)
      */
     private void hookFloatingFeatures(ClassLoader cl) {
+        if (!mInstalledHooks.add("ff")) return;
         try {
             Class<?> ffCls = cl.loadClass("com.samsung.android.feature.SemFloatingFeature");
             hookAllMethods(ffCls, "getBoolean", chain -> {
@@ -1631,6 +1785,7 @@ public class HookEntry extends XposedModule {
      * CSC Features hook
      */
     private void hookCscFeatures(ClassLoader cl) {
+        if (!mInstalledHooks.add("csc")) return;
         try {
             Class<?> cscCls = cl.loadClass("com.samsung.android.feature.SemCscFeature");
             hookAllMethods(cscCls, "getString", chain -> {
@@ -1672,15 +1827,13 @@ public class HookEntry extends XposedModule {
      * the rows are still listed, which is what "as on newer models" means visually.
      */
     private void hookBatteryInfo(ClassLoader cl) {
-        if (!isPref(PREF_BATTERY_INFO, true)) {
-            return;
-        }
         // 1. The single gate used by every regulatory controller.
         try {
             Class<?> utils = cl.loadClass(
                     "com.samsung.android.settings.deviceinfo.batteryinfo.BatteryInfoUtils");
-            hookAllMethods(utils, "isAvailableBatteryRegulatory", chain -> true);
-            Log.i(TAG, "Battery info: isAvailableBatteryRegulatory() -> true");
+            hookAllMethods(utils, "isAvailableBatteryRegulatory", chain ->
+                    isPref(PREF_BATTERY_INFO, true) ? Boolean.TRUE : chain.proceed());
+            Log.i(TAG, "Battery info: hooked isAvailableBatteryRegulatory()");
         } catch (Throwable t) {
             Log.w(TAG, "Battery info: BatteryInfoUtils not found: " + t.getMessage());
         }
@@ -1700,8 +1853,10 @@ public class HookEntry extends XposedModule {
         for (String name : classes) {
             try {
                 Class<?> cls = cl.loadClass(name);
-                hookAllMethods(cls, "getAvailabilityStatus", chain -> 0);
-                hookAllMethods(cls, "supportBatteryCapacity", chain -> true);
+                hookAllMethods(cls, "getAvailabilityStatus", chain ->
+                        isPref(PREF_BATTERY_INFO, true) ? 0 : chain.proceed());
+                hookAllMethods(cls, "supportBatteryCapacity", chain ->
+                        isPref(PREF_BATTERY_INFO, true) ? Boolean.TRUE : chain.proceed());
                 hooked++;
             } catch (Throwable ignored) {
             }
@@ -1931,8 +2086,9 @@ public class HookEntry extends XposedModule {
         Class<?> displayUtils = cl.loadClass("com.samsung.android.settings.display.SecDisplayUtils");
         hookAllMethods(displayUtils, "getScreenTimeoutEntryandValue", chain -> {
             if (!isPref(PrefKeys.DISPLAY_SCREEN_TIMEOUT, true)) return chain.proceed();
-            CharSequence[] original = (CharSequence[]) chain.proceed();
-            if (original == null) return null;
+            Object rawRes = chain.proceed();
+            if (!(rawRes instanceof CharSequence[])) return rawRes;
+            CharSequence[] original = (CharSequence[]) rawRes;
 
             try {
                 int type = ((Number) chain.getArg(2)).intValue();
@@ -2315,7 +2471,11 @@ public class HookEntry extends XposedModule {
                                         cl,
                                         new Class<?>[]{listenerCls},
                                         (pObj, method, args) -> {
-                                            if ("onPreferenceClick".equals(method.getName())) {
+                                            String mName = method.getName();
+                                            if ("equals".equals(mName)) return pObj == (args != null && args.length > 0 ? args[0] : null);
+                                            if ("hashCode".equals(mName)) return System.identityHashCode(pObj);
+                                            if ("toString".equals(mName)) return "S23AppInfoPkgCopy";
+                                            if ("onPreferenceClick".equals(mName)) {
                                                 try {
                                                     android.content.ClipboardManager cm =
                                                             (android.content.ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
@@ -2510,47 +2670,66 @@ public class HookEntry extends XposedModule {
                             }
 
                             if (switchWidget != null) {
+                                final boolean[] syncing = new boolean[]{false};
                                 int curVal = Settings.System.getInt(ctx.getContentResolver(), "display_outdoor_mode", 0);
+                                syncing[0] = true;
                                 switchWidget.setChecked(curVal == 1);
+                                syncing[0] = false;
 
                                 switchWidget.setOnCheckedChangeListener((btn, isChecked) -> {
+                                    if (syncing[0]) return;
                                     Settings.System.putInt(ctx.getContentResolver(), "display_outdoor_mode", isChecked ? 1 : 0);
                                 });
 
                                 switchPref.setOnClickListener(v -> switchWidget.toggle());
 
-                                // Keep switch state synced with Settings.System
-                                final android.database.ContentObserver observer = new android.database.ContentObserver(new android.os.Handler(android.os.Looper.getMainLooper())) {
+                                // Keep switch state synced with Settings.System only while attached
+                                // (re-registered on every attach because BrightnessDetailAdapter reuses convertView).
+                                final Context appCtx = ctx.getApplicationContext() != null
+                                        ? ctx.getApplicationContext() : ctx;
+                                final android.database.ContentObserver observer = new android.database.ContentObserver(diagHandler()) {
                                     @Override
                                     public void onChange(boolean selfChange) {
                                         try {
-                                            int updated = Settings.System.getInt(ctx.getContentResolver(), "display_outdoor_mode", 0);
-                                            if (switchWidget.isChecked() != (updated == 1)) {
-                                                switchWidget.setChecked(updated == 1);
+                                            int updated = Settings.System.getInt(appCtx.getContentResolver(), "display_outdoor_mode", 0);
+                                            boolean want = updated == 1;
+                                            if (switchWidget.isChecked() != want) {
+                                                syncing[0] = true;
+                                                switchWidget.setChecked(want);
+                                                syncing[0] = false;
                                             }
                                         } catch (Throwable ignored) {}
                                     }
                                 };
-                                try {
-                                    ctx.getContentResolver().registerContentObserver(
-                                        Settings.System.getUriFor("display_outdoor_mode"),
-                                        false,
-                                        observer
-                                    );
-                                    switchPref.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-                                        @Override
-                                        public void onViewAttachedToWindow(View v) {}
+                                final boolean[] registered = new boolean[]{false};
+                                switchPref.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                                    @Override
+                                    public void onViewAttachedToWindow(View v) {
+                                        try {
+                                            int updated = Settings.System.getInt(appCtx.getContentResolver(), "display_outdoor_mode", 0);
+                                            syncing[0] = true;
+                                            switchWidget.setChecked(updated == 1);
+                                            syncing[0] = false;
+                                            if (!registered[0]) {
+                                                appCtx.getContentResolver().registerContentObserver(
+                                                        Settings.System.getUriFor("display_outdoor_mode"),
+                                                        false,
+                                                        observer);
+                                                registered[0] = true;
+                                            }
+                                        } catch (Throwable ignored) {}
+                                    }
 
-                                        @Override
-                                        public void onViewDetachedFromWindow(View v) {
+                                    @Override
+                                    public void onViewDetachedFromWindow(View v) {
+                                        if (registered[0]) {
                                             try {
-                                                ctx.getContentResolver().unregisterContentObserver(observer);
+                                                appCtx.getContentResolver().unregisterContentObserver(observer);
                                             } catch (Throwable ignored) {}
+                                            registered[0] = false;
                                         }
-                                    });
-                                } catch (Throwable t) {
-                                    Log.w(TAG, "Failed to register ContentObserver for outdoor mode", t);
-                                }
+                                    }
+                                });
                             }
                             Log.i(TAG, "Successfully injected Outdoor Mode switch into BrightnessDetailView");
                         }
@@ -2583,31 +2762,35 @@ public class HookEntry extends XposedModule {
         }
 
         if ("com.android.systemui".equals(pkg) || "com.samsung.android.app.dressroom".equals(pkg)) {
+            if (mComplicationHooked) return;
             try {
-                hookConstructors(dalvik.system.PathClassLoader.class, chain -> {
-                    Object res = chain.proceed();
-                    Object thisObj = chain.getThisObject();
-                    if (thisObj instanceof ClassLoader) {
-                        String arg0 = (!chain.getArgs().isEmpty() && chain.getArg(0) instanceof String)
-                                ? (String) chain.getArg(0) : "";
-                        String desc = thisObj.toString();
-                        if (arg0.contains("aodservice") || (desc != null && desc.contains("aodservice"))) {
-                            try {
-                                Class<?> cls = ((ClassLoader) thisObj).loadClass(COMPLICATION_SIZE_MANAGER_CLASS);
-                                hookComplicationSizeManager(cls, pkg + ":pathcl");
-                            } catch (Throwable ignored) {
+                for (Constructor<?> ctor : dalvik.system.PathClassLoader.class.getDeclaredConstructors()) {
+                    mPathClHookHandles.add(hook(ctor).intercept(chain -> {
+                        if (mComplicationHooked) return chain.proceed();
+                        Object res = chain.proceed();
+                        Object thisObj = chain.getThisObject();
+                        if (thisObj instanceof ClassLoader) {
+                            String arg0 = (!chain.getArgs().isEmpty() && chain.getArg(0) instanceof String)
+                                    ? (String) chain.getArg(0) : "";
+                            String desc = thisObj.toString();
+                            if (arg0.contains("aodservice") || (desc != null && desc.contains("aodservice"))) {
+                                try {
+                                    Class<?> cls = ((ClassLoader) thisObj).loadClass(COMPLICATION_SIZE_MANAGER_CLASS);
+                                    hookComplicationSizeManager(cls, pkg + ":pathcl");
+                                } catch (Throwable ignored) {
+                                }
                             }
                         }
-                    }
-                    return res;
-                });
+                        return res;
+                    }));
+                }
             } catch (Throwable t) {
                 Log.w(TAG, "Failed to hook PathClassLoader ctors in " + pkg + ": " + t.getMessage());
             }
 
             try {
                 Method loadClassMethod = ClassLoader.class.getDeclaredMethod("loadClass", String.class, boolean.class);
-                hook(loadClassMethod).intercept(chain -> {
+                mLoadClassHookHandle.set(hook(loadClassMethod).intercept(chain -> {
                     if (mComplicationHooked) return chain.proceed();
                     Object res = chain.proceed();
                     if (!chain.getArgs().isEmpty()
@@ -2616,7 +2799,7 @@ public class HookEntry extends XposedModule {
                         hookComplicationSizeManager((Class<?>) res, pkg + ":loadClass");
                     }
                     return res;
-                });
+                }));
             } catch (Throwable t) {
                 Log.w(TAG, "Failed to hook ClassLoader.loadClass in " + pkg + ": " + t.getMessage());
             }
@@ -2629,6 +2812,14 @@ public class HookEntry extends XposedModule {
             if (!mHookedComplicationManagers.add(cls)) return;
         }
         mComplicationHooked = true;
+        XposedInterface.HookHandle lc = mLoadClassHookHandle.getAndSet(null);
+        if (lc != null) {
+            try { lc.unhook(); } catch (Throwable ignored) {}
+        }
+        for (XposedInterface.HookHandle h : mPathClHookHandles) {
+            try { h.unhook(); } catch (Throwable ignored) {}
+        }
+        mPathClHookHandles.clear();
         hookAllMethods(cls, "getRow", chain -> {
             Object orig = chain.proceed();
             if (orig instanceof Integer && ((Integer) orig) == 1) {
@@ -2791,7 +2982,13 @@ public class HookEntry extends XposedModule {
                         String installerPkg = installerObj instanceof String ? (String) installerObj : null;
                         String targetPkg = extractSessionPackageName(paramsObj);
                         String csv = getStringPref(AutoUpdateBlockPolicy.PREF_PACKAGES, "");
-                        boolean fg = isAppInForeground(systemContext(), installerPkg);
+                        long token = clearIdentityIfSystemServer();
+                        boolean fg;
+                        try {
+                            fg = isAppInForeground(systemContext(), installerPkg);
+                        } finally {
+                            restoreIdentityIfCleared(token);
+                        }
                         if (AutoUpdateBlockPolicy.shouldBlock(true, csv, installerPkg, targetPkg, fg)) {
                             Log.i(TAG, "System-server blocked background auto-update for "
                                     + targetPkg + " from " + installerPkg);
@@ -2803,9 +3000,85 @@ public class HookEntry extends XposedModule {
                 hooked++;
             }
             Log.i(TAG, "Hooked " + hooked + " PackageInstallerService#createSession methods");
+
+            // Also intercept PackageInstallerSession#commit so sessions created with null
+            // appPackageName (resolved only from APK during commit) cannot bypass blocking.
+            try {
+                Class<?> sessionCls = cl.loadClass("com.android.server.pm.PackageInstallerSession");
+                hookAllMethods(sessionCls, "commit", chain -> {
+                    if (isPref(AutoUpdateBlockPolicy.PREF_ENABLED, false)) {
+                        Object session = chain.getThisObject();
+                        if (session != null) {
+                            String installerPkg = readInstallerPkg(session);
+                            String targetPkg = readSessionPackageName(session);
+                            String csv = getStringPref(AutoUpdateBlockPolicy.PREF_PACKAGES, "");
+                            long token = clearIdentityIfSystemServer();
+                            boolean fg;
+                            try {
+                                fg = isAppInForeground(systemContext(), installerPkg);
+                            } finally {
+                                restoreIdentityIfCleared(token);
+                            }
+                            if (AutoUpdateBlockPolicy.shouldBlock(true, csv, installerPkg, targetPkg, fg)) {
+                                Log.i(TAG, "System-server blocked background commit for "
+                                        + targetPkg + " from " + installerPkg);
+                                throw new SecurityException("Auto-update blocked by S23 Enhancer for " + targetPkg);
+                            }
+                        }
+                    }
+                    return chain.proceed();
+                });
+            } catch (Throwable t) {
+                Log.w(TAG, "Failed to hook PackageInstallerSession#commit: " + t.getMessage());
+            }
         } catch (Throwable t) {
             Log.w(TAG, "Failed to hook PackageInstallerService#createSession: " + t.getMessage());
         }
+    }
+
+    private static String readInstallerPkg(Object session) {
+        try {
+            Method getInstallSource = findMethod(session.getClass(), "getInstallSource");
+            if (getInstallSource != null) {
+                Object src = getInstallSource.invoke(session);
+                if (src != null) {
+                    Field f = findField(src.getClass(), "mInstallerPackageName");
+                    if (f != null) {
+                        Object v = f.get(src);
+                        if (v instanceof String) return (String) v;
+                    }
+                }
+            }
+            Field f = findField(session.getClass(), "mInstallSource");
+            if (f != null) {
+                Object src = f.get(session);
+                if (src != null) {
+                    Field pf = findField(src.getClass(), "mInstallerPackageName");
+                    if (pf != null) {
+                        Object v = pf.get(src);
+                        if (v instanceof String) return (String) v;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static String readSessionPackageName(Object session) {
+        try {
+            Field f = findField(session.getClass(), "mPackageName");
+            if (f != null) {
+                Object v = f.get(session);
+                if (v instanceof String && !((String) v).isEmpty()) return (String) v;
+            }
+            Field pf = findField(session.getClass(), "params");
+            if (pf != null) {
+                return extractSessionPackageName(pf.get(session));
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
     }
 
     private static String extractSessionPackageName(Object sessionParams) {
@@ -2832,7 +3105,7 @@ public class HookEntry extends XposedModule {
             List<android.app.ActivityManager.RunningAppProcessInfo> procs = am.getRunningAppProcesses();
             if (procs == null) return false;
             for (android.app.ActivityManager.RunningAppProcessInfo proc : procs) {
-                if (proc.importance != android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND) {
+                if (proc.importance > android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE) {
                     continue;
                 }
                 if (pkg.equals(proc.processName)) {

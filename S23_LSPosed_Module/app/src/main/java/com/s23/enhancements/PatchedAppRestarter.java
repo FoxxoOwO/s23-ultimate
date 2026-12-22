@@ -19,6 +19,41 @@ public final class PatchedAppRestarter {
 
     public static final String SYSTEMUI_PACKAGE = "com.android.systemui";
 
+    public static final Set<String> SCOPE_PACKAGES = Collections.unmodifiableSet(
+            new LinkedHashSet<>(Arrays.asList(
+                    "system",
+                    "android",
+                    "com.sec.android.app.camera",
+                    "com.android.settings",
+                    "com.android.systemui",
+                    "com.samsung.android.incallui",
+                    "com.samsung.android.dialer",
+                    "com.samsung.android.app.telephonyui",
+                    "com.android.phone",
+                    "com.samsung.android.app.aodservice",
+                    "com.samsung.android.app.dressroom",
+                    "com.sec.android.app.launcher",
+                    "com.samsung.android.spay",
+                    "com.samsung.android.spayfw",
+                    "com.samsung.android.spaymini",
+                    "com.samsung.android.samsungpass",
+                    "com.sec.android.app.myfiles",
+                    "com.samsung.android.app.notes",
+                    "com.sec.android.easyonehand",
+                    "com.sec.android.app.samsungapps",
+                    "com.android.vending",
+                    "com.android.server.telecom",
+                    "com.samsung.android.app.sharelive",
+                    "com.samsung.android.da.daagent",
+                    "com.android.settings.intelligence",
+                    "com.samsung.android.lool",
+                    "com.google.android.projection.gearhead",
+                    "com.google.android.inputmethod.latin",
+                    "com.google.android.apps.photos",
+                    "com.google.android.apps.maps",
+                    "com.google.android.googlequicksearchbox"
+            )));
+
     private static final Set<String> EXCLUDED_PACKAGES = Collections.unmodifiableSet(
             new HashSet<>(Arrays.asList(
                     "system",
@@ -54,6 +89,10 @@ public final class PatchedAppRestarter {
 
     public static boolean isExcludedPackage(String pkg) {
         return pkg == null || EXCLUDED_PACKAGES.contains(pkg);
+    }
+
+    public static boolean isAllowedScopePackage(String pkg) {
+        return isValidPackageName(pkg) && SCOPE_PACKAGES.contains(pkg) && !isExcludedPackage(pkg);
     }
 
     public static boolean isValidPackageName(String pkg) {

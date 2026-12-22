@@ -1,5 +1,6 @@
 package com.s23.enhancements;
 
+import android.content.Context;
 import android.util.Log;
 
 import java.util.ArrayList;
@@ -191,8 +192,16 @@ public final class SoftRebootPerfFix {
 
     /** Parses the output of {@link #buildDiagnosticsScript()} into a structured diagnostic summary. */
     public static Diagnostics parseDiagnostics(String rawOutput) {
+        return parseDiagnostics(null, rawOutput);
+    }
+
+    /** Context-aware variant returning localized UI strings when {@code ctx} is non-null. */
+    public static Diagnostics parseDiagnostics(Context ctx, String rawOutput) {
         if (rawOutput == null || rawOutput.trim().isEmpty()) {
-            return new Diagnostics(0, 0, 0, "⚪ root unavailable", "Root access is required to inspect performance HALs.");
+            return new Diagnostics(0, 0, 0,
+                    str(ctx, R.string.diag_perf_root_unavailable, "⚪ root unavailable"),
+                    str(ctx, R.string.diag_perf_root_required,
+                            "Root access is required to inspect performance HALs."));
         }
         String zygoteLine = null;
         List<String> halLines = new ArrayList<>();
@@ -208,15 +217,20 @@ public final class SoftRebootPerfFix {
                 String[] parts = line.substring(7).split("\\|", -1);
                 String zpid = parts.length > 0 && !parts[0].isEmpty() ? parts[0] : "?";
                 String zst = parts.length > 1 && !parts[1].isEmpty() ? parts[1] : "?";
-                zygoteLine = "zygote64 PID " + zpid + " (start " + zst + ")";
+                zygoteLine = str(ctx, R.string.diag_perf_zygote_header,
+                        "zygote64 PID " + zpid + " (start " + zst + ")", zpid, zst);
             } else if (line.startsWith("HAL=")) {
                 String[] parts = line.substring(4).split("\\|", -1);
                 if (parts.length < 5) continue;
                 totalHals++;
                 boolean stale = "1".equals(parts[4]);
                 if (stale) staleHals++;
-                String pid = parts[2].isEmpty() ? "stopped" : ("PID " + parts[2]);
-                String tag = stale ? "❌ STALE" : (parts[2].isEmpty() ? "⚪" : "✅");
+                String pid = parts[2].isEmpty()
+                        ? str(ctx, R.string.diag_perf_hal_stopped, "stopped")
+                        : str(ctx, R.string.diag_perf_pid, "PID " + parts[2], parts[2]);
+                String tag = stale
+                        ? str(ctx, R.string.diag_perf_hal_stale, "❌ STALE")
+                        : (parts[2].isEmpty() ? "⚪" : "✅");
                 halLines.add("• " + parts[0] + ": " + tag + " (" + pid + ")");
             } else if (line.startsWith("FREEZER=")) {
                 String val = line.substring(8);
@@ -225,53 +239,73 @@ public final class SoftRebootPerfFix {
                     String path = val.substring(0, eq);
                     String state = val.substring(eq + 1).trim();
                     String name = path.replace("/dev/freezer/", "").replace("/freezer.state", "");
-                    freezerLines.add("• " + name + ": " + (state.isEmpty() ? "unknown" : state));
+                    freezerLines.add("• " + name + ": " + (state.isEmpty()
+                            ? str(ctx, R.string.diag_perf_freezer_unknown, "unknown") : state));
                 }
             } else if (line.startsWith("CPU=")) {
                 String[] parts = line.substring(4).split(":", -1);
                 if (parts.length >= 4) {
-                    cpuLines.add("• " + parts[0] + ": " + formatMhz(parts[1])
-                            + " / max " + formatMhz(parts[2]) + " (hw " + formatMhz(parts[3]) + ")");
+                    String curMhz = formatMhz(parts[1]);
+                    String maxMhz = formatMhz(parts[2]);
+                    String hwMhz = formatMhz(parts[3]);
+                    cpuLines.add(str(ctx, R.string.diag_perf_cpu_line,
+                            "• " + parts[0] + ": " + curMhz + " / max " + maxMhz + " (hw " + hwMhz + ")",
+                            parts[0], curMhz, maxMhz, hwMhz));
                 }
             } else if (line.startsWith("HYPER_LOCK=")) {
                 String[] parts = line.substring(11).split("\\|", 3);
                 if (parts.length >= 3) {
                     boolean dead = "dead".equals(parts[1]);
                     if (dead) deadHyperLocks++;
-                    hyperLines.add("• PID " + parts[0] + " (" + (dead ? "DEAD" : "alive") + "): " + parts[2].trim());
+                    String state = dead
+                            ? str(ctx, R.string.diag_perf_hyper_dead, "DEAD")
+                            : str(ctx, R.string.diag_perf_hyper_alive, "alive");
+                    hyperLines.add("• PID " + parts[0] + " (" + state + "): " + parts[2].trim());
                 }
             }
         }
 
         if (totalHals == 0) {
-            return new Diagnostics(0, 0, deadHyperLocks, "⚪ root unavailable", "Could not read HAL process status.");
+            return new Diagnostics(0, 0, deadHyperLocks,
+                    str(ctx, R.string.diag_perf_root_unavailable, "⚪ root unavailable"),
+                    str(ctx, R.string.diag_perf_no_hal_status, "Could not read HAL process status."));
         }
 
         int healthy = totalHals - staleHals;
         String summary;
         if (staleHals == 0 && deadHyperLocks == 0) {
-            summary = "✅ " + healthy + "/" + totalHals + " HALs OK · 0 dead HyPer locks";
+            summary = str(ctx, R.string.diag_perf_summary_ok,
+                    "✅ " + healthy + "/" + totalHals + " HALs OK · 0 dead HyPer locks",
+                    healthy, totalHals);
         } else {
-            summary = "⚠ " + staleHals + " stale HALs · " + deadHyperLocks + " dead HyPer locks";
+            summary = str(ctx, R.string.diag_perf_summary_issues,
+                    "⚠ " + staleHals + " stale HALs · " + deadHyperLocks + " dead HyPer locks",
+                    staleHals, deadHyperLocks);
         }
 
         StringBuilder detail = new StringBuilder();
         if (zygoteLine != null) detail.append(zygoteLine).append("\n\n");
-        detail.append("HALs (").append(healthy).append('/').append(totalHals).append(" OK):\n");
+        detail.append(str(ctx, R.string.diag_perf_hals_header,
+                "HALs (" + healthy + "/" + totalHals + " OK):", healthy, totalHals)).append('\n');
         for (String h : halLines) detail.append(h).append('\n');
         if (!hyperLines.isEmpty()) {
-            detail.append("\nHyPer locks:\n");
+            detail.append('\n').append(str(ctx, R.string.diag_perf_hyper_header, "HyPer locks:")).append('\n');
             for (String l : hyperLines) detail.append(l).append('\n');
         }
         if (!cpuLines.isEmpty()) {
-            detail.append("\nCPU frequency caps:\n");
+            detail.append('\n').append(str(ctx, R.string.diag_perf_cpu_header, "CPU frequency caps:")).append('\n');
             for (String c : cpuLines) detail.append(c).append('\n');
         }
         if (!freezerLines.isEmpty()) {
-            detail.append("\nCgroup freezers:\n");
+            detail.append('\n').append(str(ctx, R.string.diag_perf_freezer_header, "Cgroup freezers:")).append('\n');
             for (String f : freezerLines) detail.append(f).append('\n');
         }
         return new Diagnostics(totalHals, staleHals, deadHyperLocks, summary, detail.toString().trim());
+    }
+
+    private static String str(Context ctx, int resId, String fallback, Object... args) {
+        if (ctx == null) return fallback;
+        return args.length == 0 ? ctx.getString(resId) : ctx.getString(resId, args);
     }
 
     private static String formatMhz(String khzRaw) {
@@ -284,17 +318,26 @@ public final class SoftRebootPerfFix {
     }
 
     public static Diagnostics collectDiagnostics() {
+        return collectDiagnostics(null);
+    }
+
+    public static Diagnostics collectDiagnostics(Context ctx) {
         try {
             ShellExec.Result r = ShellExec.runCapture(
                     new String[]{"su", "-c", buildDiagnosticsScript()},
                     null,
                     5_000L);
             if (r.exitCode != 0) {
-                return new Diagnostics(0, 0, 0, "⚪ root unavailable", "Root access is required to inspect performance HALs.");
+                return new Diagnostics(0, 0, 0,
+                        str(ctx, R.string.diag_perf_root_unavailable, "⚪ root unavailable"),
+                        str(ctx, R.string.diag_perf_root_required,
+                                "Root access is required to inspect performance HALs."));
             }
-            return parseDiagnostics(r.output);
+            return parseDiagnostics(ctx, r.output);
         } catch (Throwable t) {
-            return new Diagnostics(0, 0, 0, "⚪ root unavailable", String.valueOf(t.getMessage()));
+            return new Diagnostics(0, 0, 0,
+                    str(ctx, R.string.diag_perf_root_unavailable, "⚪ root unavailable"),
+                    String.valueOf(t.getMessage()));
         }
     }
 

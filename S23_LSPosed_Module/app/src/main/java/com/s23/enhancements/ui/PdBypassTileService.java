@@ -51,6 +51,16 @@ public final class PdBypassTileService extends TileService {
     @Override
     public void onStopListening() {
         super.onStopListening();
+        unregisterObserver();
+    }
+
+    @Override
+    public void onDestroy() {
+        unregisterObserver();
+        super.onDestroy();
+    }
+
+    private void unregisterObserver() {
         if (mObserver != null) {
             try {
                 getContentResolver().unregisterContentObserver(mObserver);

@@ -44,14 +44,14 @@ public final class CcFeatureUnlock {
      * Mounts the patch over the carrier file when it is not mounted yet. Called from the hooked
      * processes, so the entries survive a reboot without a KernelSU module.
      */
-    public static void ensureMounted() {
+    public static synchronized void ensureMounted() {
         String qTarget = ShellExec.quoteArg(targetPath());
         String qPatch = ShellExec.quoteArg(PATCH_FILE);
         mount("mountpoint -q " + qTarget + " || mount --bind " + qPatch + " " + qTarget);
     }
 
     /** Unmounts the patch and drops the file. */
-    public static void unmount() {
+    public static synchronized void unmount() {
         String qTarget = ShellExec.quoteArg(targetPath());
         String qPatch = ShellExec.quoteArg(PATCH_FILE);
         mount("umount " + qTarget + " || umount -l " + qTarget + "; rm -f " + qPatch);

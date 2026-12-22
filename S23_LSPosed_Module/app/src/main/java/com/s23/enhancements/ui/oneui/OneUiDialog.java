@@ -1,7 +1,9 @@
 package com.s23.enhancements.ui.oneui;
 
+import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.content.DialogInterface;
 import android.graphics.Typeface;
 import android.text.InputType;
@@ -45,6 +47,19 @@ public final class OneUiDialog {
     private OneUiDialog() {
     }
 
+    private static boolean isContextInvalid(Context context) {
+        if (context == null) return true;
+        Context c = context;
+        while (c instanceof ContextWrapper) {
+            if (c instanceof Activity) {
+                Activity a = (Activity) c;
+                return a.isFinishing() || a.isDestroyed();
+            }
+            c = ((ContextWrapper) c).getBaseContext();
+        }
+        return false;
+    }
+
     public static Dialog showSingleChoice(Context context, CharSequence title,
                                           CharSequence[] options, int selectedIndex,
                                           OnOptionPicked listener) {
@@ -55,6 +70,7 @@ public final class OneUiDialog {
                                           CharSequence[] options, int selectedIndex,
                                           OnOptionPicked listener,
                                           CharSequence testLabel, OnOptionPicked testListener) {
+        if (isContextInvalid(context)) return null;
         final int[] selected = {Math.max(0, Math.min(options.length - 1, selectedIndex))};
         AlertDialog.Builder builder = new AlertDialog.Builder(context)
                 .setTitle(title)
@@ -92,6 +108,7 @@ public final class OneUiDialog {
                                          CharSequence[] options, boolean[] initialChecked,
                                          CharSequence positiveLabel,
                                          OnMultiChoiceConfirmed callback) {
+        if (isContextInvalid(context)) return null;
         boolean[] state = new boolean[options.length];
         if (initialChecked != null) {
             System.arraycopy(initialChecked, 0, state, 0, Math.min(initialChecked.length, state.length));
@@ -114,6 +131,7 @@ public final class OneUiDialog {
                                     int min, int max, int current, SliderFormatter formatter,
                                     CharSequence resetLabel, int resetValue,
                                     CharSequence positiveLabel, OnSliderConfirmed callback) {
+        if (isContextInvalid(context)) return null;
         int padH = dp(context, 24);
         int padV = dp(context, 8);
         LinearLayout container = new LinearLayout(context);
@@ -185,6 +203,7 @@ public final class OneUiDialog {
     public static Dialog showInput(Context context, CharSequence title, CharSequence hint,
                                    CharSequence initialValue, CharSequence positiveLabel,
                                    OnTextConfirmed callback) {
+        if (isContextInvalid(context)) return null;
         int padH = dp(context, 24);
         int padV = dp(context, 8);
         LinearLayout container = new LinearLayout(context);
@@ -234,6 +253,7 @@ public final class OneUiDialog {
     public static Dialog showConfirm(Context context, CharSequence title, CharSequence message,
                                      CharSequence positiveLabel, Runnable onConfirm,
                                      CharSequence negativeLabel, Runnable onNegative) {
+        if (isContextInvalid(context)) return null;
         AlertDialog dialog = new AlertDialog.Builder(context)
                 .setTitle(title)
                 .setMessage(message)
@@ -247,6 +267,18 @@ public final class OneUiDialog {
                         onNegative.run();
                     }
                 })
+                .create();
+        dialog.show();
+        return dialog;
+    }
+
+    public static Dialog showInfo(Context context, CharSequence title, CharSequence message,
+                                  CharSequence positiveLabel) {
+        if (isContextInvalid(context)) return null;
+        AlertDialog dialog = new AlertDialog.Builder(context)
+                .setTitle(title)
+                .setMessage(message)
+                .setPositiveButton(positiveLabel, null)
                 .create();
         dialog.show();
         return dialog;

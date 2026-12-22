@@ -585,7 +585,7 @@ final class SystemUiHooks {
         }
     }
 
-    private static void initOnce(Context anyCtx) {
+    private static synchronized void initOnce(Context anyCtx) {
         if (sInitDone || anyCtx == null) return;
         sInitDone = true;
         sAppCtx = anyCtx.getApplicationContext() != null ? anyCtx.getApplicationContext() : anyCtx;
@@ -627,7 +627,7 @@ final class SystemUiHooks {
         }
     }
 
-    private static void refreshPrefCache(HookEntry mod) {
+    private static synchronized void refreshPrefCache(HookEntry mod) {
         if (mod == null) return;
         sPrefEdgeMode = mod.getIntPref(PREF_SB_EDGE_MODE, 0);
         sPrefEdgeDp = mod.getIntPref(PREF_SB_EDGE_DP, 4);

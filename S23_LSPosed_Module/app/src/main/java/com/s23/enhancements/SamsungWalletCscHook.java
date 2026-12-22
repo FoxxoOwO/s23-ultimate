@@ -1,6 +1,7 @@
 package com.s23.enhancements;
 
 import android.content.Context;
+import android.os.Binder;
 import android.provider.Settings;
 import android.util.Log;
 
@@ -8,6 +9,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Spoofs CSC sales code / country ISO and Samsung Pay feature flags inside Samsung Wallet,
@@ -33,7 +35,7 @@ public final class SamsungWalletCscHook {
                     "com.samsung.android.samsungpass"
             )));
 
-    private static volatile boolean sLoggedOnce;
+    private static final AtomicBoolean sLoggedOnce = new AtomicBoolean(false);
 
     static final class RegionProfile {
         final String salesCode;
@@ -95,22 +97,28 @@ public final class SamsungWalletCscHook {
     private static boolean isEnabled(HookEntry entry) {
         Context ctx = entry.appContext();
         if (ctx == null) return false;
+        long token = Binder.clearCallingIdentity();
         try {
             return Settings.Global.getInt(ctx.getContentResolver(),
                     SettingsMirror.PREFIX + PREF_ENABLED, 0) != 0;
         } catch (Throwable ignored) {
             return false;
+        } finally {
+            Binder.restoreCallingIdentity(token);
         }
     }
 
     private static RegionProfile currentRegion(HookEntry entry) {
         Context ctx = entry.appContext();
         if (ctx == null) return resolveRegion(DEFAULT_REGION);
+        long token = Binder.clearCallingIdentity();
         try {
             return resolveRegion(Settings.Global.getString(ctx.getContentResolver(),
                     SettingsMirror.PREFIX + PREF_REGION));
         } catch (Throwable ignored) {
             return resolveRegion(DEFAULT_REGION);
+        } finally {
+            Binder.restoreCallingIdentity(token);
         }
     }
 
@@ -130,8 +138,7 @@ public final class SamsungWalletCscHook {
                     RegionProfile profile = currentRegion(entry);
                     String val = spoofedProperty((String) arg0, profile);
                     if (val != null) {
-                        if (!sLoggedOnce) {
-                            sLoggedOnce = true;
+                        if (sLoggedOnce.compareAndSet(false, true)) {
                             Log.i(TAG, "Samsung Wallet CSC spoof active in " + pkg
                                     + " -> " + profile.salesCode + "/" + profile.countryIso);
                         }

@@ -23,17 +23,34 @@ public final class AdbTileService extends TileService {
 
     @Override
     public void onStopListening() {
+        unregisterObserver();
+    }
+
+    @Override
+    public void onDestroy() {
+        unregisterObserver();
+        super.onDestroy();
+    }
+
+    private void unregisterObserver() {
         AdbTiles.unregisterObserver(this, mObserver);
         mObserver = null;
     }
 
     @Override
     public void onClick() {
-        boolean on = AdbTiles.isOn(this, AdbTiles.ADB_ENABLED);
-        if (!AdbTiles.set(this, AdbTiles.ADB_ENABLED, !on)) {
-            Toast.makeText(this, R.string.tile_adb_error, Toast.LENGTH_SHORT).show();
+        Runnable toggle = () -> {
+            boolean on = AdbTiles.isOn(this, AdbTiles.ADB_ENABLED);
+            if (!AdbTiles.set(this, AdbTiles.ADB_ENABLED, !on)) {
+                Toast.makeText(this, R.string.tile_adb_error, Toast.LENGTH_SHORT).show();
+            }
+            updateTile();
+        };
+        if (isLocked()) {
+            unlockAndRun(toggle);
+        } else {
+            toggle.run();
         }
-        updateTile();
     }
 
     private void updateTile() {

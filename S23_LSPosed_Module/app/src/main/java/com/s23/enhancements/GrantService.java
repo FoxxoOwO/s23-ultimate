@@ -71,8 +71,7 @@ public class GrantService extends IGrantService.Stub {
         boolean anyOk = false;
         if (forceStopPackages != null) {
             for (String pkg : forceStopPackages) {
-                if (!PatchedAppRestarter.isValidPackageName(pkg)
-                        || PatchedAppRestarter.isExcludedPackage(pkg)) {
+                if (!PatchedAppRestarter.isAllowedScopePackage(pkg)) {
                     continue;
                 }
                 attempted = true;
@@ -83,8 +82,7 @@ public class GrantService extends IGrantService.Stub {
         }
         if (serviceKillPackages != null) {
             for (String pkg : serviceKillPackages) {
-                if (!PatchedAppRestarter.isValidPackageName(pkg)
-                        || PatchedAppRestarter.isExcludedPackage(pkg)) {
+                if (!PatchedAppRestarter.isAllowedScopePackage(pkg)) {
                     continue;
                 }
                 attempted = true;

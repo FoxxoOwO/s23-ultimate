@@ -23,8 +23,6 @@ import androidx.core.content.FileProvider;
 
 import com.s23.enhancements.ui.PdBypassController;
 
-import com.s23.enhancements.ui.PdBypassController;
-
 import com.google.mediapipe.tasks.text.textsummarizer.TextSummarizer;
 import com.google.mediapipe.tasks.text.textsummarizer.TextSummarizerResult;
 import com.google.mediapipe.tasks.text.textsummarizer.TextSummarizer.TextSummarizerOptions;
@@ -41,11 +39,14 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -79,10 +80,13 @@ public final class LocalSummaryProvider extends ContentProvider {
     public static final String METHOD_SHARE_APK = "share_apk";
     public static final String METHOD_ADD_APPLOCK = "add_applock";
     public static final String METHOD_REMOVE_APPLOCK_NONCE = "remove_applock_nonce";
+    public static final String METHOD_LOCK_APPLOCK_NONCE = "lock_applock_nonce";
     public static final String METHOD_POWER_MENU = "power_menu";
     public static final String METHOD_PD_STATE = "pd_state";
     public static final String ARG_ACTION = "action";
     public static final String ARG_ACTIVE = "active";
+    public static final String ARG_USER_ID = "user_id";
+    public static final String ARG_NONCE = "nonce";
     public static final String RES_NONCE = "nonce";
     public static final String ARG_SCS_JSON = "scs_json";
     public static final String ARG_PACKAGE = "package";
@@ -98,12 +102,24 @@ public final class LocalSummaryProvider extends ContentProvider {
     public static final String RES_ASYNC = "async";
     public static final String RES_SUMMARY = "summary";
     public static final String RES_ERROR = "error";
+    private static final int MAX_INPUT_CHARS = 64 * 1024;
+    private static final long MAX_SHARE_APK_TOTAL_BYTES = 512L * 1024L * 1024L;
 
     // Separate bounded pools: the slow local model must not starve AI requests (and vice
     // versa), and neither queue may grow without bound behind a hung worker.
-    private final ExecutorService localExecutor = boundedPool(1, 4, "s23enh-local");
+    private static final ExecutorService LOCAL_EXECUTOR = boundedPool(1, 4, "s23enh-local");
     private final ExecutorService aiExecutor = boundedPool(2, 8, "s23enh-ai");
-    private volatile TextSummarizer summarizer;
+    private final ExecutorService powerMenuExecutor = boundedPool(1, 2, "s23enh-power");
+    private final ScheduledExecutorService cleanupScheduler =
+            Executors.newSingleThreadScheduledExecutor(r -> {
+                Thread t = new Thread(r, "s23enh-share-cleanup");
+                t.setDaemon(true);
+                return t;
+            });
+    private static final AtomicBoolean sPowerActionRunning = new AtomicBoolean(false);
+    private static final Object SUMMARIZER_LOCK = new Object();
+    private static volatile TextSummarizer sSummarizer;
+    private static final Object SHARE_APK_LOCK = new Object();
 
     private static ExecutorService boundedPool(int threads, int queueCapacity, String prefix) {
         ThreadFactory factory = r -> {
@@ -123,12 +139,50 @@ public final class LocalSummaryProvider extends ContentProvider {
 
     // ------------------------------------------------------------ consumer API
 
+    static String clampText(String text) {
+        if (text == null || text.length() <= MAX_INPUT_CHARS) return text;
+        return text.substring(0, MAX_INPUT_CHARS);
+    }
+
+    /** Closes and releases the cached MediaPipe native model (e.g., on model delete or trimMemory). */
+    public static void releaseModel() {
+        try {
+            LOCAL_EXECUTOR.execute(() -> {
+                synchronized (SUMMARIZER_LOCK) {
+                    if (sSummarizer != null) {
+                        try {
+                            sSummarizer.close();
+                        } catch (Throwable ignored) {
+                        }
+                        sSummarizer = null;
+                        Log.i(TAG, "MediaPipe TextSummarizer released");
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_BACKGROUND) {
+            releaseModel();
+        }
+    }
+
+    @Override
+    public void onLowMemory() {
+        super.onLowMemory();
+        releaseModel();
+    }
+
     /** Called from hooked processes. Returns the summary or null. */
     public static String summarize(Context ctx, String text) {
         if (ctx == null || text == null || text.isEmpty()) return null;
         try {
             Bundle extras = new Bundle();
-            extras.putString("text", text);
+            extras.putString("text", clampText(text));
             Bundle result = ctx.getContentResolver().call(URI, "summarize", null, extras);
             // Never log Bundle.toString(): it contains the generated summary of the user's
             // private notes/notifications. Log only the status and a character count.
@@ -186,7 +240,7 @@ public final class LocalSummaryProvider extends ContentProvider {
             final boolean[] okResult = new boolean[1];
             ResultReceiver receiver = createLatchReceiver(latch, okResult, out);
             Bundle extras = new Bundle();
-            extras.putString(ARG_TEXT, text);
+            extras.putString(ARG_TEXT, clampText(text));
             extras.putParcelable(ARG_RESULT_RECEIVER, receiver);
             Bundle ack = ctx.getContentResolver().call(URI, METHOD_SUMMARIZE_AI, null, extras);
             Log.i(TAG, "AI API call -> " + (ack == null ? "null" : ack.toString()));
@@ -225,7 +279,7 @@ public final class LocalSummaryProvider extends ContentProvider {
             final boolean[] okResult = new boolean[1];
             ResultReceiver receiver = createLatchReceiver(latch, okResult, out);
             Bundle extras = new Bundle();
-            extras.putString(ARG_TEXT, text);
+            extras.putString(ARG_TEXT, clampText(text));
             extras.putString(ARG_PROMPT, prompt);
             extras.putParcelable(ARG_RESULT_RECEIVER, receiver);
             Bundle ack = ctx.getContentResolver().call(URI, METHOD_AI_COMPLETE, null, extras);
@@ -325,6 +379,11 @@ public final class LocalSummaryProvider extends ContentProvider {
         if (METHOD_ADD_APPLOCK.equals(method) || METHOD_REMOVE_APPLOCK_NONCE.equals(method)) {
             return lookup.matches("com.sec.android.app.launcher");
         }
+        if (METHOD_POWER_MENU.equals(method)
+                || METHOD_PD_STATE.equals(method)
+                || METHOD_LOCK_APPLOCK_NONCE.equals(method)) {
+            return lookup.matches("com.android.systemui");
+        }
         return false;
     }
 
@@ -378,29 +437,48 @@ public final class LocalSummaryProvider extends ContentProvider {
                 out.putString(RES_ERROR, "applock disabled");
                 return out;
             }
-            SharedPreferences sp = ctx.getSharedPreferences(
-                    com.s23.enhancements.ui.MainActivity.PREF_NAME, Context.MODE_PRIVATE);
-            String current = sp.getString(AppLockPolicy.PREF_PACKAGES, null);
-            if (current == null) {
-                current = Settings.Global.getString(ctx.getContentResolver(),
-                        SettingsMirror.PREFIX + AppLockPolicy.PREF_PACKAGES);
-            }
-            String updated = AppLockPolicy.addPackage(current, pkg);
-            sp.edit().putString(AppLockPolicy.PREF_PACKAGES, updated).apply();
-            if (!SettingsMirror.putString(ctx, AppLockPolicy.PREF_PACKAGES, updated)) {
-                out.putBoolean(RES_OK, false);
-                out.putString(RES_ERROR, "settings write failed");
-                return out;
+            synchronized (AppLockPolicy.PREF_PACKAGES_LOCK) {
+                SharedPreferences sp = ctx.getSharedPreferences(
+                        com.s23.enhancements.ui.MainActivity.PREF_NAME, Context.MODE_PRIVATE);
+                String current = sp.getString(AppLockPolicy.PREF_PACKAGES, null);
+                if (current == null) {
+                    current = Settings.Global.getString(ctx.getContentResolver(),
+                            SettingsMirror.PREFIX + AppLockPolicy.PREF_PACKAGES);
+                }
+                String updated = AppLockPolicy.addPackage(current, pkg);
+                sp.edit().putString(AppLockPolicy.PREF_PACKAGES, updated).apply();
+                if (!SettingsMirror.putString(ctx, AppLockPolicy.PREF_PACKAGES, updated)) {
+                    out.putBoolean(RES_OK, false);
+                    out.putString(RES_ERROR, "settings write failed");
+                    return out;
+                }
             }
             out.putBoolean(RES_OK, true);
             Log.i(TAG, "Added " + pkg + " to App Lock via launcher");
             return out;
         }
-        // Power-menu and PD-state are privileged: only system_server/SystemUI (uid 1000,
-        // where the hooks run) or this app itself may use them, whatever the general
-        // allowlist above decided.
+        // Power-menu, PD-state, and lock-mode nonce registration are privileged: only system_server
+        // (uid 1000), SystemUI (system app uid), or this app itself may use them.
         int callingUid = Binder.getCallingUid();
-        boolean privilegedCaller = callingUid == 1000 || callingUid == Process.myUid();
+        boolean privilegedCaller = callingUid == 1000
+                || callingUid == Process.myUid()
+                || uidMatchesPackage(getContext().getPackageManager(), "com.android.systemui", callingUid);
+        if (METHOD_LOCK_APPLOCK_NONCE.equals(method)) {
+            if (!privilegedCaller) {
+                out.putBoolean(RES_OK, false);
+                out.putString(RES_ERROR, "caller not allowed");
+                return out;
+            }
+            String pkg = extras == null ? null : extras.getString(ARG_PACKAGE);
+            String nonce = extras == null ? null : extras.getString(ARG_NONCE);
+            int userId = extras == null ? 0 : extras.getInt(ARG_USER_ID, 0);
+            boolean registered = AppLockPolicy.registerLockNonce(userId, pkg, nonce);
+            out.putBoolean(RES_OK, registered);
+            if (!registered) {
+                out.putString(RES_ERROR, "invalid lock nonce");
+            }
+            return out;
+        }
         if (METHOD_REMOVE_APPLOCK_NONCE.equals(method)) {
             String pkg = extras == null ? null : extras.getString(ARG_PACKAGE);
             if (!privilegedCaller && !uidMatchesPackage(
@@ -433,14 +511,28 @@ public final class LocalSummaryProvider extends ContentProvider {
                 out.putString(RES_ERROR, "invalid action");
                 return out;
             }
-            new Thread(() -> {
-                try {
-                    Log.i(TAG, "Executing extended power menu action: " + action);
-                    ShellExec.runSu(shellCmd);
-                } catch (Throwable t) {
-                    Log.w(TAG, "Power menu exec failed: " + t.getMessage());
-                }
-            }, "s23enh-power-action").start();
+            if (!sPowerActionRunning.compareAndSet(false, true)) {
+                out.putBoolean(RES_OK, false);
+                out.putString(RES_ERROR, "busy");
+                return out;
+            }
+            try {
+                powerMenuExecutor.execute(() -> {
+                    try {
+                        Log.i(TAG, "Executing extended power menu action: " + action);
+                        ShellExec.runSu(shellCmd);
+                    } catch (Throwable t) {
+                        Log.w(TAG, "Power menu exec failed: " + t.getMessage());
+                    } finally {
+                        sPowerActionRunning.set(false);
+                    }
+                });
+            } catch (RejectedExecutionException rejected) {
+                sPowerActionRunning.set(false);
+                out.putBoolean(RES_OK, false);
+                out.putString(RES_ERROR, "busy");
+                return out;
+            }
             out.putBoolean(RES_OK, true);
             return out;
         }
@@ -488,34 +580,55 @@ public final class LocalSummaryProvider extends ContentProvider {
                 }
                 File baseApk = new File(info.sourceDir);
                 File[] splitApks = null;
+                long totalSize = baseApk.length();
                 if (info.splitSourceDirs != null && info.splitSourceDirs.length > 0) {
                     ArrayList<File> splits = new ArrayList<>(info.splitSourceDirs.length);
                     for (String split : info.splitSourceDirs) {
                         if (split != null && !split.isEmpty()) {
-                            splits.add(new File(split));
+                            File sf = new File(split);
+                            splits.add(sf);
+                            totalSize += sf.length();
                         }
                     }
                     if (!splits.isEmpty()) {
                         splitApks = splits.toArray(new File[0]);
                     }
                 }
-                File target = prepareShareFile(dir, pkg, baseApk, splitApks);
-                Uri uri = FileProvider.getUriForFile(getContext(),
-                        getContext().getPackageName() + ".fileprovider", target);
-                // The hook runs inside Settings/launcher, so that process re-sends the URI to the
-                // chooser. ActivityManager refuses to forward a grant for a URI the sender itself
-                // cannot read ("UID 10165 does not have permission to content://…"), so hand the
-                // caller a read grant first. shortcut: grants are never revoked, so repeated
-                // shares leave stale entries until reboot.
+                if (totalSize <= 0 || totalSize > MAX_SHARE_APK_TOTAL_BYTES) {
+                    throw new IllegalStateException("APK size exceeds limit");
+                }
+                final File target;
+                synchronized (SHARE_APK_LOCK) {
+                    target = prepareShareFile(dir, pkg, baseApk, splitApks);
+                }
+                final Uri uri = FileProvider.getUriForFile(ctx,
+                        ctx.getPackageName() + ".fileprovider", target);
                 try {
-                    for (String caller : getContext().getPackageManager()
-                            .getPackagesForUid(Binder.getCallingUid())) {
-                        getContext().grantUriPermission(caller, uri,
-                                Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    PackageManager pm = ctx.getPackageManager();
+                    int uid = Binder.getCallingUid();
+                    String grantPkg = null;
+                    for (String candidate : new String[]{"com.android.settings", "com.sec.android.app.launcher"}) {
+                        if (uidMatchesPackage(pm, candidate, uid)) {
+                            grantPkg = candidate;
+                            break;
+                        }
+                    }
+                    if (grantPkg != null) {
+                        ctx.grantUriPermission(grantPkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    } else if (uid == Process.myUid()) {
+                        ctx.grantUriPermission(ctx.getPackageName(), uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     }
                 } catch (Throwable t) {
                     Log.w(TAG, "grantUriPermission failed: " + t);
                 }
+                final Context appCtx = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
+                cleanupScheduler.schedule(() -> {
+                    try {
+                        appCtx.revokeUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    } catch (Throwable ignored) {
+                    }
+                    target.delete();
+                }, 10L, TimeUnit.MINUTES);
                 ArrayList<String> uris = new ArrayList<>(1);
                 uris.add(uri.toString());
                 out.putStringArrayList(RES_URIS, uris);
@@ -545,11 +658,11 @@ public final class LocalSummaryProvider extends ContentProvider {
             return out;
         }
         if (METHOD_SUMMARIZE_AI.equals(method) || METHOD_AI_COMPLETE.equals(method)) {
-            String text = extras == null ? null : extras.getString(ARG_TEXT);
-            String prompt = extras == null ? null : extras.getString(ARG_PROMPT);
-            // The receiver subclass is loaded from this APK (R8-renamed); the default Bundle
-            // classloader cannot resolve it across processes without this.
+            // The receiver subclass is loaded from this APK (R8-renamed); set the ClassLoader
+            // BEFORE unparceling any extras keys.
             if (extras != null) extras.setClassLoader(getContext().getClassLoader());
+            String text = extras == null ? null : clampText(extras.getString(ARG_TEXT));
+            String prompt = extras == null ? null : extras.getString(ARG_PROMPT);
             ResultReceiver receiver = null;
             if (extras != null) {
                 if (android.os.Build.VERSION.SDK_INT >= 33) {
@@ -567,16 +680,24 @@ public final class LocalSummaryProvider extends ContentProvider {
                 return out;
             }
             final ResultReceiver target = receiver;
+            final Context appCtx = getContext().getApplicationContext() != null
+                    ? getContext().getApplicationContext() : getContext();
             try {
                 aiExecutor.execute(() -> {
                     Bundle res = new Bundle();
-                    String summary = METHOD_AI_COMPLETE.equals(method)
-                            ? AiApiClient.complete(getContext(), prompt, text)
-                            : AiApiClient.summarize(getContext(), text);
-                    boolean ok = !AiApiClient.isErrorOutput(summary);
-                    res.putBoolean(RES_OK, ok);
-                    res.putString(ok ? RES_SUMMARY : RES_ERROR, summary);
-                    target.send(0, res);
+                    try {
+                        AiApiClient.CompletionResult r = AiApiClient.completeDetailed(
+                                appCtx, METHOD_AI_COMPLETE.equals(method) ? prompt : null, text);
+                        res.putBoolean(RES_OK, r.ok);
+                        res.putString(r.ok ? RES_SUMMARY : RES_ERROR, r.text);
+                    } catch (Throwable t) {
+                        res.putBoolean(RES_OK, false);
+                        res.putString(RES_ERROR, t.getMessage() != null ? t.getMessage() : "ai error");
+                    }
+                    try {
+                        target.send(0, res);
+                    } catch (Throwable ignored) {
+                    }
                 });
             } catch (RejectedExecutionException rejected) {
                 Bundle res = new Bundle();
@@ -593,18 +714,21 @@ public final class LocalSummaryProvider extends ContentProvider {
         }
         if (!"summarize".equals(method)) return out;
 
-        String text = extras == null ? null : extras.getString("text");
-        if (text == null || text.isEmpty()) {
+        String rawText = extras == null ? null : extras.getString("text");
+        if (rawText == null || rawText.isEmpty()) {
             out.putString("error", "empty text");
             return out;
         }
+        final String text = clampText(rawText);
         if (!modelAvailable(getContext())) {
             out.putString("error", "model missing (" + MODEL_SIZE + " bytes expected in filesDir)");
             return out;
         }
         Future<String> future = null;
         try {
-            future = localExecutor.submit(() -> summarizeOnWorker(text));
+            final Context appCtx = getContext().getApplicationContext() != null
+                    ? getContext().getApplicationContext() : getContext();
+            future = LOCAL_EXECUTOR.submit(() -> summarizeOnWorker(appCtx, text));
             String summary = future.get(40, TimeUnit.SECONDS);
             if (summary == null || summary.isEmpty()) {
                 out.putString("error", "empty summary");
@@ -627,21 +751,19 @@ public final class LocalSummaryProvider extends ContentProvider {
         return out;
     }
 
-    private String summarizeOnWorker(String text) throws Exception {
-        if (summarizer == null) {
-            synchronized (this) {
-                if (summarizer == null) {
-                    TextSummarizerOptions options = TextSummarizerOptions.builder()
-                            .setModelPath(modelPath(getContext()))
-                            .setMode(TextSummarizerOptions.Mode.TLDR)
-                            .build();
-                    summarizer = TextSummarizer.createFromOptions(getContext(), options);
-                    Log.i(TAG, "MediaPipe TextSummarizer initialized");
-                }
+    private static String summarizeOnWorker(Context ctx, String text) throws Exception {
+        synchronized (SUMMARIZER_LOCK) {
+            if (sSummarizer == null) {
+                TextSummarizerOptions options = TextSummarizerOptions.builder()
+                        .setModelPath(modelPath(ctx))
+                        .setMode(TextSummarizerOptions.Mode.TLDR)
+                        .build();
+                sSummarizer = TextSummarizer.createFromOptions(ctx, options);
+                Log.i(TAG, "MediaPipe TextSummarizer initialized");
             }
+            TextSummarizerResult result = sSummarizer.summarize(text);
+            return result.getSummary();
         }
-        TextSummarizerResult result = summarizer.summarize(text);
-        return result.getSummary();
     }
 
     @Override
@@ -671,11 +793,19 @@ public final class LocalSummaryProvider extends ContentProvider {
         }
         if (splitApks == null || splitApks.length == 0) {
             File target = new File(dir, pkg + ".apk");
-            Files.copy(baseApk.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
-            return target;
+            File tmp = File.createTempFile(pkg + "_", ".apk.tmp", dir);
+            try {
+                Files.copy(baseApk.toPath(), tmp.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                return target;
+            } catch (Throwable t) {
+                tmp.delete();
+                if (t instanceof IOException) throw (IOException) t;
+                throw new IOException(t);
+            }
         }
         File target = new File(dir, pkg + ".apks");
-        File tmp = new File(dir, pkg + ".apks.tmp");
+        File tmp = File.createTempFile(pkg + "_", ".apks.tmp", dir);
         try {
             try (ZipOutputStream zos = new ZipOutputStream(
                     new BufferedOutputStream(new FileOutputStream(tmp)))) {

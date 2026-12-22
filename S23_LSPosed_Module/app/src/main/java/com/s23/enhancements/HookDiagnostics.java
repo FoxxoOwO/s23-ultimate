@@ -20,6 +20,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Lightweight hook health channel. LSPosed hook processes write their status to
@@ -37,13 +39,15 @@ public final class HookDiagnostics {
     public static final String KEY_LAST_ERROR = PREFIX + "last_error";
 
     private static final String[] PROJECTION = {"name", "value"};
-    private static final Object ERROR_LOCK = new Object();
     private static final String[] SUBSYSTEMS = {
-            "camera", "settings", "systemui", "aod", "recents", "system_server", "telephony"
+            "camera", "settings", "systemui", "aod", "recents", "system_server", "telephony",
+            "settings_search", "lool_autoclean", "notes", "myfiles", "galaxystore",
+            "playstore", "telecom", "quickshare", "daagent", "wallet", "onehand", "android_auto", "gboard", "photos", "maps"
     };
     /** Per-PID rows older than this are dropped even when /proc is not readable. */
     static final long MAX_ROW_AGE_MS = 7L * 24L * 60L * 60L * 1000L;
-    private static boolean sLegacyPurged;
+    private static final AtomicBoolean sLegacyPurged = new AtomicBoolean(false);
+    private static final AtomicInteger sErrorCount = new AtomicInteger(0);
     private static final Set<String> FAILED_IN_PROCESS =
             Collections.newSetFromMap(new ConcurrentHashMap<>());
 
@@ -71,16 +75,14 @@ public final class HookDiagnostics {
 
     public static void reportError(Context ctx, String subsystem, String detail) {
         report(ctx, subsystem, false);
-        synchronized (ERROR_LOCK) {
-            try {
-                ContentResolver cr = ctx.getContentResolver();
-                int count = Settings.Global.getInt(cr, pidKey(KEY_ERRORS), 0);
-                Settings.Global.putInt(cr, pidKey(KEY_ERRORS), count + 1);
-                String msg = (subsystem + ": " + (detail == null ? "unknown" : detail)).trim();
-                if (msg.length() > 240) msg = msg.substring(0, 240);
-                Settings.Global.putString(cr, pidKey(KEY_LAST_ERROR), msg);
-            } catch (Throwable ignored) {
-            }
+        try {
+            ContentResolver cr = ctx.getContentResolver();
+            int count = sErrorCount.incrementAndGet();
+            Settings.Global.putInt(cr, pidKey(KEY_ERRORS), count);
+            String msg = (subsystem + ": " + (detail == null ? "unknown" : detail)).trim();
+            if (msg.length() > 240) msg = msg.substring(0, 240);
+            Settings.Global.putString(cr, pidKey(KEY_LAST_ERROR), msg);
+        } catch (Throwable ignored) {
         }
     }
 
@@ -177,8 +179,7 @@ public final class HookDiagnostics {
 
     /** Remove the pre-per-PID rows once, so a healthy process cannot mask a stale failure. */
     private static void purgeLegacy(Context ctx) {
-        if (sLegacyPurged) return;
-        sLegacyPurged = true;
+        if (!sLegacyPurged.compareAndSet(false, true)) return;
         try {
             String[] legacy = new String[SUBSYSTEMS.length + 3];
             for (int i = 0; i < SUBSYSTEMS.length; i++) legacy[i] = PREFIX + SUBSYSTEMS[i];
@@ -232,7 +233,10 @@ public final class HookDiagnostics {
     /** Age-based purge: works also when /proc hides other PIDs (hidepid mounts). */
     private static void purgeStaleRows(Context ctx, Map<String, String> all) {
         Set<String> stale = staleKeys(all, System.currentTimeMillis(), MAX_ROW_AGE_MS);
-        if (!stale.isEmpty()) SettingsMirror.delete(ctx, stale.toArray(new String[0]));
+        if (!stale.isEmpty()) {
+            SettingsMirror.delete(ctx, stale.toArray(new String[0]));
+            all.keySet().removeAll(stale);
+        }
     }
 
     /** Drop rows left behind by processes that are gone, so the table cannot grow forever. */
@@ -244,7 +248,10 @@ public final class HookDiagnostics {
             if (pid <= 0 || pid == Process.myPid()) continue;
             if (!new File("/proc/" + pid).exists()) dead.add(key);
         }
-        if (!dead.isEmpty()) SettingsMirror.delete(ctx, dead.toArray(new String[0]));
+        if (!dead.isEmpty()) {
+            SettingsMirror.delete(ctx, dead.toArray(new String[0]));
+            all.keySet().removeAll(dead);
+        }
     }
 
     /** Short status line for the preference summary. */

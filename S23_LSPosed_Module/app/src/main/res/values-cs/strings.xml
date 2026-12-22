@@ -64,7 +64,16 @@
     <string name="sec_ai_summaries">Shrnutí</string>
     <string name="sec_battery_status">Stav baterie</string>
     <string name="sub_system_connectivity">Hovory, Wi-Fi a CSC</string>
+    <string name="sub_conn_calls_sum">Nahrávání hovorů, hesla Wi-Fi, Wallet CSC, 6 GHz hotspot, režimy sítě a aptX HD</string>
+    <string name="sub_conn_adb">ADB a vzdálený přístup</string>
+    <string name="sub_conn_adb_sum">Bezdrátové ADB přes VPN, přepínač TCP 5555 a IP adresa</string>
+    <string name="sub_android_auto_sum">Neoficiální aplikace, klávesnice za jízdy a zrušení limitů</string>
     <string name="sub_system_tweaks">Soukromí a systémové úpravy</string>
+    <string name="sub_adv_system_sum">FLAG_SECURE, telemetrie, info o aplikacích, napájecí menu, hlasitost a OTA</string>
+    <string name="sub_gboard_sum">Rambler, AI Writing Tools, AMOLED tmavá, schránka, emoji a OCR</string>
+    <string name="sub_google_photos_sum">Podvržení jako Pixel XL pro neomezenou zálohu</string>
+    <string name="sub_google_maps_sum">Tachometr, tlačítka zoomu, skrytí reklam, 120 Hz, AMOLED a telemetrie</string>
+    <string name="sub_google_discover_sum">Odstranění reklam a sponzorovaných karet z Discover feedu</string>
     <string name="sec_maintenance">Aktualizace a restarty</string>
     <string name="tile_adb_label">ADB</string>
     <string name="tile_adb_on">ADB zapnuté</string>
@@ -84,8 +93,10 @@
     <string name="ai_test_running">Testuji…</string>
     <string name="ai_test_ok_detail">OK: %1$s</string>
     <string name="ai_test_fail_detail">Chyba: %1$s</string>
+    <string name="ai_test_no_response">žádná odpověď</string>
+    <string name="ai_key_not_set">nenastaven</string>
     <string name="title_summary_backend">Backend pro shrnutí</string>
-    <string name="desc_summary_backend">Vyberte, kde se shrnutí počítá: Samsung (Notes/SCS cloud), Bixby (experimentální, nefunkční) nebo lokální model 200M v zařízení.</string>
+    <string name="desc_summary_backend">Vyberte, kde se shrnutí počítá: Samsung (Notes/SCS cloud), AI API (Gemini / OpenAI-kompatibilní) nebo lokální model 200M v zařízení.</string>
     <string name="backend_samsung">Samsung (Notes / SCS)</string>
     <string name="backend_bixby">Bixby (nedostupné)</string>
     <string name="toast_bixby_unavailable">Shrnutí přes Bixby zatím nefunguje. Vyberte jiný backend.</string>
@@ -180,26 +191,26 @@
     <string name="title_all_country_iso">Povolit všechny kódy zemí</string>
     <string name="desc_all_country_iso">Vynutí CSC funkci SupportAllCountryIso v hookovaných aplikacích.</string>
     <string name="title_samsung_wallet_csc">Povolit Samsung Wallet na nepodporovaném CSC</string>
-    <string name="desc_samsung_wallet_csc">Podvrhne CSC sales code a kód země uvnitř Samsung Wallet a Payment Framework. Povol je v LSPosed scope a vynuceně ukonči Samsung Wallet.</string>
+    <string name="desc_samsung_wallet_csc">Podvrhne CSC sales code a kód země uvnitř Samsung Wallet a Payment Framework. Povolte je v LSPosed scope a vynuceně ukončete Samsung Wallet.</string>
     <string name="row_samsung_wallet_region">CSC region pro Samsung Wallet</string>
     <string name="wallet_region_eux_cz">EUX — Česko (CZ)</string>
     <string name="wallet_region_eux_de">EUX — Německo (DE)</string>
     <string name="wallet_region_eux_gb">EUX — Spojené království (GB)</string>
     <string name="wallet_region_eux_fr">EUX — Francie (FR)</string>
     <string name="wallet_region_xaa_us">XAA — USA (US)</string>
-        <string name="title_vulkan">Vynutit Vulkan renderer</string>
+    <string name="title_vulkan">Vynutit Vulkan renderer</string>
     <string name="desc_vulkan">Vykresluje UI přes Vulkan backend Skie (debug.hwui.renderer=skiavk) místo OpenGL ES. Projeví se po restartu aplikací; vlastnost se po restartu telefonu resetuje. Vyžaduje root nebo Shizuku.</string>
-    <string name="toast_vulkan_ok">Renderer nastaven — restartuj aplikace</string>
+    <string name="toast_vulkan_ok">Renderer nastaven — restartujte aplikace</string>
     <string name="toast_vulkan_fail">Renderer se nepodařilo nastavit (chybí root nebo Shizuku)</string>
     <string name="title_hotspot_6ghz">6 GHz pásmo v mobilním hotspotu</string>
-    <string name="desc_hotspot_6ghz">Nechá nabídnout 6 GHz pásmo (WPA3) v mobilním hotspotu. Samsung ho nabízí jen pro pár CSC zemí; přepínač nastaví vendor.wifiap.6gbandcountry a restartuje zygote s dočasně vypnutým ro.product_ship, který system_server přečte jednou, pak ho vrátí zpět. Vyžaduje KernelSU resetprop; pásmo se objeví po Apply.</string>
+    <string name="desc_hotspot_6ghz">Nechá nabídnout 6 GHz pásmo (WPA3) v mobilním hotspotu. Samsung ho nabízí jen pro pár CSC zemí; přepínač nastaví vendor.wifiap.6gbandcountry a restartuje zygote s ro.product_ship ponechaným false, dokud funkci nevypnete. Vyžaduje KernelSU resetprop; pásmo se objeví po stisku Aplikovat.</string>
     <string name="title_network_mode_unlock">LTE only a 5G only v režimu sítě</string>
-    <string name="desc_network_mode_unlock">Přidá položky „LTE only“ a „5G only“ do Nastavení &gt; Připojení &gt; Mobilní sítě &gt; Režim sítě. Samsung je nabízí jen tehdy, když o ně požádá carrier feature soubor SIM, takže ho přepínač upraví a namountuje přes stock. Po stisku Apply se restartují Nastavení a aplikace Telefon, aby se seznam načetl znovu; po rebootu mount obnoví sám modul v těchto procesech, takže žádný KernelSU modul není potřeba.</string>
-    <string name="toast_netmode_on">Carrier features upraveny, po restartu zygote přes Apply přibudou nové položky</string>
-    <string name="toast_netmode_off">Úprava carrier features odstraněna, po restartu zygote položky zmizí</string>
+    <string name="desc_network_mode_unlock">Přidá položky „LTE only“ a „5G only“ do Nastavení &gt; Připojení &gt; Mobilní sítě &gt; Režim sítě. Samsung je nabízí jen tehdy, když o ně požádá carrier feature soubor SIM, takže ho přepínač upraví a namountuje přes stock. Po stisku Aplikovat se restartují Nastavení a aplikace Telefon, aby se seznam načetl znovu; po rebootu mount obnoví sám modul v těchto procesech, takže žádný KernelSU modul není potřeba.</string>
+    <string name="toast_netmode_on">Carrier features upraveny — klepněte na Aplikovat pro restart Nastavení a Telefonu</string>
+    <string name="toast_netmode_off">Úprava carrier features odstraněna — klepněte na Aplikovat pro restart Nastavení a Telefonu</string>
     <string name="toast_netmode_fail">Carrier feature soubor nešlo upravit (je potřeba root)</string>
     <string name="title_gboard_rambler">Gboard diktování Rambler</string>
-    <string name="desc_gboard_rambler">Odemkne v Gboardu hlasové psaní Rambler (diktování Gemini, které vynechává výplňová slova a přijímá mluvené opravy); Google ho posílá jen na Pixel 10 a 11. Přepínač zapíše přes root vlastní přepisy příznaků Gboardu a restartuje ho, takže je začne používat hned. Vyber ho v Gboard → Nastavení → Hlasové psaní → Typ diktování → Rambler.</string>
+    <string name="desc_gboard_rambler">Odemkne v Gboardu hlasové psaní Rambler (diktování Gemini, které vynechává výplňová slova a přijímá mluvené opravy); Google ho posílá jen na Pixel 10 a 11. Přepínač zapíše přes root vlastní přepisy příznaků Gboardu a restartuje ho, takže je začne používat hned. Vyberte ho v Gboard → Nastavení → Hlasové psaní → Typ diktování → Rambler.</string>
     <string name="title_galaxy_store_no_ads">Odstranit reklamy v Galaxy Store</string>
     <string name="desc_galaxy_store_no_ads">Blokuje bannery Samsung Mobile Ad Service, sponzorované CPT/SAP reklamní pozice a celoobrazovková vyskakovací okna v Galaxy Store. Vyžaduje povolený Galaxy Store v rozsahu (scope) LSPosed.</string>
     <string name="title_block_auto_update">Zakázat auto-aktualizace vybraných aplikací</string>
@@ -211,17 +222,19 @@
     <string name="toast_rambler_off">Příznaky Rambleru odstraněny, Gboard restartován</string>
     <string name="toast_rambler_fail">Příznaky Gboardu se nepodařilo zapsat (chybí root)</string>
     <string name="toast_rambler_unknown">Soubor s příznaky Gboardu má neznámou strukturu; nechán beze změny</string>
-    <string name="toast_rambler_locked">Úložiště Gboardu je zamčené; otevři Gboard a zkus to znovu</string>
-<string name="title_adb_vpn">Bezdrátové ADB bez Wi-Fi (VPN)</string>
+    <string name="toast_rambler_locked">Úložiště Gboardu je zamčené; otevřete Gboard a zkuste to znovu</string>
+    <string name="title_adb_vpn">Bezdrátové ADB bez Wi-Fi (VPN)</string>
     <string name="desc_adb_vpn">Obchází kontroly Wi-Fi v Androidu. Účinné po restartu system_serveru.</string>
     <string name="title_aptx_hd">Zvuk aptX HD</string>
-    <string name="desc_aptx_hd">Zapne Bluetooth kodek aptX HD, který Samsung vypíná (48 kHz / 24 bitů), pro sluchátka aptX HD. Opraví jeden bajt v knihovně Bluetooth telefonu (přesná kontrola buildu), přidá aptx_hd do A2DP offload capability. Účinné je to až po klepnutí na Použít a potvrzení restartu. Poté vyberte aptX HD v možnostech pro vývojáře; oddělený zvuk aplikací musí být vypnutý pro hardwarový offload. Po restartu telefonu se příprava obnoví při otevření aplikace - aktivace klepnutím na Použít.</string>
-    <string name="toast_aptx_on">aptX HD připraveno - klepněte na Použít pro restart a aktivaci</string>
+    <string name="desc_aptx_hd">Zapne Bluetooth kodek aptX HD, který Samsung vypíná (48 kHz / 24 bitů), pro sluchátka aptX HD. Opraví jeden bajt v knihovně Bluetooth telefonu (přesná kontrola buildu), přidá aptx_hd do A2DP offload capability. Účinné je to až po klepnutí na Aplikovat a potvrzení restartu. Poté vyberte aptX HD v možnostech pro vývojáře; oddělený zvuk aplikací musí být vypnutý pro hardwarový offload. Po restartu telefonu se příprava obnoví při otevření aplikace — aktivace klepnutím na Aplikovat.</string>
+    <string name="toast_aptx_on">aptX HD připraveno — klepněte na Aplikovat pro restart a aktivaci</string>
     <string name="toast_aptx_off">aptX HD vypnuto</string>
     <string name="toast_aptx_fail">aptX HD se nezdařilo (nepodporovaný build nebo chybí root)</string>
     <string name="row_adb_tcp">Okamžitě zapnout ADB na TCP 5555</string>
-    <string name="desc_adb_tcp">Okamžitá alternativa přes root/Shizuku; ADB pak funguje přes VPN bez Wi-Fi. Připoj se na VPN IP:5555.</string>
-    <string name="toast_adb_tcp_ok">adbd restartován na TCP 5555 — připoj se znovu přes VPN</string>
+    <string name="row_adb_tcp_disable">Vypnout TCP ADB hned</string>
+    <string name="desc_adb_tcp">Okamžitá alternativa přes root/Shizuku; ADB pak funguje přes Wi-Fi nebo VPN. Připojte se na IP:5555.</string>
+    <string name="toast_adb_tcp_ok">adbd restartován na TCP 5555 — připojte se znovu přes Wi-Fi nebo VPN</string>
+    <string name="toast_adb_tcp_disabled">adbd restartován pouze pro USB</string>
     <string name="toast_adb_tcp_fail">Nepodařilo se nastavit adbd (root/Shizuku není dostupný)</string>
     <string name="row_adb_address">ADB adresa (klepnutím zkopírujete)</string>
     <string name="adb_address_inactive">TCP ADB vypnuto — IP: %1$s</string>
@@ -233,7 +246,7 @@
     <string name="title_settings_home_row">Řádek S23 Enhancer v Nastavení</string>
     <string name="desc_settings_home_row">Přidá zástupce S23 Enhancer na domovskou obrazovku Nastavení, mezi kartu účtu Samsung a Záruku a péči.</string>
     <string name="title_settings_search_ai">AI hledání v Nastavení přirozeným jazykem</string>
-    <string name="desc_settings_search_ai">Při hledání v Nastavení se také zeptá vašeho AI API, které položky odpovídají vašemu vyjádření (např. „oči mě bolí“) a přidá je do výsledků. Dotaz i názvy položek se posílají AI API. Experimentální: pomalejší, vyžaduje klíč AI API; po zapnutí restartujte Settings Intelligence.</string>
+    <string name="desc_settings_search_ai">Při hledání v Nastavení se také zeptá vašeho AI API, které položky odpovídají vašemu vyjádření (např. „oči mě bolí“) a přidá je do výsledků. Dotaz, názvy obrazovek i názvy položek se posílají AI API. Experimentální: pomalejší, vyžaduje klíč AI API; po zapnutí restartujte Settings Intelligence.</string>
     <string name="title_app_info_details">Název balíčku a datum instalace v Informacích o aplikaci</string>
     <string name="desc_app_info_details">Zobrazí název balíčku (klepnutím zkopírujete) a datum instalace/aktualizace v Nastavení &gt; Aplikace &gt; Informace o aplikaci.</string>
     <string name="title_app_language_all_apps">Volba jazyka u každé aplikace</string>
@@ -301,24 +314,24 @@
     <string name="title_battery_info">Podrobné informace o baterii</string>
     <string name="desc_battery_info">Odemkne řádky Kondice baterie, Počet cyklů, Datum prvního použití a Datum výroby v Nastavení &gt; Baterie &gt; Informace o baterii. Hodnoty závisí na chráněných EFS souborech a mohou zůstat prázdné.</string>
     <string name="title_battery_pd_bypass">PD Charging Bypass</string>
-    <string name="desc_battery_pd_bypass">Napájí telefon přímo z kompatibilní USB PD nabíječky bez nabíjení baterie, i mimo hry. Pro upozornění při připojení PD nabíječky je potřeba restart SystemUI.</string>
+    <string name="desc_battery_pd_bypass">Napájí telefon přímo z kompatibilní USB PD nabíječky bez nabíjení baterie, i mimo hry. Vyžaduje oprávnění WRITE_SECURE_SETTINGS / WRITE_SETTINGS (udělte přes root/Shizuku v sekci Oprávnění) a SystemUI v rozsahu LSPosed pro notifikace a automatickou aktivaci pro aplikace.</string>
     <string name="row_battery_pd_bypass_auto_apps">Aplikace s automatickým PD Bypass</string>
     <string name="pd_bypass_auto_apps_none">Žádná (jen ručně nebo dlaždicí)</string>
     <string name="pd_bypass_auto_apps_count">Vybráno aplikací: %1$d</string>
     <string name="title_battery_no_low_limit" formatted="false">Vypnout omezení jasu a foťáku pod 5 %</string>
     <string name="desc_battery_no_low_limit" formatted="false">Zabrání Samsungu stáhnout jas displeje, zablokovat spuštění Fotoaparátu a vypnout blesk při poklesu baterie na 5 % a méně.</string>
     <string name="title_battery_psm_refresh">Obnovovací frekvence v úspoře</string>
-        <string name="title_battery_force_doze">Vynutit hluboký Doze</string>
+    <string name="title_battery_force_doze">Vynutit hluboký Doze</string>
     <string name="desc_battery_force_doze">Po vypnutí obrazovky okamžitě přejít do hlubokého Doze, bez čekání na obvyklé časovače nečinnosti. Síť a běh na pozadí se pozastaví stejně jako u běžného Doze.</string>
     <string name="row_battery_doze_exclusions">Výjimky z Doze</string>
     <string name="doze_exclusions_none">Žádná výjimka</string>
     <string name="doze_exclusions_count">Výjimek: %1$d</string>
-<string name="row_battery_psm_refresh">Obnovovací frekvence v úspoře</string>
+    <string name="row_battery_psm_refresh">Obnovovací frekvence v úspoře</string>
     <string name="psm_rate_stock">60 Hz (výchozí Samsung)</string>
     <string name="psm_rate_90">90 Hz (režim panelu 96 Hz)</string>
     <string name="psm_rate_120">120 Hz</string>
     <string name="title_battery_charge_limit">Vlastní limit nabíjení</string>
-    <string name="desc_battery_charge_limit" formatted="false">Zastaví nabíjení na libovolném procentu mezi 50 % a 99 % přes Samsung Ochranu baterie.</string>
+    <string name="desc_battery_charge_limit" formatted="false">Zastaví nabíjení na libovolném procentu mezi 50 % a 99 % přes Samsung Ochranu baterie a po vypnutí obnoví předchozí režim ochrany.</string>
     <string name="battery_charge_limit_off">Vypnuto (výchozí)</string>
     <string name="battery_charge_limit_val">%1$d %%</string>
     <string name="title_battery_no_wake_on_charge">Nerozsvěcet displej při nabíjení</string>
@@ -354,6 +367,8 @@
     <string name="action_custom">Vlastní…</string>
     <string name="action_custom_title">Vlastní doba (sekundy)</string>
     <string name="action_custom_hint">např. 45</string>
+    <string name="action_timeout_min">%1$d min</string>
+    <string name="action_timeout_sec">%1$d s</string>
     <string name="action_set">Použít</string>
 
     <!-- Status & messages -->
@@ -594,7 +609,7 @@
     <string name="title_export_settings">Exportovat nastavení</string>
     <string name="desc_export_settings">Uloží aktuální nastavení do JSON souboru, který vyberete.</string>
     <string name="title_import_settings">Importovat nastavení</string>
-    <string name="desc_import_settings">Načte nastavení z JSON souboru a označí vyžadovaný restart SystemUI.</string>
+    <string name="desc_import_settings">Načte nastavení z JSON souboru, označí změněné cílové aplikace k restartu a znovu načte rozhraní.</string>
     <string name="toast_settings_exported">Nastavení exportováno</string>
     <string name="toast_settings_imported">Nastavení importováno</string>
     <string name="toast_settings_io_failed">Soubor se nepodařilo načíst nebo zapsat</string>
@@ -636,14 +651,116 @@
     <string name="diag_hooks_unknown">neznámé</string>
     <string name="diag_hooks_none">⚪ zatím žádné záznamy o hooku</string>
     <string name="diag_hooks_detail_title">Stav hooků (Settings.Global):</string>
-    <string name="diag_hooks_errors">%1$d chyb</string>
+    <string name="diag_hooks_errors">Chyb: %1$d</string>
     <string name="diag_hooks_last_update">Poslední aktualizace: %1$s</string>
     <string name="diag_hooks_last_error">Poslední chyba: %1$s</string>
     <string name="diag_scs_missing">Identita SCS (Samsung Account přes Notes): chybí – otevřete Notes a spusťte cloudové shrnutí, pak zkontrolujte znovu</string>
     <string name="diag_scs_age">Identita SCS (Samsung Account přes Notes): zachycena před %1$d min</string>
 
+    <!-- Diagnostika výkonu po soft rebootu a chyby na pozadí -->
+    <string name="diag_perf_root_unavailable">⚪ root nedostupný</string>
+    <string name="diag_perf_root_required">Pro kontrolu výkonových HALů je vyžadován root.</string>
+    <string name="diag_perf_no_hal_status">Nepodařilo se načíst stav procesů HAL.</string>
+    <string name="diag_perf_hal_stopped">zastaveno</string>
+    <string name="diag_perf_hal_stale">❌ ZASTARALÝ</string>
+    <string name="diag_perf_pid">PID %1$s</string>
+    <string name="diag_perf_freezer_unknown">neznámý</string>
+    <string name="diag_perf_hyper_dead">MRTVÝ</string>
+    <string name="diag_perf_hyper_alive">aktivní</string>
+    <string name="diag_perf_summary_ok">✅ %1$d/%2$d HALů OK · 0 mrtvých HyPer zámků</string>
+    <string name="diag_perf_summary_issues">⚠ %1$d zastaralých HALů · %2$d mrtvých HyPer zámků</string>
+    <string name="diag_perf_zygote_header">zygote64 PID %1$s (start %2$s)</string>
+    <string name="diag_perf_hals_header">HALy (%1$d/%2$d OK):</string>
+    <string name="diag_perf_hyper_header">HyPer zámky:</string>
+    <string name="diag_perf_cpu_header">Limity frekvencí CPU:</string>
+    <string name="diag_perf_cpu_line">• %1$s: %2$s / max %3$s (hw %4$s)</string>
+    <string name="diag_perf_freezer_header">Cgroup freezery:</string>
+
+    <string name="model_dl_in_progress">Stahování již probíhá</string>
+    <string name="model_dl_failed">Stahování selhalo</string>
+    <string name="model_dl_http_error">HTTP %1$d</string>
+    <string name="model_dl_unexpected_size">Neočekávaná velikost: %1$d</string>
+    <string name="model_dl_size_exceeded">Neočekávaná velikost: překročeno %1$d</string>
+    <string name="model_dl_incomplete">Neúplné stažení: %1$d/%2$d</string>
+    <string name="model_dl_sha_mismatch">Nesouhlasí kontrolní součet SHA-256</string>
+    <string name="model_dl_rename_failed">Soubor modelu se nepodařilo přejmenovat</string>
+    <string name="model_dl_ready">Model je připraven (%1$d B)</string>
+
+    <string name="update_err_disallowed_url">Nepovolená adresa aktualizace</string>
+    <string name="update_err_too_large">APK překračuje maximální povolenou velikost</string>
+    <string name="update_err_no_sha256">Vydání neobsahuje SHA-256 otisk</string>
+    <string name="update_err_sha_mismatch">SHA-256 souboru APK neodpovídá vydání</string>
+    <string name="update_err_unreadable">Stažený APK balíček nelze přečíst</string>
+    <string name="update_err_wrong_package">Stažený APK balíček patří jiné aplikaci</string>
+    <string name="update_err_not_newer">Stažený APK balíček není novější verze</string>
+    <string name="update_err_sig_mismatch">Podpis APK neodpovídá nainstalované aplikaci</string>
+    <string name="update_err_status">stav %1$d</string>
+
+    <string name="ai_err_no_key">Klíč AI API není nastaven</string>
+    <string name="ai_err_no_url">URL AI API není nastavena</string>
+    <string name="ai_err_invalid_model">Neplatný název modelu</string>
+    <string name="ai_err_https_required">Pro vzdálený endpoint je vyžadováno HTTPS</string>
+    <string name="ai_err_empty_response">Prázdná odpověď API</string>
+    <string name="ai_err_failed">Požadavek selhal: %1$s</string>
+
     <!-- O aplikaci -->
     <string name="about_made_by">Made by FoxxoOwO ❤️</string>
     <string name="about_github_title">GitHub repozitář</string>
     <string name="about_github_url">https://github.com/FoxxoOwO/s23-ultimate</string>
+
+    <!-- Android Auto -->
+    <string name="sec_android_auto">Android Auto</string>
+    <string name="title_aa_allow_all_apps">Povolit sideloadované aplikace</string>
+    <string name="desc_aa_allow_all_apps">Podvrhne Google Play jako instalátor uvnitř Android Auto (bez hookování GMS), aby se v launcheru zobrazily i neoficiální aplikace jako Fermata Auto. Po změně restartujte Android Auto přes Aplikovat.</string>
+    <string name="title_aa_unlock_keyboard">Odemknout klávesnici za jízdy</string>
+    <string name="desc_aa_unlock_keyboard">Odstraní omezení NO_KEYBOARD a podvrhne stav zaparkovaného vozu uvnitř Android Auto, takže zůstane dostupná klávesnice QWERTY. Pouze pro spolujezdce; po změně restartujte Android Auto přes Aplikovat.</string>
+    <string name="title_aa_bypass_restrictions">Zrušit limit klepnutí a rychlostní zámky</string>
+    <string name="desc_aa_bypass_restrictions">Odstraní omezení za jízdy, limity klepnutí/scrollování a limity počtu položek uvnitř Android Auto (bez hookování GMS). Pouze pro spolujezdce; po změně restartujte Android Auto přes Aplikovat.</string>
+
+    <!-- Gboard -->
+    <string name="sec_gboard">Gboard</string>
+    <string name="toast_gboard_flags_on">Příznaky Gboardu zapsány, Gboard restartován</string>
+    <string name="toast_gboard_flags_off">Příznaky Gboardu odstraněny, Gboard restartován</string>
+    <string name="title_gboard_writing_tools">AI Writing Tools a Flow mode</string>
+    <string name="desc_gboard_writing_tools">Zapne příznaky Gboard AI Writing Tools (korektura, přepis, chytré úpravy) a llm_pc flow-mode pro všechny jazyky, nastaví opt-in volby (vyžaduje Gboard v LSPosed scope) a restartuje Gboard přes root.</string>
+    <string name="title_gboard_amoled_dark">AMOLED tmavá klávesnice</string>
+    <string name="desc_gboard_amoled_dark">Nastaví čistě černé pozadí (#000000) v tmavém režimu Gboardu. Vyžaduje Gboard v LSPosed scope.</string>
+    <string name="title_gboard_backup_restore">Záloha a obnovení (Backup &amp; Restore)</string>
+    <string name="desc_gboard_backup_restore">Zapne přes root příznaky pro zálohu a obnovení slovníku, nastavení a motivů v Gboardu a restartuje ho.</string>
+    <string name="title_gboard_clean_clipboard_links">Čištění odkazů ze schránky</string>
+    <string name="desc_gboard_clean_clipboard_links">Odstraní sledovací parametry (utm_*, fbclid, gclid, igshid a si u YouTube) z URL načtených ze schránky v Gboardu. Vyžaduje Gboard v LSPosed scope.</string>
+    <string name="title_gboard_emoji_palette_v2">Emoji Palette V2 a velikost emoji</string>
+    <string name="desc_gboard_emoji_palette_v2">Zapne přes root přepracovanou paletu emoji, přepínání karet často/nedávno použitých a posuvník velikosti emoji a restartuje Gboard.</string>
+    <string name="title_gboard_quick_magic_emoji">Quick, Magic a GenAI Emoji</string>
+    <string name="desc_gboard_quick_magic_emoji">Zapne přes root lištu rychlých emoji, Magic Emoji (emojify) a Emogen GenAI tvůrce emoji a restartuje Gboard.</string>
+    <string name="title_gboard_ocr">OCR skenování textu</string>
+    <string name="desc_gboard_ocr">Odemkne přes root nástroj skenování textu fotoaparátem (OCR) na liště Gboardu a restartuje ho.</string>
+    <string name="title_gboard_extended_clipboard">Rozšířená schránka a čipy snímků</string>
+    <string name="desc_gboard_extended_clipboard">Povolí položky schránky do 20 000 znaků, posuvník uchování (1 h, 24 h, 7 d, 30 d, Nikdy) a návrhy snímků obrazovky přes root s restartem Gboardu.</string>
+
+    <!-- Google Photos -->
+    <string name="sec_google_photos">Google Fotky</string>
+    <string name="title_photos_pixel_xl_spoof">Podvrhnout jako Pixel XL</string>
+    <string name="desc_photos_pixel_xl_spoof">Podvrhne Build vlastnosti a systémové příznaky Pixelu 1 uvnitř Google Fotek (bez hookování GMS) pro neomezenou zálohu v původní kvalitě. Vyžaduje Google Fotky v LSPosed scope; po změně restartujte přes Aplikovat.</string>
+
+    <!-- Google Mapy -->
+    <string name="sec_google_maps">Google Mapy</string>
+    <string name="title_maps_high_refresh_rate">Obnovovací frekvence 120 Hz</string>
+    <string name="desc_maps_high_refresh_rate">Zruší 60 Hz limit okna a povrchu v Google Mapách, takže běží na plnou obnovovací frekvenci displeje (např. 120 Hz), přičemž 30 Hz úsporu ponechá. Vyžaduje Google Mapy v LSPosed scope; restartujte přes Aplikovat.</string>
+    <string name="title_maps_black_theme">AMOLED černý motiv (plochy)</string>
+    <string name="desc_maps_black_theme">Nastaví čistě černou (#000000) na okně, systémových lištách a tmavých neutrálních plochách v nočním režimu. Úplné přemapování všech barev a mapy vyžaduje Morphe Manager. Vyžaduje Google Mapy v LSPosed scope.</string>
+    <string name="title_maps_remove_telemetry">Blokovat Firebase telemetrii</string>
+    <string name="desc_maps_remove_telemetry">Zakáže sběr Firebase Analytics, logování událostí a uživatelských vlastností za běhu v Google Mapách. Vyžaduje Google Mapy v LSPosed scope; restartujte přes Aplikovat.</string>
+    <string name="title_maps_enable_speedometer">Povolit tachometr a rychlostní limity</string>
+    <string name="desc_maps_enable_speedometer">Vynutí příznaky pro tachometr a rychlostní limity bez ohledu na regionální omezení (nevynucuje mph). Vyžaduje Google Mapy v LSPosed scope; restartujte přes Aplikovat.</string>
+    <string name="title_maps_force_zoom_buttons">Vynutit tlačítka přiblížení (+/−)</string>
+    <string name="desc_maps_force_zoom_buttons">Přidá plovoucí tlačítka +/− na levý okraj Google Map (posílají plynulá pinch-zoom gesta do mapy) a vynutí vestavěné příznaky pro tlačítka zoomu. Vyžaduje Google Mapy v LSPosed scope.</string>
+    <string name="title_maps_hide_ads">Skrýt reklamy</string>
+    <string name="desc_maps_hide_ads">Blokuje reklamní měřicí URL, skrývá sponzorované řádky, odebírá RPC ListPromotedPinAds a blokuje NavigationAdsLabelController. Vyžaduje Google Mapy v LSPosed scope; restartujte přes Aplikovat.</string>
+    <string name="title_maps_power_saving_mode">Úsporný režim (MinMode)</string>
+    <string name="desc_maps_power_saving_mode">Odemkne vestavěnou černobílou OLED úspornou navigaci (MinMode) z Pixelu bez Shizuku i bez čtení oznámení a přidá rychlé tlačítko pro její spuštění. V MinMode ponechá nižší frekvenci místo 120 Hz. Vyžaduje Google Mapy v LSPosed scope.</string>
+    <!-- Google Discover -->
+    <string name="sec_google_discover">Google Discover</string>
+    <string name="title_discover_hide_ads">Odstranit reklamy z Discoveru</string>
+    <string name="desc_discover_hide_ads">Odfiltruje sponzorované a feedads karty z Google Discover feedu ještě před vykreslením (funguje v aplikaci Google i na -1 ploše launcheru). Vyžaduje aplikaci Google (com.google.android.googlequicksearchbox) v LSPosed scope; restartujte přes Aplikovat.</string>
 </resources>

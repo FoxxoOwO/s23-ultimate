@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.net.ConnectivityManager;
 import android.net.wifi.WifiManager;
+import android.os.Binder;
 import android.provider.Settings;
 import android.util.Log;
 
@@ -27,10 +28,13 @@ public final class AdbVpnHook {
     private static boolean enabled(HookEntry entry) {
         Context ctx = entry.appContext();
         if (ctx == null) return false;
+        long token = Binder.clearCallingIdentity();
         try {
             return Settings.Global.getInt(ctx.getContentResolver(), SettingsMirror.PREFIX + PREF, 0) != 0;
         } catch (Throwable ignored) {
             return false;
+        } finally {
+            Binder.restoreCallingIdentity(token);
         }
     }
 

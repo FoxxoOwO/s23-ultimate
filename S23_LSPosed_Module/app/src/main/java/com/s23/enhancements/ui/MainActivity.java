@@ -62,6 +62,7 @@ import com.s23.enhancements.PrefKeys;
 import com.s23.enhancements.RestartRequirements;
 import com.s23.enhancements.AdbEndpointHelper;
 import com.s23.enhancements.AdbVpnHook;
+import com.s23.enhancements.AndroidAutoPolicy;
 import com.s23.enhancements.AppInfoShareHook;
 import com.s23.enhancements.AppLanguageHook;
 import com.s23.enhancements.AppLockPolicy;
@@ -74,10 +75,15 @@ import com.s23.enhancements.ChargeWakeHook;
 import com.s23.enhancements.ExtendedPowerMenuHook;
 import com.s23.enhancements.OtaDatePolicy;
 import com.s23.enhancements.ShellExec;
+import com.s23.enhancements.GboardFlags;
 import com.s23.enhancements.GboardRambler;
+import com.s23.enhancements.DiscoverAdsHook;
+import com.s23.enhancements.GoogleMapsHooks;
+import com.s23.enhancements.GooglePhotosSpoofHook;
 import com.s23.enhancements.GrantService;
 import com.s23.enhancements.NotesMyFilesBridge;
 import com.s23.enhancements.AiApiClient;
+import com.s23.enhancements.AiKeyStore;
 import com.s23.enhancements.HookDiagnostics;
 import com.s23.enhancements.LocalModelDownloader;
 import com.s23.enhancements.LocalSummaryProvider;
@@ -124,6 +130,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.json.JSONObject;
 
@@ -183,6 +190,9 @@ public class MainActivity extends AppCompatActivity {
     public static final String KEY_SYSTEM_SAMSUNG_WALLET_CSC = SamsungWalletCscHook.PREF_ENABLED;
     public static final String KEY_SYSTEM_SAMSUNG_WALLET_REGION = SamsungWalletCscHook.PREF_REGION;
     public static final String KEY_ADB_VPN = AdbVpnHook.PREF;
+    public static final String KEY_AA_ALLOW_ALL_APPS = AndroidAutoPolicy.PREF_ALLOW_ALL_APPS;
+    public static final String KEY_AA_UNLOCK_KEYBOARD = AndroidAutoPolicy.PREF_UNLOCK_KEYBOARD;
+    public static final String KEY_AA_BYPASS_RESTRICTIONS = AndroidAutoPolicy.PREF_BYPASS_RESTRICTIONS;
     public static final String KEY_APTX_HD = PrefKeys.APTX_HD;
     public static final String KEY_SYSTEM_TELEMETRY = PrefKeys.SYSTEM_DISABLE_TELEMETRY;
     public static final String KEY_SYSTEM_DUAL_MESSENGER_ALL_APPS = PrefKeys.SYSTEM_DUAL_MESSENGER_ALL_APPS;
@@ -214,6 +224,23 @@ public class MainActivity extends AppCompatActivity {
     public static final String KEY_BATTERY_FORCE_DOZE = PrefKeys.BATTERY_FORCE_DOZE;
     public static final String KEY_SYSTEM_VULKAN_RENDERER = PrefKeys.SYSTEM_VULKAN_RENDERER;
     public static final String KEY_SYSTEM_GBOARD_RAMBLER = PrefKeys.SYSTEM_GBOARD_RAMBLER;
+    public static final String KEY_GBOARD_WRITING_TOOLS = PrefKeys.GBOARD_WRITING_TOOLS;
+    public static final String KEY_GBOARD_AMOLED_DARK = PrefKeys.GBOARD_AMOLED_DARK;
+    public static final String KEY_GBOARD_BACKUP_RESTORE = PrefKeys.GBOARD_BACKUP_RESTORE;
+    public static final String KEY_GBOARD_CLEAN_CLIPBOARD_LINKS = PrefKeys.GBOARD_CLEAN_CLIPBOARD_LINKS;
+    public static final String KEY_GBOARD_EMOJI_PALETTE_V2 = PrefKeys.GBOARD_EMOJI_PALETTE_V2;
+    public static final String KEY_GBOARD_QUICK_MAGIC_EMOJI = PrefKeys.GBOARD_QUICK_MAGIC_EMOJI;
+    public static final String KEY_GBOARD_OCR = PrefKeys.GBOARD_OCR;
+    public static final String KEY_GBOARD_EXTENDED_CLIPBOARD = PrefKeys.GBOARD_EXTENDED_CLIPBOARD;
+    public static final String KEY_PHOTOS_PIXEL_XL_SPOOF = GooglePhotosSpoofHook.PREF_ENABLED;
+    public static final String KEY_MAPS_HIGH_REFRESH_RATE = GoogleMapsHooks.PREF_HIGH_REFRESH;
+    public static final String KEY_MAPS_BLACK_THEME = GoogleMapsHooks.PREF_BLACK_THEME;
+    public static final String KEY_MAPS_REMOVE_TELEMETRY = GoogleMapsHooks.PREF_REMOVE_TELEMETRY;
+    public static final String KEY_MAPS_ENABLE_SPEEDOMETER = GoogleMapsHooks.PREF_ENABLE_SPEEDOMETER;
+    public static final String KEY_MAPS_FORCE_ZOOM_BUTTONS = GoogleMapsHooks.PREF_FORCE_ZOOM_BUTTONS;
+    public static final String KEY_MAPS_HIDE_ADS = GoogleMapsHooks.PREF_HIDE_ADS;
+    public static final String KEY_MAPS_POWER_SAVING_MODE = GoogleMapsHooks.PREF_POWER_SAVING_MODE;
+    public static final String KEY_DISCOVER_HIDE_ADS = DiscoverAdsHook.PREF_HIDE_ADS;
     public static final String KEY_GALAXY_STORE_NO_ADS = PrefKeys.GALAXY_STORE_NO_ADS;
     public static final String KEY_SYSTEM_BLOCK_AUTO_UPDATE = AutoUpdateBlockPolicy.PREF_ENABLED;
     public static final String KEY_SYSTEM_BLOCK_AUTO_UPDATE_PACKAGES = AutoUpdateBlockPolicy.PREF_PACKAGES;
@@ -281,8 +308,8 @@ public class MainActivity extends AppCompatActivity {
             {"alarm_clock"},
             {"nfc", "nfc_on"},
             {"bluetooth", "bluetooth_connected"},
-            {"volume", "zen"},
-            {"dnd"},
+            {"volume"},
+            {"dnd", "zen"},
             {"location"},
             {"ims_volte", "ims_volte2", "volte", "vowifi", "ims_vowifi"},
             {"headset"},
@@ -349,7 +376,9 @@ public class MainActivity extends AppCompatActivity {
             KEY_SYSTEM_DISABLE_AUTO_MEMORY_CLEANING,
             KEY_SYSTEM_ALL_COUNTRY_ISO, KEY_WIFI_HOTSPOT_6GHZ,
             KEY_NETWORK_MODE_UNLOCK,
-            KEY_SYSTEM_SAMSUNG_WALLET_CSC, KEY_ADB_VPN, KEY_APTX_HD,
+            KEY_SYSTEM_SAMSUNG_WALLET_CSC, KEY_ADB_VPN,
+            KEY_AA_ALLOW_ALL_APPS, KEY_AA_UNLOCK_KEYBOARD, KEY_AA_BYPASS_RESTRICTIONS,
+            KEY_APTX_HD,
             KEY_SYSTEM_TELEMETRY, KEY_SYSTEM_DUAL_MESSENGER_ALL_APPS,
             KEY_SYSTEM_EXTENDED_POWER_MENU,
             KEY_SYSTEM_SETTINGS_HOME_ROW, KEY_SYSTEM_DISABLE_OTA_UPDATES, KEY_SETTINGS_SEARCH_AI,
@@ -359,7 +388,17 @@ public class MainActivity extends AppCompatActivity {
             KEY_APPLOCK_ENABLED, KEY_APPLOCK_HIDE_RECENTS,
             KEY_BATTERY_INFO, KEY_BATTERY_NO_LOW_LIMIT, KEY_BATTERY_NO_WAKE_ON_CHARGE,
             KEY_BATTERY_PD_BYPASS, KEY_BATTERY_FORCE_DOZE,
-            KEY_SYSTEM_VULKAN_RENDERER, KEY_SYSTEM_GBOARD_RAMBLER, KEY_GALAXY_STORE_NO_ADS,
+            KEY_SYSTEM_VULKAN_RENDERER, KEY_SYSTEM_GBOARD_RAMBLER,
+            KEY_GBOARD_WRITING_TOOLS, KEY_GBOARD_AMOLED_DARK,
+            KEY_GBOARD_BACKUP_RESTORE, KEY_GBOARD_CLEAN_CLIPBOARD_LINKS,
+            KEY_GBOARD_EMOJI_PALETTE_V2, KEY_GBOARD_QUICK_MAGIC_EMOJI, KEY_GBOARD_OCR,
+            KEY_GBOARD_EXTENDED_CLIPBOARD,
+            KEY_PHOTOS_PIXEL_XL_SPOOF,
+            KEY_MAPS_HIGH_REFRESH_RATE, KEY_MAPS_BLACK_THEME, KEY_MAPS_REMOVE_TELEMETRY,
+            KEY_MAPS_ENABLE_SPEEDOMETER, KEY_MAPS_FORCE_ZOOM_BUTTONS, KEY_MAPS_HIDE_ADS,
+            KEY_MAPS_POWER_SAVING_MODE,
+            KEY_DISCOVER_HIDE_ADS,
+            KEY_GALAXY_STORE_NO_ADS,
             KEY_SYSTEM_BLOCK_AUTO_UPDATE,
             KEY_SB_ONE_CONN_ICON, KEY_SB_BACK_BUTTON, KEY_SB_BURN_IN,
             KEY_SB_NET_SPEED, KEY_SB_NET_SPEED_AUTO_HIDE,
@@ -414,8 +453,16 @@ public class MainActivity extends AppCompatActivity {
             BixbySummaryBridge.KEY_REQUEST, BixbySummaryBridge.KEY_RESULT
     };
 
-    private final ExecutorService mRootExecutor = Executors.newSingleThreadExecutor();
-    private final ExecutorService mBgExecutor = Executors.newFixedThreadPool(2);
+    private static final ExecutorService sRootExecutor = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "s23enh-root");
+        t.setDaemon(true);
+        return t;
+    });
+    private static final ExecutorService sBgExecutor = Executors.newFixedThreadPool(2, r -> {
+        Thread t = new Thread(r, "s23enh-bg");
+        t.setDaemon(true);
+        return t;
+    });
     private final Set<ServiceConnection> mActiveShizukuConnections =
             Collections.synchronizedSet(new HashSet<>());
     private SharedPreferences mPrefs;
@@ -424,30 +471,40 @@ public class MainActivity extends AppCompatActivity {
     private View mSearchPill;
     private boolean mAppBarExpanded = true;
 
+    private boolean isUiDead() {
+        return isFinishing() || isDestroyed();
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
+        final WeakReference<MainActivity> actRef = new WeakReference<>(this);
+        final Context appCtx = getApplicationContext();
+        SharedPreferences startupPrefs = getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+
         // Recover stale Samsung/Qualcomm performance HALs if a KernelSU/module soft reboot bypassed init triggers.
-        if (getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-                .getBoolean(KEY_SYSTEM_SOFT_REBOOT_PERF_FIX, true)) {
-            mRootExecutor.execute(SoftRebootPerfFix::healIfStale);
+        if (startupPrefs.getBoolean(KEY_SYSTEM_SOFT_REBOOT_PERF_FIX, true)) {
+            sRootExecutor.execute(SoftRebootPerfFix::healIfStale);
         }
 
         // The patched carrier file is baked at toggle time; regenerate it in case the CSC changed.
-        if (getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-                .getBoolean(KEY_NETWORK_MODE_UNLOCK, false)) {
-            mRootExecutor.execute(() -> writeNetworkModeUnlock(true));
+        if (startupPrefs.getBoolean(KEY_NETWORK_MODE_UNLOCK, false)) {
+            sRootExecutor.execute(() -> writeNetworkModeUnlock(true));
         }
 
         // The aptX HD bind mount does not survive a reboot; re-prepare it on open and queue
         // the zygote restart (the user confirms via Apply - never restart from here).
-        if (getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-                .getBoolean(KEY_APTX_HD, false)) {
-            mRootExecutor.execute(() -> {
+        if (startupPrefs.getBoolean(KEY_APTX_HD, false)) {
+            sRootExecutor.execute(() -> {
                 if (!AptxHdUnlock.isApplied() && AptxHdUnlock.prepareApply()) {
-                    runOnUiThread(() -> noteRestartTargets(KEY_APTX_HD));
+                    MainActivity act = actRef.get();
+                    if (act != null && !act.isUiDead()) {
+                        act.runOnUiThread(() -> {
+                            if (!act.isUiDead()) act.noteRestartTargets(KEY_APTX_HD);
+                        });
+                    }
                 }
             });
         }
@@ -486,10 +543,7 @@ public class MainActivity extends AppCompatActivity {
         }
         updateHeader(getString(R.string.app_name), false);
 
-        mPrefs = getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
-        // Earlier releases mirrored AI config (including the plaintext API key) into the
-        // world-readable Settings.Global. Remove those rows; nothing in the hooks reads them.
-        SettingsMirror.delete(this, STALE_GLOBAL_KEYS);
+        mPrefs = startupPrefs;
 
         if (savedInstanceState == null) {
             SettingsFragment fragment = new SettingsFragment();
@@ -506,10 +560,19 @@ public class MainActivity extends AppCompatActivity {
         if (mRestartFab != null) {
             mRestartFab.setOnClickListener(v -> applyHooksNow());
         }
-        refreshRestartFab();
-        mBgExecutor.execute(() -> {
+        sBgExecutor.execute(() -> {
+            // Earlier releases mirrored AI config (including the plaintext API key) into the
+            // world-readable Settings.Global. Remove those rows; nothing in the hooks reads them.
+            SettingsMirror.delete(appCtx, STALE_GLOBAL_KEYS);
+            AiKeyStore.get(appCtx);
             syncAllPrefsToGlobal();
-            runOnUiThread(this::refreshRestartFab);
+            boolean needed = computeRestartFabNeeded();
+            MainActivity act = actRef.get();
+            if (act != null && !act.isUiDead()) {
+                act.runOnUiThread(() -> {
+                    if (!act.isUiDead()) act.updateRestartFabVisibility(needed);
+                });
+            }
         });
         if (!PermissionGuard.allGranted(this) && !mPrefs.getBoolean(KEY_PERM_WARNED, false)) {
             mPrefs.edit().putBoolean(KEY_PERM_WARNED, true).apply();
@@ -578,8 +641,6 @@ public class MainActivity extends AppCompatActivity {
             }
         }
         mActiveShizukuConnections.clear();
-        mRootExecutor.shutdownNow();
-        mBgExecutor.shutdownNow();
         super.onDestroy();
     }
 
@@ -613,15 +674,17 @@ public class MainActivity extends AppCompatActivity {
             };
 
     private View mRestartFab;
-    private long mLastMirrorFailureToast;
+    private final AtomicLong mLastMirrorFailureToast = new AtomicLong(0L);
 
     private void warnMirrorFailure() {
         long now = SystemClock.elapsedRealtime();
-        if (now - mLastMirrorFailureToast < 10_000L) return;
-        mLastMirrorFailureToast = now;
+        long prev = mLastMirrorFailureToast.get();
+        if (now - prev < 10_000L || !mLastMirrorFailureToast.compareAndSet(prev, now)) {
+            return;
+        }
         runOnUiThread(() -> {
-            if (!isFinishing() && !isDestroyed()) {
-                Toast.makeText(this, R.string.perm_mirror_failed, Toast.LENGTH_LONG).show();
+            if (!isUiDead()) {
+                Toast.makeText(getApplicationContext(), R.string.perm_mirror_failed, Toast.LENGTH_LONG).show();
             }
         });
     }
@@ -679,7 +742,7 @@ public class MainActivity extends AppCompatActivity {
     /** Prefers Shizuku/Sui, falls back to root su, otherwise asks for Shizuku access. */
     private void grantPermissionsAutomatically() {
         Toast.makeText(this, R.string.perm_auto_granting, Toast.LENGTH_SHORT).show();
-        mRootExecutor.execute(() -> {
+        sRootExecutor.execute(() -> {
             // When Shizuku is running but not yet authorized, ask for its permission first
             // (this also covers the button press if the startup request was missed).
             if (shizukuBinderAlive()
@@ -773,7 +836,7 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onServiceConnected(ComponentName name, IBinder service) {
                 IGrantService remote = IGrantService.Stub.asInterface(service);
-                mRootExecutor.execute(() -> {
+                sRootExecutor.execute(() -> {
                     try {
                         task.run(remote);
                     } catch (Throwable ignored) {
@@ -808,10 +871,24 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
+    private void revertSwitchPref(String key, boolean revertedValue) {
+        getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
+                .putBoolean(key, revertedValue).apply();
+        mirrorToGlobal(key, revertedValue, false);
+        runOnUiThread(() -> {
+            if (isUiDead()) return;
+            SettingsFragment fragment = (SettingsFragment) getSupportFragmentManager()
+                    .findFragmentById(R.id.settings_container);
+            if (fragment != null) {
+                fragment.syncSwitchChecked(key, revertedValue);
+            }
+        });
+    }
+
     /** Immediate alternative to the system_server hook: put adbd on TCP 5555 so ADB works over
      * VPN with no Wi-Fi. Tries root first, then the Shizuku user service. */
     void applyVulkanRenderer(boolean enable) {
-        mRootExecutor.execute(() -> {
+        sRootExecutor.execute(() -> {
             boolean ok = false;
             try {
                 ok = ShellExec.runSu(enable
@@ -830,17 +907,22 @@ public class MainActivity extends AppCompatActivity {
                         shizukuOk = remote.setVulkanRenderer(enable) == 0;
                     } catch (Throwable ignored) {
                     }
+                    if (!shizukuOk) revertSwitchPref(KEY_SYSTEM_VULKAN_RENDERER, !enable);
                     showVulkanResult(shizukuOk);
-                }, () -> showVulkanResult(false));
+                }, () -> {
+                    revertSwitchPref(KEY_SYSTEM_VULKAN_RENDERER, !enable);
+                    showVulkanResult(false);
+                });
                 return;
             }
+            revertSwitchPref(KEY_SYSTEM_VULKAN_RENDERER, !enable);
             showVulkanResult(false);
         });
     }
 
     /** Both AOD switches drive the same hook; only the wallpaper value differs. */
     void applyAodClock(boolean thickness, boolean wallpaper) {
-        mRootExecutor.execute(() -> {
+        sRootExecutor.execute(() -> {
             try {
                 // The flags are read while the AOD service starts, so a restart is all it takes.
                 // Always write the value: turning the wallpaper switch off must clear a stale 1.
@@ -854,20 +936,51 @@ public class MainActivity extends AppCompatActivity {
 
     /** Writes Gboard's own flag-override store through root; Gboard is restarted right away. */
     void applyGboardRambler(boolean enable) {
-        mRootExecutor.execute(() -> {
+        sRootExecutor.execute(() -> {
             int code = -1;
             try {
-                code = ShellExec.runSu("sh -s",
+                code = ShellExec.runSuM("sh -s",
                         GboardRambler.script(enable).getBytes("UTF-8"),
                         ShellExec.DEFAULT_TIMEOUT_MS);
             } catch (Throwable ignored) {
             }
+            if (code != 0) {
+                revertSwitchPref(KEY_SYSTEM_GBOARD_RAMBLER, !enable);
+            }
             final int result = code;
-            runOnUiThread(() -> Toast.makeText(this,
-                    result == 0 ? (enable ? R.string.toast_rambler_on : R.string.toast_rambler_off)
-                            : result == 3 ? R.string.toast_rambler_locked
-                            : result == 4 ? R.string.toast_rambler_unknown : R.string.toast_rambler_fail,
-                    Toast.LENGTH_LONG).show());
+            runOnUiThread(() -> {
+                if (isUiDead()) return;
+                Toast.makeText(getApplicationContext(),
+                        result == 0 ? (enable ? R.string.toast_rambler_on : R.string.toast_rambler_off)
+                                : result == 3 ? R.string.toast_rambler_locked
+                                : result == 4 ? R.string.toast_rambler_unknown : R.string.toast_rambler_fail,
+                        Toast.LENGTH_LONG).show();
+            });
+        });
+    }
+
+    /** Merges or removes a Nexfusion-ported Gboard flag set inside {@code flag_override.xml}. */
+    void applyGboardFeature(GboardFlags.Feature feature, boolean enable) {
+        sRootExecutor.execute(() -> {
+            int code = -1;
+            try {
+                code = ShellExec.runSuM("sh -s",
+                        GboardFlags.script(feature, enable).getBytes("UTF-8"),
+                        ShellExec.DEFAULT_TIMEOUT_MS);
+            } catch (Throwable ignored) {
+            }
+            if (code != 0) {
+                revertSwitchPref(feature.prefKey, !enable);
+            }
+            final int result = code;
+            runOnUiThread(() -> {
+                if (isUiDead()) return;
+                Toast.makeText(getApplicationContext(),
+                        result == 0 ? (enable ? R.string.toast_gboard_flags_on : R.string.toast_gboard_flags_off)
+                                : result == 3 ? R.string.toast_rambler_locked
+                                : result == 4 ? R.string.toast_rambler_unknown : R.string.toast_rambler_fail,
+                        Toast.LENGTH_LONG).show();
+            });
         });
     }
 
@@ -880,22 +993,29 @@ public class MainActivity extends AppCompatActivity {
      * restart reads it again, and restoring it would drop the 6 GHz band back to locked.
      */
     void applyHotspot6Ghz(boolean enable) {
-        mRootExecutor.execute(() -> {
+        sRootExecutor.execute(() -> {
+            boolean ok = false;
             try {
                 String rp = "/data/adb/ksu/bin/resetprop";
                 if (enable) {
-                    ShellExec.runSu(rp + " vendor.wifiap.6gbandcountry 1");
+                    int a = ShellExec.runSu(rp + " vendor.wifiap.6gbandcountry 1");
                     String ship = readProp("ro.product_ship");
+                    int b = 0;
                     if (!"false".equals(ship)) {
                         getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
                                 .putString("s23enh_hotspot6g_ship_backup", ship).apply();
-                        ShellExec.runSu(rp + " ro.product_ship false");
+                        b = ShellExec.runSu(rp + " ro.product_ship false");
                     }
+                    ok = (a == 0 && b == 0);
                 } else {
-                    ShellExec.runSu(rp + " -d vendor.wifiap.6gbandcountry");
+                    int a = ShellExec.runSu(rp + " -d vendor.wifiap.6gbandcountry");
                     restoreProductShip();
+                    ok = (a == 0);
                 }
             } catch (Throwable ignored) {
+            }
+            if (!ok) {
+                revertSwitchPref(KEY_WIFI_HOTSPOT_6GHZ, !enable);
             }
         });
     }
@@ -907,26 +1027,26 @@ public class MainActivity extends AppCompatActivity {
      * the pending-restart Apply flow; prepareForRestart() runs right before it.
      */
     void applyAptxHd(boolean enable) {
-        mRootExecutor.execute(() -> {
+        sRootExecutor.execute(() -> {
             boolean ok = enable ? AptxHdUnlock.prepareApply() : AptxHdUnlock.prepareRemove();
             if (!ok) {
                 boolean reverted = !enable;
-                getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
-                        .putBoolean(KEY_APTX_HD, reverted).apply();
-                mirrorToGlobal(KEY_APTX_HD, reverted);
+                revertSwitchPref(KEY_APTX_HD, reverted);
                 runOnUiThread(() -> {
-                    SettingsFragment fragment = (SettingsFragment) getSupportFragmentManager()
-                            .findFragmentById(R.id.settings_container);
-                    if (fragment != null) {
-                        fragment.syncSwitchChecked(KEY_APTX_HD, reverted);
+                    if (!isUiDead()) {
+                        Toast.makeText(getApplicationContext(), R.string.toast_aptx_fail,
+                                Toast.LENGTH_LONG).show();
                     }
-                    Toast.makeText(this, R.string.toast_aptx_fail, Toast.LENGTH_LONG).show();
                 });
                 return;
             }
-            runOnUiThread(() -> Toast.makeText(this,
-                    enable ? R.string.toast_aptx_on : R.string.toast_aptx_off,
-                    Toast.LENGTH_LONG).show());
+            runOnUiThread(() -> {
+                if (!isUiDead()) {
+                    Toast.makeText(getApplicationContext(),
+                            enable ? R.string.toast_aptx_on : R.string.toast_aptx_off,
+                            Toast.LENGTH_LONG).show();
+                }
+            });
         });
     }
 
@@ -937,12 +1057,19 @@ public class MainActivity extends AppCompatActivity {
      * so the entries appear as soon as the apps listed in RestartRequirements restart.
      */
     void applyNetworkModeUnlock(boolean enable) {
-        mRootExecutor.execute(() -> {
+        sRootExecutor.execute(() -> {
             boolean ok = writeNetworkModeUnlock(enable);
+            if (!ok) {
+                revertSwitchPref(KEY_NETWORK_MODE_UNLOCK, !enable);
+            }
             final boolean done = ok;
-            runOnUiThread(() -> Toast.makeText(this,
-                    done ? (enable ? R.string.toast_netmode_on : R.string.toast_netmode_off)
-                            : R.string.toast_netmode_fail, Toast.LENGTH_LONG).show());
+            runOnUiThread(() -> {
+                if (!isUiDead()) {
+                    Toast.makeText(getApplicationContext(),
+                            done ? (enable ? R.string.toast_netmode_on : R.string.toast_netmode_off)
+                                    : R.string.toast_netmode_fail, Toast.LENGTH_LONG).show();
+                }
+            });
         });
     }
 
@@ -1022,7 +1149,7 @@ public class MainActivity extends AppCompatActivity {
         getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
                 .remove("s23enh_hotspot6g_ship_backup").apply();
         if (!ShellExec.isSafeToken(backup)) return;
-        mRootExecutor.execute(() -> {
+        sRootExecutor.execute(() -> {
             try {
                 ShellExec.runSu("/data/adb/ksu/bin/resetprop ro.product_ship "
                         + ShellExec.quoteArg(backup));
@@ -1032,14 +1159,18 @@ public class MainActivity extends AppCompatActivity {
     }
 
     void showVulkanResult(boolean ok) {
-        runOnUiThread(() -> Toast.makeText(this,
-                ok ? R.string.toast_vulkan_ok : R.string.toast_vulkan_fail,
-                Toast.LENGTH_LONG).show());
+        runOnUiThread(() -> {
+            if (!isUiDead()) {
+                Toast.makeText(getApplicationContext(),
+                        ok ? R.string.toast_vulkan_ok : R.string.toast_vulkan_fail,
+                        Toast.LENGTH_LONG).show();
+            }
+        });
     }
 
     /** Root first, then the Shizuku user service; same shape as the Vulkan switch. */
     void applyOtaUpdatesDisabled(boolean disable) {
-        mRootExecutor.execute(() -> {
+        sRootExecutor.execute(() -> {
             boolean ok = false;
             try {
                 ok = ShellExec.runSu(OtaDatePolicy.buildOtaCommand(disable)) == 0;
@@ -1056,19 +1187,28 @@ public class MainActivity extends AppCompatActivity {
                         shizukuOk = remote.setOtaUpdatesDisabled(disable) == 0;
                     } catch (Throwable ignored) {
                     }
+                    if (!shizukuOk) revertSwitchPref(KEY_SYSTEM_DISABLE_OTA_UPDATES, !disable);
                     showOtaResult(shizukuOk, disable);
-                }, () -> showOtaResult(false, disable));
+                }, () -> {
+                    revertSwitchPref(KEY_SYSTEM_DISABLE_OTA_UPDATES, !disable);
+                    showOtaResult(false, disable);
+                });
                 return;
             }
+            revertSwitchPref(KEY_SYSTEM_DISABLE_OTA_UPDATES, !disable);
             showOtaResult(false, disable);
         });
     }
 
     void showOtaResult(boolean ok, boolean disable) {
-        runOnUiThread(() -> Toast.makeText(this,
-                ok ? (disable ? R.string.toast_sys_ota_disabled : R.string.toast_sys_ota_enabled)
-                        : R.string.toast_sys_ota_fail,
-                Toast.LENGTH_LONG).show());
+        runOnUiThread(() -> {
+            if (!isUiDead()) {
+                Toast.makeText(getApplicationContext(),
+                        ok ? (disable ? R.string.toast_sys_ota_disabled : R.string.toast_sys_ota_enabled)
+                                : R.string.toast_sys_ota_fail,
+                        Toast.LENGTH_LONG).show();
+            }
+        });
     }
 
     /** Formats offered in the picker; "" is the system default (no date_format key). */
@@ -1094,54 +1234,77 @@ public class MainActivity extends AppCompatActivity {
             runOnUiThread(() -> Toast.makeText(this, R.string.toast_saved, Toast.LENGTH_LONG).show());
             return;
         }
-        mRootExecutor.execute(() -> {
+        sRootExecutor.execute(() -> {
             boolean rootOk = false;
             try {
                 rootOk = ShellExec.runSu(OtaDatePolicy.buildDateFormatCommand(format)) == 0;
             } catch (Throwable ignored) {
             }
             boolean okFinal = rootOk;
-            runOnUiThread(() -> Toast.makeText(this,
-                    okFinal ? R.string.toast_saved : R.string.toast_date_format_fail,
-                    Toast.LENGTH_LONG).show());
+            runOnUiThread(() -> {
+                if (!isUiDead()) {
+                    Toast.makeText(getApplicationContext(),
+                            okFinal ? R.string.toast_saved : R.string.toast_date_format_fail,
+                            Toast.LENGTH_LONG).show();
+                }
+            });
         });
     }
 
-    private void startAdbTcp() {
-        mRootExecutor.execute(() -> {
+    private void configureAdbTcp(boolean enable) {
+        sRootExecutor.execute(() -> {
             boolean ok = false;
             try {
+                String portVal = enable ? "5555" : "0";
                 ok = ShellExec.runSu(
-                        "setprop service.adb.tcp.port 5555; setprop ctl.restart adbd") == 0;
+                        "setprop service.adb.tcp.port " + portVal + "; setprop ctl.restart adbd") == 0;
             } catch (Throwable ignored) {
             }
+            final int okMsg = enable ? R.string.toast_adb_tcp_ok : R.string.toast_adb_tcp_disabled;
             if (ok) {
                 runOnUiThread(() -> {
-                    Toast.makeText(this, R.string.toast_adb_tcp_ok,
-                            Toast.LENGTH_LONG).show();
+                    if (isUiDead()) return;
+                    Toast.makeText(getApplicationContext(), okMsg, Toast.LENGTH_LONG).show();
                     refreshAdbAddressRow();
                 });
             } else if (shizukuReady()) {
                 runWithGrantService(remote -> {
                     boolean shizukuOk = false;
                     try {
-                        shizukuOk = remote.configureAdbTcp(true) == 0;
+                        shizukuOk = remote.configureAdbTcp(enable) == 0;
                     } catch (Throwable ignored) {
                     }
                     final boolean result = shizukuOk;
                     runOnUiThread(() -> {
-                        Toast.makeText(MainActivity.this,
-                                result ? R.string.toast_adb_tcp_ok : R.string.toast_adb_tcp_fail,
+                        if (isUiDead()) return;
+                        Toast.makeText(getApplicationContext(),
+                                result ? okMsg : R.string.toast_adb_tcp_fail,
                                 Toast.LENGTH_LONG).show();
                         if (result) refreshAdbAddressRow();
                     });
-                }, () -> runOnUiThread(() -> Toast.makeText(this, R.string.toast_adb_tcp_fail,
-                        Toast.LENGTH_LONG).show()));
+                }, () -> runOnUiThread(() -> {
+                    if (!isUiDead()) {
+                        Toast.makeText(getApplicationContext(), R.string.toast_adb_tcp_fail,
+                                Toast.LENGTH_LONG).show();
+                    }
+                }));
             } else {
-                runOnUiThread(() -> Toast.makeText(this, R.string.toast_adb_tcp_fail,
-                        Toast.LENGTH_LONG).show());
+                runOnUiThread(() -> {
+                    if (!isUiDead()) {
+                        Toast.makeText(getApplicationContext(), R.string.toast_adb_tcp_fail,
+                                Toast.LENGTH_LONG).show();
+                    }
+                });
             }
         });
+    }
+
+    private void startAdbTcp() {
+        configureAdbTcp(true);
+    }
+
+    private void stopAdbTcp() {
+        configureAdbTcp(false);
     }
 
     private void refreshAdbAddressRow() {
@@ -1153,14 +1316,18 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void openAiNetworkGuard() {
-        mRootExecutor.execute(() -> {
+        sRootExecutor.execute(() -> {
             boolean ok = runPrivileged(
                     "am start -n com.android.settings/.SubSettings --es :settings:show_fragment "
                     + "com.samsung.android.settings.wifi.develop.networkrestrictionmode."
                     + "NetworkRestrictionMainFragment");
             if (!ok) {
-                runOnUiThread(() -> Toast.makeText(this,
-                        R.string.toast_ai_network_guard_fail, Toast.LENGTH_LONG).show());
+                runOnUiThread(() -> {
+                    if (!isUiDead()) {
+                        Toast.makeText(getApplicationContext(),
+                                R.string.toast_ai_network_guard_fail, Toast.LENGTH_LONG).show();
+                    }
+                });
             }
         });
     }
@@ -1203,19 +1370,14 @@ public class MainActivity extends AppCompatActivity {
      * an update the running hooks are the previous version).
      */
     boolean systemUiOutdated() {
+        long installed = installedAt();
+        if (installed == 0L || appliedAt() >= installed) return false;
         long started = 0L;
         try {
             started = Settings.Global.getLong(getContentResolver(), GLOBAL_PREFIX + "sysui_started_at", 0L);
         } catch (Throwable ignored) {
         }
-        long installed;
-        try {
-            installed = getPackageManager().getPackageInfo(getPackageName(), 0).lastUpdateTime;
-        } catch (Throwable t) {
-            return false;
-        }
-        // No marker at all means the running SystemUI predates this feature (or this build).
-        return started == 0L || started < installed;
+        return started > 0L && started < installed;
     }
 
     /** Returns {@code true} when running {@code system_server} predates the updated module APK. */
@@ -1360,27 +1522,47 @@ public class MainActivity extends AppCompatActivity {
         markRestartPending();
     }
 
-    void refreshRestartFab() {
-        boolean needed = mRestartPending || isZygoteRestartPending()
+    private boolean computeRestartFabNeeded() {
+        return mRestartPending || isZygoteRestartPending()
                 || systemServerOutdated() || systemUiOutdated()
                 || !outdatedHookedPackages().isEmpty()
                 || !pendingRestartPackages().isEmpty();
-        if (mRestartFab != null && !isFinishing()) {
+    }
+
+    private void updateRestartFabVisibility(boolean needed) {
+        if (mRestartFab != null && !isUiDead()) {
             mRestartFab.setVisibility(needed ? View.VISIBLE : View.GONE);
         }
     }
 
+    void refreshRestartFab() {
+        final WeakReference<MainActivity> actRef = new WeakReference<>(this);
+        sBgExecutor.execute(() -> {
+            boolean needed = computeRestartFabNeeded();
+            MainActivity act = actRef.get();
+            if (act != null && !act.isUiDead()) {
+                act.runOnUiThread(() -> {
+                    if (!act.isUiDead()) act.updateRestartFabVisibility(needed);
+                });
+            }
+        });
+    }
+
     void restartZygoteNow(Runnable onStarted) {
-        Toast.makeText(this, R.string.toast_zygote_restarting, Toast.LENGTH_LONG).show();
-        mRootExecutor.execute(() -> {
+        Toast.makeText(getApplicationContext(), R.string.toast_zygote_restarting, Toast.LENGTH_LONG).show();
+        sRootExecutor.execute(() -> {
             boolean ok = false;
             try {
                 boolean aptxOn = getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
                         .getBoolean(KEY_APTX_HD, false);
                 boolean prepOk = AptxHdUnlock.prepareForRestart(aptxOn);
                 if (aptxOn && !prepOk) {
-                    runOnUiThread(() -> Toast.makeText(this,
-                            R.string.toast_aptx_fail, Toast.LENGTH_LONG).show());
+                    runOnUiThread(() -> {
+                        if (!isUiDead()) {
+                            Toast.makeText(getApplicationContext(),
+                                    R.string.toast_aptx_fail, Toast.LENGTH_LONG).show();
+                        }
+                    });
                 }
                 String script = PatchedAppRestarter.buildZygoteRestartScript(
                         PENDING_ZYGOTE_KEY, PENDING_RESTART_KEY, APPLIED_AT_KEY,
@@ -1389,11 +1571,13 @@ public class MainActivity extends AppCompatActivity {
             } catch (Throwable ignored) {
             }
             if (ok) {
-                if (onStarted != null) runOnUiThread(onStarted);
+                if (onStarted != null) runOnUiThread(() -> {
+                    if (!isUiDead()) onStarted.run();
+                });
             } else {
                 runOnUiThread(() -> {
-                    if (!isFinishing() && !isDestroyed()) {
-                        Toast.makeText(this, R.string.toast_soft_reboot_fail,
+                    if (!isUiDead()) {
+                        Toast.makeText(getApplicationContext(), R.string.toast_soft_reboot_fail,
                                 Toast.LENGTH_LONG).show();
                     }
                 });
@@ -1401,12 +1585,12 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
-    private boolean mRestartPending;
+    private volatile boolean mRestartPending;
 
     void markRestartPending() {
         runOnUiThread(() -> {
             mRestartPending = true;
-            refreshRestartFab();
+            updateRestartFabVisibility(true);
         });
     }
 
@@ -1415,15 +1599,15 @@ public class MainActivity extends AppCompatActivity {
     }
 
     void restartSystemUiNow() {
-        Toast.makeText(this, R.string.toast_restarting_systemui, Toast.LENGTH_SHORT).show();
+        Toast.makeText(getApplicationContext(), R.string.toast_restarting_systemui, Toast.LENGTH_SHORT).show();
         clearRestartPending();
         if (mRestartFab != null) mRestartFab.setVisibility(View.GONE);
-        try {
-            Settings.Global.putLong(getContentResolver(),
-                    GLOBAL_PREFIX + "cmd_restart_systemui", System.currentTimeMillis());
-        } catch (Throwable ignored) {
-        }
-        mRootExecutor.execute(() -> {
+        sRootExecutor.execute(() -> {
+            try {
+                Settings.Global.putLong(getContentResolver(),
+                        GLOBAL_PREFIX + "cmd_restart_systemui", System.currentTimeMillis());
+            } catch (Throwable ignored) {
+            }
             try {
                 Thread.sleep(400L);
                 ShellExec.runSu("killall com.android.systemui 2>/dev/null || pkill -x com.android.systemui 2>/dev/null");
@@ -1437,11 +1621,11 @@ public class MainActivity extends AppCompatActivity {
     }
 
     void fixSoftRebootPerfNow(Runnable onAfter) {
-        mRootExecutor.execute(() -> {
+        sRootExecutor.execute(() -> {
             boolean ok = SoftRebootPerfFix.healNow();
             runOnUiThread(() -> {
-                if (!isFinishing() && !isDestroyed()) {
-                    Toast.makeText(this,
+                if (!isUiDead()) {
+                    Toast.makeText(getApplicationContext(),
                             ok ? R.string.toast_soft_reboot_perf_fix_ok
                                     : R.string.toast_soft_reboot_perf_fix_fail,
                             Toast.LENGTH_LONG).show();
@@ -1470,10 +1654,10 @@ public class MainActivity extends AppCompatActivity {
 
     void restartPatchedAppsNow(PatchedAppRestarter.Plan plan) {
         if (plan == null || plan.totalCount() == 0) return;
-        Toast.makeText(this,
+        Toast.makeText(getApplicationContext(),
                 getString(R.string.toast_restarting_patched_apps, plan.totalCount()),
                 Toast.LENGTH_SHORT).show();
-        mRootExecutor.execute(() -> {
+        sRootExecutor.execute(() -> {
             boolean ok = false;
             try {
                 ok = ShellExec.runSu(PatchedAppRestarter.buildRootShellScript(plan)) == 0;
@@ -1486,16 +1670,18 @@ public class MainActivity extends AppCompatActivity {
                     Settings.Global.putString(getContentResolver(), PENDING_RESTART_KEY, "");
                 } catch (Throwable ignored) {
                 }
-                runOnUiThread(() -> Toast.makeText(this,
-                        getString(R.string.toast_restart_patched_apps_ok, plan.totalCount()),
-                        Toast.LENGTH_SHORT).show());
-                if (plan.restartSystemUi) {
-                    try {
-                        Thread.sleep(250L);
-                    } catch (InterruptedException ignored) {
+                runOnUiThread(() -> {
+                    if (isUiDead()) return;
+                    clearRestartPending();
+                    Toast.makeText(getApplicationContext(),
+                            getString(R.string.toast_restart_patched_apps_ok, plan.totalCount()),
+                            Toast.LENGTH_SHORT).show();
+                    if (plan.restartSystemUi) {
+                        restartSystemUiNow();
+                    } else {
+                        refreshRestartFab();
                     }
-                    runOnUiThread(this::restartSystemUiNow);
-                }
+                });
             } else if (shizukuReady()) {
                 runWithGrantService(remote -> {
                     boolean shizukuOk = false;
@@ -1515,28 +1701,44 @@ public class MainActivity extends AppCompatActivity {
                     }
                     final boolean result = shizukuOk;
                     runOnUiThread(() -> {
+                        if (isUiDead()) return;
                         if (result) {
-                            Toast.makeText(MainActivity.this,
+                            clearRestartPending();
+                            Toast.makeText(getApplicationContext(),
                                     getString(R.string.toast_restart_patched_apps_ok, plan.totalCount()),
                                     Toast.LENGTH_SHORT).show();
                             if (plan.restartSystemUi) {
                                 restartSystemUiNow();
+                            } else {
+                                refreshRestartFab();
                             }
                         } else {
-                            Toast.makeText(MainActivity.this, R.string.toast_restart_patched_apps_fail,
-                                    Toast.LENGTH_LONG).show();
+                            Toast.makeText(getApplicationContext(),
+                                    R.string.toast_restart_patched_apps_fail, Toast.LENGTH_LONG).show();
                         }
                     });
-                }, () -> runOnUiThread(() -> Toast.makeText(this,
-                        R.string.toast_restart_patched_apps_fail, Toast.LENGTH_LONG).show()));
+                }, () -> runOnUiThread(() -> {
+                    if (!isUiDead()) {
+                        Toast.makeText(getApplicationContext(),
+                                R.string.toast_restart_patched_apps_fail, Toast.LENGTH_LONG).show();
+                    }
+                }));
             } else {
-                runOnUiThread(() -> Toast.makeText(this, R.string.toast_restart_patched_apps_fail,
-                        Toast.LENGTH_LONG).show());
+                runOnUiThread(() -> {
+                    if (!isUiDead()) {
+                        Toast.makeText(getApplicationContext(),
+                                R.string.toast_restart_patched_apps_fail, Toast.LENGTH_LONG).show();
+                    }
+                });
             }
         });
     }
 
     boolean mirrorToGlobal(String key, boolean value) {
+        return mirrorToGlobal(key, value, true);
+    }
+
+    boolean mirrorToGlobal(String key, boolean value, boolean triggerRestart) {
         try {
             int before = Settings.Global.getInt(getContentResolver(), GLOBAL_PREFIX + key,
                     Integer.MIN_VALUE);
@@ -1545,7 +1747,7 @@ public class MainActivity extends AppCompatActivity {
                 warnMirrorFailure();
                 return false;
             }
-            if (before != Integer.MIN_VALUE) noteRestartTargets(key);
+            if (triggerRestart && before != Integer.MIN_VALUE) noteRestartTargets(key);
             return true;
         } catch (Throwable t) {
             warnMirrorFailure();
@@ -1554,6 +1756,10 @@ public class MainActivity extends AppCompatActivity {
     }
 
     boolean mirrorIntToGlobal(String key, int value) {
+        return mirrorIntToGlobal(key, value, true);
+    }
+
+    boolean mirrorIntToGlobal(String key, int value, boolean triggerRestart) {
         try {
             int before = Settings.Global.getInt(getContentResolver(), GLOBAL_PREFIX + key,
                     Integer.MIN_VALUE);
@@ -1562,7 +1768,7 @@ public class MainActivity extends AppCompatActivity {
                 warnMirrorFailure();
                 return false;
             }
-            if (before != Integer.MIN_VALUE) noteRestartTargets(key);
+            if (triggerRestart && before != Integer.MIN_VALUE) noteRestartTargets(key);
             return true;
         } catch (Throwable t) {
             warnMirrorFailure();
@@ -1571,6 +1777,10 @@ public class MainActivity extends AppCompatActivity {
     }
 
     boolean mirrorStringToGlobal(String key, String value) {
+        return mirrorStringToGlobal(key, value, true);
+    }
+
+    boolean mirrorStringToGlobal(String key, String value, boolean triggerRestart) {
         try {
             String before = Settings.Global.getString(getContentResolver(), GLOBAL_PREFIX + key);
             if (value == null ? before == null : value.equals(before)) return true;
@@ -1578,7 +1788,7 @@ public class MainActivity extends AppCompatActivity {
                 warnMirrorFailure();
                 return false;
             }
-            if (before != null) noteRestartTargets(key);
+            if (triggerRestart && before != null) noteRestartTargets(key);
             return true;
         } catch (Throwable t) {
             warnMirrorFailure();
@@ -1589,19 +1799,19 @@ public class MainActivity extends AppCompatActivity {
     private void syncAllPrefsToGlobal() {
         for (String key : ALL_KEYS) {
             try {
-                mirrorToGlobal(key, mPrefs.getBoolean(key, defaultFor(key)));
+                mirrorToGlobal(key, mPrefs.getBoolean(key, defaultFor(key)), false);
             } catch (Throwable ignored) {
             }
         }
         for (String key : ALL_INT_KEYS) {
             try {
-                mirrorIntToGlobal(key, mPrefs.getInt(key, defaultIntFor(key)));
+                mirrorIntToGlobal(key, mPrefs.getInt(key, defaultIntFor(key)), false);
             } catch (Throwable ignored) {
             }
         }
         for (String key : ALL_STRING_KEYS) {
             try {
-                mirrorStringToGlobal(key, mPrefs.getString(key, defaultStringFor(key)));
+                mirrorStringToGlobal(key, mPrefs.getString(key, defaultStringFor(key)), false);
             } catch (Throwable ignored) {
             }
         }
@@ -1620,7 +1830,30 @@ public class MainActivity extends AppCompatActivity {
                 || KEY_NOTI_HIGHLIGHTS_SUMMARY.equals(key)
                 || KEY_NOTI_PRIORITY.equals(key)
                 || KEY_ADB_VPN.equals(key)
+                || KEY_AA_ALLOW_ALL_APPS.equals(key)
+                || KEY_AA_UNLOCK_KEYBOARD.equals(key)
+                || KEY_AA_BYPASS_RESTRICTIONS.equals(key)
                 || KEY_APTX_HD.equals(key)
+                || KEY_WIFI_HOTSPOT_6GHZ.equals(key)
+                || KEY_NETWORK_MODE_UNLOCK.equals(key)
+                || KEY_SYSTEM_GBOARD_RAMBLER.equals(key)
+                || KEY_GBOARD_WRITING_TOOLS.equals(key)
+                || KEY_GBOARD_AMOLED_DARK.equals(key)
+                || KEY_GBOARD_BACKUP_RESTORE.equals(key)
+                || KEY_GBOARD_CLEAN_CLIPBOARD_LINKS.equals(key)
+                || KEY_GBOARD_EMOJI_PALETTE_V2.equals(key)
+                || KEY_GBOARD_QUICK_MAGIC_EMOJI.equals(key)
+                || KEY_GBOARD_OCR.equals(key)
+                || KEY_GBOARD_EXTENDED_CLIPBOARD.equals(key)
+                || KEY_PHOTOS_PIXEL_XL_SPOOF.equals(key)
+                || KEY_MAPS_HIGH_REFRESH_RATE.equals(key)
+                || KEY_MAPS_BLACK_THEME.equals(key)
+                || KEY_MAPS_REMOVE_TELEMETRY.equals(key)
+                || KEY_MAPS_ENABLE_SPEEDOMETER.equals(key)
+                || KEY_MAPS_FORCE_ZOOM_BUTTONS.equals(key)
+                || KEY_MAPS_HIDE_ADS.equals(key)
+                || KEY_MAPS_POWER_SAVING_MODE.equals(key)
+                || KEY_DISCOVER_HIDE_ADS.equals(key)
                 || KEY_SB_ONE_CONN_ICON.equals(key)
                 || KEY_SB_BACK_BUTTON.equals(key)
                 || KEY_SB_NET_SPEED.equals(key)
@@ -1748,17 +1981,26 @@ public class MainActivity extends AppCompatActivity {
         private Preference mHeroPref;
         private PreferenceScreen mRootScreen;
         private PreferenceScreen mConnectionsScreen, mAiScreen, mAiApiScreen;
+        private PreferenceScreen mConnCallsSubScreen, mConnAdbSubScreen, mAndroidAutoSubScreen;
         private PreferenceScreen mNotificationsScreen, mStatusBarScreen;
+        private PreferenceScreen mStatusBarSubScreen, mStatusTapsSubScreen;
         private PreferenceScreen mDisplayScreen, mBatteryScreen;
-        private PreferenceScreen mLockScreenScreen, mCameraScreen, mRecentsScreen;
+        private PreferenceScreen mLockScreenScreen, mCameraScreen;
+        private PreferenceScreen mCamVideoSubScreen, mCamPhotoSubScreen, mRecentsScreen;
         private PreferenceScreen mAppLockScreen;
         private PreferenceScreen mAdvancedScreen, mBackupScreen;
+        private PreferenceScreen mAdvSystemSubScreen, mGboardSubScreen, mPhotosSubScreen,
+                mMapsSubScreen, mDiscoverSubScreen;
         private PreferenceScreen mUpdateScreen, mDeviceScreen;
         private final ArrayDeque<PreferenceScreen> mNavStack = new ArrayDeque<>();
         private final Map<PreferenceScreen, Parcelable> mScrollStates = new IdentityHashMap<>();
         private final Map<PreferenceScreen, Boolean> mAppBarExpandedStates = new IdentityHashMap<>();
         private boolean mImportAuthenticated;
         private Preference mSbVibrateStrengthRow;
+        private Preference mAdbTcpRow;
+        private OnBackPressedCallback mBackCallback;
+        private static final String STATE_NAV_STACK = "s23enh_nav_stack";
+        private static final String STATE_IMPORT_AUTHED = "s23enh_import_authed";
 
         void syncSwitchChecked(String key, boolean checked) {
             Preference pref = findPreference(key);
@@ -1784,18 +2026,15 @@ public class MainActivity extends AppCompatActivity {
             mRootScreen = screen;
             setPreferenceScreen(screen);
 
-            requireActivity().getOnBackPressedDispatcher().addCallback(this,
-                    new OnBackPressedCallback(true) {
-                        @Override
-                        public void handleOnBackPressed() {
-                            if (!mNavStack.isEmpty()) {
-                                popScreen();
-                            } else {
-                                setEnabled(false);
-                                requireActivity().onBackPressed();
-                            }
-                        }
-                    });
+            mBackCallback = new OnBackPressedCallback(false) {
+                @Override
+                public void handleOnBackPressed() {
+                    if (!mNavStack.isEmpty()) {
+                        popScreen();
+                    }
+                }
+            };
+            requireActivity().getOnBackPressedDispatcher().addCallback(this, mBackCallback);
 
             // Card 0: Hero module status card (matches Samsung Account header card)
             PreferenceCategory heroGroup = groupCard(screen, ctx);
@@ -1816,7 +2055,16 @@ public class MainActivity extends AppCompatActivity {
             mConnectionsScreen = folder(connGroup, ctx,
                     R.string.folder_connections, 0,
                     R.drawable.ic_cat_connections, OneUiCategoryIcon.BLUE);
-            addConnectivitySection(mConnectionsScreen, ctx);
+            PreferenceCategory connSubGroup = groupCard(mConnectionsScreen, ctx);
+            mConnCallsSubScreen = folder(connSubGroup, ctx,
+                    R.string.sub_system_connectivity, R.string.sub_conn_calls_sum, 0, 0);
+            addConnectivityCallsSection(mConnCallsSubScreen, ctx);
+            mConnAdbSubScreen = folder(connSubGroup, ctx,
+                    R.string.sub_conn_adb, R.string.sub_conn_adb_sum, 0, 0);
+            addConnectivityAdbSection(mConnAdbSubScreen, ctx);
+            mAndroidAutoSubScreen = folder(connSubGroup, ctx,
+                    R.string.sec_android_auto, R.string.sub_android_auto_sum, 0, 0);
+            addAndroidAutoSection(mAndroidAutoSubScreen, ctx);
 
             // Card 2: AI, Notifications, Status bar
             PreferenceCategory aiNotifGroup = groupCard(screen, ctx);
@@ -1838,12 +2086,12 @@ public class MainActivity extends AppCompatActivity {
                     R.string.folder_statusbar, 0,
                     R.drawable.ic_cat_statusbar, OneUiCategoryIcon.PURPLE);
             PreferenceCategory statusBarGroup = groupCard(mStatusBarScreen, ctx);
-            PreferenceScreen statusBarSubScreen = folder(statusBarGroup, ctx,
+            mStatusBarSubScreen = folder(statusBarGroup, ctx,
                     R.string.sub_notif_statusbar, R.string.sub_notif_statusbar_sum, 0, 0);
-            addStatusBarSection(statusBarSubScreen, ctx);
-            PreferenceScreen statusTapsSubScreen = folder(statusBarGroup, ctx,
+            addStatusBarSection(mStatusBarSubScreen, ctx);
+            mStatusTapsSubScreen = folder(statusBarGroup, ctx,
                     R.string.sub_notif_gestures, R.string.sub_notif_gestures_sum, 0, 0);
-            addStatusBarTapsSection(statusTapsSubScreen, ctx);
+            addStatusBarTapsSection(mStatusTapsSubScreen, ctx);
 
             // Card 3: Display & Battery (Samsung One UI pairing)
             PreferenceCategory displayBatteryGroup = groupCard(screen, ctx);
@@ -1868,12 +2116,12 @@ public class MainActivity extends AppCompatActivity {
                     R.string.folder_camera, 0,
                     R.drawable.ic_cat_camera, OneUiCategoryIcon.PINK);
             PreferenceCategory cameraGroup = groupCard(mCameraScreen, ctx);
-            PreferenceScreen camVideoSubScreen = folder(cameraGroup, ctx,
+            mCamVideoSubScreen = folder(cameraGroup, ctx,
                     R.string.sub_camera_video, R.string.sub_camera_video_sum, 0, 0);
-            addCameraVideoSection(camVideoSubScreen, ctx);
-            PreferenceScreen camPhotoSubScreen = folder(cameraGroup, ctx,
+            addCameraVideoSection(mCamVideoSubScreen, ctx);
+            mCamPhotoSubScreen = folder(cameraGroup, ctx,
                     R.string.sub_camera_photo, R.string.sub_camera_photo_sum, 0, 0);
-            addCameraPhotoSection(camPhotoSubScreen, ctx);
+            addCameraPhotoSection(mCamPhotoSubScreen, ctx);
 
             mRecentsScreen = folder(lockCameraGroup, ctx,
                     R.string.folder_recents, 0,
@@ -1892,7 +2140,22 @@ public class MainActivity extends AppCompatActivity {
             mAdvancedScreen = folder(advancedGroup, ctx,
                     R.string.folder_advanced, 0,
                     R.drawable.ic_cat_system, OneUiCategoryIcon.AMBER);
-            addTweaksSection(mAdvancedScreen, ctx);
+            PreferenceCategory advSubGroup = groupCard(mAdvancedScreen, ctx);
+            mAdvSystemSubScreen = folder(advSubGroup, ctx,
+                    R.string.sub_system_tweaks, R.string.sub_adv_system_sum, 0, 0);
+            addSystemTweaksSection(mAdvSystemSubScreen, ctx);
+            mGboardSubScreen = folder(advSubGroup, ctx,
+                    R.string.sec_gboard, R.string.sub_gboard_sum, 0, 0);
+            addGboardSection(mGboardSubScreen, ctx);
+            mPhotosSubScreen = folder(advSubGroup, ctx,
+                    R.string.sec_google_photos, R.string.sub_google_photos_sum, 0, 0);
+            addGooglePhotosSection(mPhotosSubScreen, ctx);
+            mMapsSubScreen = folder(advSubGroup, ctx,
+                    R.string.sec_google_maps, R.string.sub_google_maps_sum, 0, 0);
+            addGoogleMapsSection(mMapsSubScreen, ctx);
+            mDiscoverSubScreen = folder(advSubGroup, ctx,
+                    R.string.sec_google_discover, R.string.sub_google_discover_sum, 0, 0);
+            addGoogleDiscoverSection(mDiscoverSubScreen, ctx);
 
             mBackupScreen = folder(advancedGroup, ctx,
                     R.string.folder_backup, 0,
@@ -1917,7 +2180,115 @@ public class MainActivity extends AppCompatActivity {
                     new ActivityResultContracts.OpenDocument(), this::importSettings);
 
             Bundle args = getArguments();
-            if (args != null) applyFolder(args.getString(EXTRA_FOLDER));
+            String extraFolder = args != null ? args.getString(EXTRA_FOLDER) : null;
+            if (extraFolder != null) {
+                applyFolder(extraFolder);
+            } else if (savedInstanceState != null) {
+                mImportAuthenticated = savedInstanceState.getBoolean(STATE_IMPORT_AUTHED, false);
+                restoreNavStack(savedInstanceState.getStringArrayList(STATE_NAV_STACK));
+            }
+        }
+
+        @Override
+        public void onSaveInstanceState(Bundle outState) {
+            super.onSaveInstanceState(outState);
+            outState.putBoolean(STATE_IMPORT_AUTHED, mImportAuthenticated);
+            ArrayList<String> stackKeys = new ArrayList<>();
+            PreferenceScreen current = getPreferenceScreen();
+            if (current != null && current != mRootScreen) {
+                String k = keyForScreen(current);
+                if (k != null) stackKeys.add(k);
+            }
+            for (PreferenceScreen s : mNavStack) {
+                String k = keyForScreen(s);
+                if (k != null && !"root".equals(k)) stackKeys.add(k);
+            }
+            outState.putStringArrayList(STATE_NAV_STACK, stackKeys);
+        }
+
+        private void restoreNavStack(List<String> keys) {
+            if (keys == null || keys.isEmpty()) return;
+            mNavStack.clear();
+            List<PreferenceScreen> screens = new ArrayList<>();
+            for (String k : keys) {
+                PreferenceScreen s = screenForKey(k);
+                if (s != null && s != mRootScreen) screens.add(s);
+            }
+            if (screens.isEmpty()) return;
+            PreferenceScreen top = screens.get(0);
+            for (int i = screens.size() - 1; i >= 1; i--) {
+                mNavStack.push(screens.get(i));
+            }
+            mNavStack.push(mRootScreen);
+            setPreferenceScreen(top);
+            CharSequence title = top.getTitle();
+            host().updateHeader(title != null ? title : getString(R.string.app_name), true, false);
+            if (mBackCallback != null) mBackCallback.setEnabled(true);
+            if (top == mConnAdbSubScreen) syncAdbAddressSummary();
+        }
+
+        private String keyForScreen(PreferenceScreen s) {
+            if (s == null || s == mRootScreen) return "root";
+            if (s == mConnectionsScreen) return "connections";
+            if (s == mConnCallsSubScreen) return "connections_calls";
+            if (s == mConnAdbSubScreen) return "connections_adb";
+            if (s == mAndroidAutoSubScreen) return "android_auto";
+            if (s == mAiScreen) return "ai";
+            if (s == mAiApiScreen) return "ai_api";
+            if (s == mNotificationsScreen) return "notifications";
+            if (s == mStatusBarScreen) return "statusbar";
+            if (s == mStatusBarSubScreen) return "statusbar_sub";
+            if (s == mStatusTapsSubScreen) return "statusbar_taps";
+            if (s == mDisplayScreen) return "display";
+            if (s == mBatteryScreen) return "battery";
+            if (s == mLockScreenScreen) return "lockscreen";
+            if (s == mCameraScreen) return "camera";
+            if (s == mCamVideoSubScreen) return "camera_video";
+            if (s == mCamPhotoSubScreen) return "camera_photo";
+            if (s == mRecentsScreen) return "recents";
+            if (s == mAppLockScreen) return "applock";
+            if (s == mAdvancedScreen) return "advanced";
+            if (s == mAdvSystemSubScreen) return "advanced_system";
+            if (s == mGboardSubScreen) return "gboard";
+            if (s == mPhotosSubScreen) return "photos";
+            if (s == mMapsSubScreen) return "maps";
+            if (s == mDiscoverSubScreen) return "discover";
+            if (s == mBackupScreen) return "backup";
+            if (s == mUpdateScreen) return "update";
+            if (s == mDeviceScreen) return "device";
+            return null;
+        }
+
+        private PreferenceScreen screenForKey(String k) {
+            if (k == null) return null;
+            if ("connections".equals(k)) return mConnectionsScreen;
+            if ("connections_calls".equals(k)) return mConnCallsSubScreen;
+            if ("connections_adb".equals(k)) return mConnAdbSubScreen;
+            if ("android_auto".equals(k)) return mAndroidAutoSubScreen;
+            if ("ai".equals(k)) return mAiScreen;
+            if ("ai_api".equals(k)) return mAiApiScreen;
+            if ("notifications".equals(k)) return mNotificationsScreen;
+            if ("statusbar".equals(k)) return mStatusBarScreen;
+            if ("statusbar_sub".equals(k)) return mStatusBarSubScreen;
+            if ("statusbar_taps".equals(k)) return mStatusTapsSubScreen;
+            if ("display".equals(k)) return mDisplayScreen;
+            if ("battery".equals(k)) return mBatteryScreen;
+            if ("lockscreen".equals(k)) return mLockScreenScreen;
+            if ("camera".equals(k)) return mCameraScreen;
+            if ("camera_video".equals(k)) return mCamVideoSubScreen;
+            if ("camera_photo".equals(k)) return mCamPhotoSubScreen;
+            if ("recents".equals(k)) return mRecentsScreen;
+            if ("applock".equals(k)) return mAppLockScreen;
+            if ("advanced".equals(k)) return mAdvancedScreen;
+            if ("advanced_system".equals(k)) return mAdvSystemSubScreen;
+            if ("gboard".equals(k)) return mGboardSubScreen;
+            if ("photos".equals(k)) return mPhotosSubScreen;
+            if ("maps".equals(k)) return mMapsSubScreen;
+            if ("discover".equals(k)) return mDiscoverSubScreen;
+            if ("backup".equals(k)) return mBackupScreen;
+            if ("update".equals(k)) return mUpdateScreen;
+            if ("device".equals(k)) return mDeviceScreen;
+            return null;
         }
 
         /** Open a settings folder by key (used by Quick Settings tile long-press / notifications). */
@@ -1930,6 +2301,7 @@ public class MainActivity extends AppCompatActivity {
                 mNavStack.push(mAiScreen);
                 setPreferenceScreen(mAiApiScreen);
                 host().updateHeader(mAiApiScreen.getTitle(), true);
+                if (mBackCallback != null) mBackCallback.setEnabled(true);
                 return;
             }
             PreferenceScreen target;
@@ -1949,6 +2321,7 @@ public class MainActivity extends AppCompatActivity {
             else if (MainActivity.FOLDER_SYSTEM.equals(key) || "advanced".equals(key)) target = mAdvancedScreen;
             else target = null;
             if (target != null) pushScreen(target);
+            if (mBackCallback != null) mBackCallback.setEnabled(!mNavStack.isEmpty());
         }
 
         private ActivityResultLauncher<String> mExportLauncher;
@@ -2014,7 +2387,7 @@ public class MainActivity extends AppCompatActivity {
                 toast(getString(R.string.toast_settings_io_failed));
                 return;
             }
-            activity.mBgExecutor.execute(() -> {
+            sBgExecutor.execute(() -> {
                 boolean ok = false;
                 try (OutputStream os = appCtx.getContentResolver().openOutputStream(uri)) {
                     if (os == null) throw new IllegalStateException("no stream");
@@ -2024,7 +2397,7 @@ public class MainActivity extends AppCompatActivity {
                 }
                 final boolean success = ok;
                 activity.runOnUiThread(() -> {
-                    if (!isAdded()) return;
+                    if (!isAdded() || activity.isUiDead()) return;
                     toast(getString(success
                             ? R.string.toast_settings_exported
                             : R.string.toast_settings_io_failed));
@@ -2033,9 +2406,9 @@ public class MainActivity extends AppCompatActivity {
         }
 
         private void importSettings(Uri uri) {
-            if (uri == null || getActivity() == null) return;
             boolean authed = mImportAuthenticated;
             mImportAuthenticated = false;
+            if (uri == null || getActivity() == null) return;
             MainActivity activity = host();
             if (!activity.hasWriteSecureSettings()) {
                 activity.showPermissionDialog();
@@ -2050,7 +2423,7 @@ public class MainActivity extends AppCompatActivity {
             Set<String> ints = exportableIntKeys();
             Set<String> strings = exportableStringKeys();
             SharedPreferences sp = prefs();
-            activity.mBgExecutor.execute(() -> {
+            sBgExecutor.execute(() -> {
                 try (InputStream is = appCtx.getContentResolver().openInputStream(uri)) {
                     if (is == null) throw new IllegalStateException("no stream");
                     ByteArrayOutputStream buf = new ByteArrayOutputStream();
@@ -2069,6 +2442,29 @@ public class MainActivity extends AppCompatActivity {
                             ints,
                             strings);
 
+                    Set<String> changed = new HashSet<>();
+                    for (Map.Entry<String, Object> entry : validated.entrySet()) {
+                        String key = entry.getKey();
+                        Object v = entry.getValue();
+                        boolean differs;
+                        if (v instanceof Boolean) {
+                            differs = sp.getBoolean(key, defaultFor(key)) != (Boolean) v;
+                        } else if (v instanceof Long) {
+                            differs = sp.getLong(key, 0L) != (Long) v;
+                        } else if (v instanceof Integer) {
+                            differs = sp.getInt(key, defaultIntFor(key)) != (Integer) v;
+                        } else {
+                            String curVal = sp.getString(key,
+                                    Arrays.asList(LOCAL_STRING_KEYS).contains(key) ? "" : defaultStringFor(key));
+                            differs = !String.valueOf(v).equals(curVal);
+                        }
+                        if (differs) changed.add(key);
+                    }
+
+                    if (changed.contains(AiApiClient.KEY_URL)) {
+                        AiKeyStore.clear(appCtx);
+                    }
+
                     SharedPreferences.Editor ed = sp.edit();
                     for (Map.Entry<String, Object> entry : validated.entrySet()) {
                         String key = entry.getKey();
@@ -2079,75 +2475,97 @@ public class MainActivity extends AppCompatActivity {
                         else ed.putString(key, (String) v);
                     }
                     ed.commit();
-                    activity.syncAllPrefsToGlobal();
 
-                    activity.runOnUiThread(() -> {
-                        if (!isAdded() || getActivity() == null) return;
-                        if (validated.containsKey(KEY_SB_HIDDEN_ICONS)) {
-                            putSecureSetting("icon_blacklist", (String) validated.get(KEY_SB_HIDDEN_ICONS));
+                    for (String key : ALL_KEYS) {
+                        activity.mirrorToGlobal(key, sp.getBoolean(key, defaultFor(key)),
+                                changed.contains(key));
+                    }
+                    for (String key : ALL_INT_KEYS) {
+                        activity.mirrorIntToGlobal(key, sp.getInt(key, defaultIntFor(key)),
+                                changed.contains(key));
+                    }
+                    for (String key : ALL_STRING_KEYS) {
+                        activity.mirrorStringToGlobal(key, sp.getString(key, defaultStringFor(key)),
+                                changed.contains(key));
+                    }
+
+                    sRootExecutor.execute(() -> {
+                        if (changed.contains(KEY_SB_HIDDEN_ICONS)) {
+                            String black = (String) validated.get(KEY_SB_HIDDEN_ICONS);
+                            try {
+                                Settings.Secure.putString(appCtx.getContentResolver(), "icon_blacklist", black);
+                            } catch (Throwable t) {
+                                if (ShellExec.isSafeToken("icon_blacklist") && black != null) {
+                                    try {
+                                        ShellExec.runSu("settings put secure icon_blacklist "
+                                                + ShellExec.quoteArg(black));
+                                    } catch (Throwable ignored) {
+                                    }
+                                }
+                            }
                         }
-                        if (validated.containsKey(KEY_BATTERY_CHARGE_LIMIT)) {
+                        if (changed.contains(KEY_BATTERY_CHARGE_LIMIT)) {
                             ChargeLimitController.apply(
-                                    host(), (Integer) validated.get(KEY_BATTERY_CHARGE_LIMIT),
-                                    () -> {
-                                        if (isAdded()) setRowSummary(mBattProtectRow, protectionLabel());
-                                    });
+                                    appCtx, (Integer) validated.get(KEY_BATTERY_CHARGE_LIMIT), null);
                         }
-                        if (validated.containsKey(KEY_BATTERY_PD_BYPASS)) {
+                        if (changed.contains(KEY_BATTERY_PD_BYPASS)) {
                             PdBypassController.setEnabled(
-                                    host(), (Boolean) validated.get(KEY_BATTERY_PD_BYPASS));
+                                    appCtx, (Boolean) validated.get(KEY_BATTERY_PD_BYPASS));
                         }
-                        if (validated.containsKey(KEY_SYSTEM_VULKAN_RENDERER)) {
-                            host().applyVulkanRenderer(
-                                    (Boolean) validated.get(KEY_SYSTEM_VULKAN_RENDERER));
+                        if (changed.contains(KEY_SYSTEM_VULKAN_RENDERER)) {
+                            activity.applyVulkanRenderer((Boolean) validated.get(KEY_SYSTEM_VULKAN_RENDERER));
                         }
-                        if (validated.containsKey(KEY_SYSTEM_GBOARD_RAMBLER)) {
-                            host().applyGboardRambler(
-                                    (Boolean) validated.get(KEY_SYSTEM_GBOARD_RAMBLER));
+                        if (changed.contains(KEY_SYSTEM_GBOARD_RAMBLER)) {
+                            activity.applyGboardRambler((Boolean) validated.get(KEY_SYSTEM_GBOARD_RAMBLER));
                         }
-                        if (validated.containsKey(KEY_LOCKSCREEN_AOD_CLOCK)
-                                || validated.containsKey(KEY_LOCKSCREEN_AOD_CLOCK_WALLPAPER)) {
-                            host().applyAodClock(
-                                    prefs().getBoolean(KEY_LOCKSCREEN_AOD_CLOCK, false),
-                                    prefs().getBoolean(KEY_LOCKSCREEN_AOD_CLOCK_WALLPAPER, false));
+                        for (GboardFlags.Feature f : GboardFlags.Feature.values()) {
+                            if (changed.contains(f.prefKey)) {
+                                activity.applyGboardFeature(f, (Boolean) validated.get(f.prefKey));
+                            }
                         }
-                        if (validated.containsKey(KEY_NETWORK_MODE_UNLOCK)) {
-                            host().applyNetworkModeUnlock(
-                                    (Boolean) validated.get(KEY_NETWORK_MODE_UNLOCK));
+                        if (changed.contains(KEY_LOCKSCREEN_AOD_CLOCK)
+                                || changed.contains(KEY_LOCKSCREEN_AOD_CLOCK_WALLPAPER)) {
+                            activity.applyAodClock(
+                                    sp.getBoolean(KEY_LOCKSCREEN_AOD_CLOCK, false),
+                                    sp.getBoolean(KEY_LOCKSCREEN_AOD_CLOCK_WALLPAPER, false));
                         }
-                        if (validated.containsKey(KEY_WIFI_HOTSPOT_6GHZ)) {
-                            host().applyHotspot6Ghz(
-                                    (Boolean) validated.get(KEY_WIFI_HOTSPOT_6GHZ));
+                        if (changed.contains(KEY_NETWORK_MODE_UNLOCK)) {
+                            activity.applyNetworkModeUnlock((Boolean) validated.get(KEY_NETWORK_MODE_UNLOCK));
                         }
-                        if (validated.containsKey(KEY_APTX_HD)) {
-                            host().applyAptxHd((Boolean) validated.get(KEY_APTX_HD));
+                        if (changed.contains(KEY_WIFI_HOTSPOT_6GHZ)) {
+                            activity.applyHotspot6Ghz((Boolean) validated.get(KEY_WIFI_HOTSPOT_6GHZ));
                         }
-                        if (validated.containsKey(KEY_SYSTEM_DISABLE_OTA_UPDATES)) {
-                            host().applyOtaUpdatesDisabled(
-                                    (Boolean) validated.get(KEY_SYSTEM_DISABLE_OTA_UPDATES));
+                        if (changed.contains(KEY_APTX_HD)) {
+                            activity.applyAptxHd((Boolean) validated.get(KEY_APTX_HD));
                         }
-                        if (validated.containsKey(KEY_SYSTEM_DATE_FORMAT)) {
-                            host().applyDateFormat(
-                                    (String) validated.get(KEY_SYSTEM_DATE_FORMAT));
+                        if (changed.contains(KEY_SYSTEM_DISABLE_OTA_UPDATES)) {
+                            activity.applyOtaUpdatesDisabled((Boolean) validated.get(KEY_SYSTEM_DISABLE_OTA_UPDATES));
                         }
-                        if (validated.containsKey(KEY_SYSTEM_VOLUME_STEPS)) {
-                            host().applyVolumeSteps(
-                                    (Integer) validated.get(KEY_SYSTEM_VOLUME_STEPS));
+                        if (changed.contains(KEY_SYSTEM_DATE_FORMAT)) {
+                            activity.applyDateFormat((String) validated.get(KEY_SYSTEM_DATE_FORMAT));
                         }
-                        host().refreshRestartFab();
-                        toast(getString(R.string.toast_settings_imported));
-                        getActivity().recreate();
+                        if (changed.contains(KEY_SYSTEM_VOLUME_STEPS)) {
+                            activity.applyVolumeSteps((Integer) validated.get(KEY_SYSTEM_VOLUME_STEPS));
+                        }
+                        activity.runOnUiThread(() -> {
+                            if (activity.isUiDead() || !isAdded()) return;
+                            activity.refreshRestartFab();
+                            toast(getString(R.string.toast_settings_imported));
+                            activity.recreate();
+                        });
                     });
                 } catch (IllegalArgumentException invalid) {
                     android.util.Log.w("S23EnhancerApp", "Invalid settings import: " + invalid.getMessage());
                     final int msgRes = "settings file too large".equals(invalid.getMessage())
                             ? R.string.toast_settings_too_large : R.string.toast_settings_invalid;
                     activity.runOnUiThread(() -> {
-                        if (isAdded()) toast(getString(msgRes));
+                        if (isAdded() && !activity.isUiDead()) toast(getString(msgRes));
                     });
                 } catch (Throwable t) {
                     activity.runOnUiThread(() -> {
-                        if (isAdded()) toast(getString(R.string.toast_settings_io_failed));
+                        if (isAdded() && !activity.isUiDead()) {
+                            toast(getString(R.string.toast_settings_io_failed));
+                        }
                     });
                 }
             });
@@ -2252,7 +2670,7 @@ public class MainActivity extends AppCompatActivity {
 
         private void pushScreen(PreferenceScreen target) {
             if (target == null) return;
-            if (target == mConnectionsScreen) {
+            if (target == mConnAdbSubScreen) {
                 syncAdbAddressSummary();
             }
             PreferenceScreen current = getPreferenceScreen();
@@ -2261,12 +2679,14 @@ public class MainActivity extends AppCompatActivity {
             if (current != null && (mNavStack.isEmpty() || mNavStack.peek() != current)) {
                 mNavStack.push(current);
             }
+            if (mBackCallback != null) mBackCallback.setEnabled(!mNavStack.isEmpty());
             navigateTo(target, false);
         }
 
         private void popScreen() {
             if (mNavStack.isEmpty()) return;
             PreferenceScreen parent = mNavStack.pop();
+            if (mBackCallback != null) mBackCallback.setEnabled(!mNavStack.isEmpty());
             navigateTo(parent, true);
         }
 
@@ -2318,11 +2738,11 @@ public class MainActivity extends AppCompatActivity {
             if (mHeroPref == null || getActivity() == null) return;
             Context appCtx = ctx.getApplicationContext();
             String ver = AppUpdater.getCurrentVersion(appCtx);
-            host().mBgExecutor.execute(() -> {
+            sBgExecutor.execute(() -> {
                 String summary = HookDiagnostics.summary(appCtx);
                 MainActivity activity = getActivity() instanceof MainActivity
                         ? (MainActivity) getActivity() : null;
-                if (activity == null) return;
+                if (activity == null || activity.isUiDead()) return;
                 activity.runOnUiThread(() -> {
                     if (!isAdded() || mHeroPref == null) return;
                     boolean hooksActive = !summary.equals(appCtx.getString(R.string.diag_hooks_none));
@@ -2516,6 +2936,10 @@ public class MainActivity extends AppCompatActivity {
                     for (PreferenceScreen ancestor : picked.ancestors) {
                         mNavStack.push(ancestor);
                     }
+                    if (mBackCallback != null) mBackCallback.setEnabled(!mNavStack.isEmpty());
+                    if (picked.targetScreen == mConnAdbSubScreen) {
+                        syncAdbAddressSummary();
+                    }
                     navigateTo(picked.targetScreen, false);
                 }
             });
@@ -2558,6 +2982,40 @@ public class MainActivity extends AppCompatActivity {
             return p;
         }
 
+        private boolean saveIntPref(String key, int value) {
+            if (!host().hasWriteSecureSettings()) {
+                host().showPermissionDialog();
+                return false;
+            }
+            boolean had = prefs().contains(key);
+            int prev = prefs().getInt(key, defaultIntFor(key));
+            prefs().edit().putInt(key, value).apply();
+            if (!host().mirrorIntToGlobal(key, value)) {
+                SharedPreferences.Editor ed = prefs().edit();
+                if (had) ed.putInt(key, prev); else ed.remove(key);
+                ed.apply();
+                return false;
+            }
+            return true;
+        }
+
+        private boolean saveStringPref(String key, String value) {
+            if (!host().hasWriteSecureSettings()) {
+                host().showPermissionDialog();
+                return false;
+            }
+            boolean had = prefs().contains(key);
+            String prev = prefs().getString(key, defaultStringFor(key));
+            prefs().edit().putString(key, value).apply();
+            if (!host().mirrorStringToGlobal(key, value)) {
+                SharedPreferences.Editor ed = prefs().edit();
+                if (had) ed.putString(key, prev); else ed.remove(key);
+                ed.apply();
+                return false;
+            }
+            return true;
+        }
+
         private SwitchPreferenceCompat switchPref(PreferenceCategory cat, Context ctx,
                                                   String key, int titleRes, int summaryRes, boolean def) {
             return switchPref(cat, ctx, key, titleRes, summaryRes, def, null);
@@ -2579,6 +3037,12 @@ public class MainActivity extends AppCompatActivity {
             sw.setChecked(prefs().getBoolean(key, def));
             sw.setOnPreferenceChangeListener((pref, newVal) -> {
                 boolean checked = Boolean.TRUE.equals(newVal);
+                if (KEY_AUTO_UPDATE.equals(key)) {
+                    prefs().edit().putBoolean(key, checked).apply();
+                    toast(getString(R.string.toast_saved));
+                    if (afterSave != null) afterSave.accept(checked);
+                    return true;
+                }
                 // Without secure-settings write access the mirror cannot land and the
                 // hooks would never see the change; refuse instead of lying to the user.
                 if (!host().hasWriteSecureSettings()) {
@@ -2617,11 +3081,13 @@ public class MainActivity extends AppCompatActivity {
                     getString(backendLabelRes(backend))));
         }
 
-        private void setBackend(String backend) {
-            prefs().edit().putString(SummaryBackend.PREF, backend).apply();
-            host().mirrorStringToGlobal(SummaryBackend.PREF, backend);
+        private boolean setBackend(String backend) {
+            if (!saveStringPref(SummaryBackend.PREF, backend)) {
+                return false;
+            }
             refreshBackendRow();
             syncDependencies();
+            return true;
         }
 
         // ---------------------------------------------------------- sections
@@ -2657,30 +3123,29 @@ public class MainActivity extends AppCompatActivity {
 
             Preference diag = actionPref(toolsCat, ctx, R.string.diag_hooks_title);
             Context appCtx = ctx.getApplicationContext();
-            host().mBgExecutor.execute(() -> {
+            sBgExecutor.execute(() -> {
                 String summary = HookDiagnostics.summary(appCtx);
                 MainActivity activity = getActivity() instanceof MainActivity
                         ? (MainActivity) getActivity() : null;
-                if (activity == null) return;
+                if (activity == null || activity.isUiDead()) return;
                 activity.runOnUiThread(() -> {
                     if (isAdded()) diag.setSummary(summary);
                 });
             });
             diag.setOnPreferenceClickListener(p -> {
-                host().mBgExecutor.execute(() -> {
+                sBgExecutor.execute(() -> {
                     String detail = HookDiagnostics.detail(appCtx);
                     String summary = HookDiagnostics.summary(appCtx);
                     MainActivity activity = getActivity() instanceof MainActivity
                             ? (MainActivity) getActivity() : null;
-                    if (activity == null) return;
+                    if (activity == null || activity.isUiDead()) return;
                     activity.runOnUiThread(() -> {
-                        if (!isAdded()) return;
-                        OneUiDialog.showConfirm(
-                                host(),
+                        if (!isAdded() || activity.isUiDead()) return;
+                        OneUiDialog.showInfo(
+                                activity,
                                 getString(R.string.diag_hooks_title),
                                 detail,
-                                getString(R.string.diag_hooks_ok),
-                                null);
+                                getString(R.string.diag_hooks_ok));
                         p.setSummary(summary);
                     });
                 });
@@ -2723,7 +3188,6 @@ public class MainActivity extends AppCompatActivity {
                     R.string.title_noti_priority,
                     R.string.desc_noti_priority, false);
             mSummaryBackendRow = actionPref(cat, ctx, R.string.title_summary_backend);
-            mSummaryBackendRow.setSummary(R.string.desc_summary_backend);
             refreshBackendRow();
             mSummaryBackendRow.setOnPreferenceClickListener(p -> {
                 final String currentBackend =
@@ -2754,7 +3218,7 @@ public class MainActivity extends AppCompatActivity {
                                         getString(R.string.confirm_local_model_msg),
                                         getString(R.string.action_download_model),
                                         () -> {
-                                            setBackend(picked);
+                                            if (!setBackend(picked)) return;
                                             toast(getString(R.string.toast_local_model_started));
                                             WeakReference<SettingsFragment> fragRef = new WeakReference<>(this);
                                             Context appCtx = host().getApplicationContext();
@@ -2781,20 +3245,36 @@ public class MainActivity extends AppCompatActivity {
             mLocalModelRow = actionPref(cat, ctx, R.string.row_delete_local_model);
             mLocalModelRow.setSummary(R.string.desc_delete_local_model);
             mLocalModelRow.setOnPreferenceClickListener(p -> {
+                if (LocalModelDownloader.isDownloading()) {
+                    toast(getString(R.string.toast_local_model_started));
+                    return true;
+                }
                 OneUiDialog.showConfirm(
                         host(),
                         getString(R.string.row_delete_local_model),
                         getString(R.string.confirm_delete_local_model_msg),
                         getString(R.string.action_delete),
                         () -> {
-                            File modelFile = new File(host().getFilesDir(),
-                                    LocalSummaryProvider.MODEL_NAME);
-                            if (modelFile.exists() && modelFile.delete()) {
-                                if (SummaryBackend.LOCAL.equals(SummaryBackend.current(host()))) {
-                                    setBackend(SummaryBackend.SAMSUNG);
+                            MainActivity activity = host();
+                            Context appCtx = activity.getApplicationContext();
+                            sBgExecutor.execute(() -> {
+                                boolean deleted = false;
+                                if (!LocalModelDownloader.isDownloading()) {
+                                    File modelFile = new File(appCtx.getFilesDir(),
+                                            LocalSummaryProvider.MODEL_NAME);
+                                    deleted = modelFile.exists() && modelFile.delete();
                                 }
-                                toast(getString(R.string.toast_local_model_deleted));
-                            }
+                                boolean ok = deleted;
+                                activity.runOnUiThread(() -> {
+                                    if (!isAdded() || activity.isUiDead()) return;
+                                    if (ok) {
+                                        if (SummaryBackend.LOCAL.equals(SummaryBackend.current(activity))) {
+                                            setBackend(SummaryBackend.SAMSUNG);
+                                        }
+                                        toast(getString(R.string.toast_local_model_deleted));
+                                    }
+                                });
+                            });
                         });
                 return true;
             });
@@ -2832,7 +3312,13 @@ public class MainActivity extends AppCompatActivity {
                             new String[]{Manifest.permission.POST_NOTIFICATIONS},
                             REQ_POST_NOTIFICATIONS);
                 }
-                PdBypassController.setEnabled(host(), checked);
+                boolean previous = PdBypassController.isEnabled(host());
+                if (!PdBypassController.setEnabled(host(), checked)) {
+                    PdBypassController.setEnabled(host(), previous);
+                    syncDependencies();
+                    toast(getString(R.string.perm_mirror_failed));
+                    return false;
+                }
                 if (checked && host().systemUiOutdated()) host().markRestartPending();
                 syncDependencies();
                 toast(getString(R.string.toast_saved));
@@ -2979,8 +3465,7 @@ public class MainActivity extends AppCompatActivity {
                     checked,
                     which -> {
                         int val = values[which];
-                        prefs().edit().putInt(KEY_LOCKSCREEN_WIDGET_ROWS, val).apply();
-                        host().mirrorIntToGlobal(KEY_LOCKSCREEN_WIDGET_ROWS, val);
+                        if (!saveIntPref(KEY_LOCKSCREEN_WIDGET_ROWS, val)) return;
                         syncLockScreenSummary();
                         toast(getString(R.string.toast_saved));
                     });
@@ -3086,7 +3571,7 @@ public class MainActivity extends AppCompatActivity {
             syncSystemNotifSummary();
         }
 
-        private void addConnectivitySection(PreferenceScreen screen, Context ctx) {
+        private void addConnectivityCallsSection(PreferenceScreen screen, Context ctx) {
             PreferenceCategory cat = category(screen, ctx, R.string.sub_system_connectivity);
             switchPref(cat, ctx, KEY_SYSTEM_CALL_RECORDING, R.string.title_call_recording, R.string.desc_call_recording, true);
             switchPref(cat, ctx, KEY_TELEPHONY_THIRD_PARTY_CALL_LOGS, R.string.title_third_party_call_logs, R.string.desc_third_party_call_logs, false);
@@ -3113,14 +3598,29 @@ public class MainActivity extends AppCompatActivity {
                     R.string.title_network_mode_unlock, R.string.desc_network_mode_unlock, false,
                     checked -> host().applyNetworkModeUnlock(checked));
 
-            switchPref(cat, ctx, KEY_ADB_VPN, R.string.title_adb_vpn, R.string.desc_adb_vpn, false);
             switchPref(cat, ctx, KEY_APTX_HD, R.string.title_aptx_hd, R.string.desc_aptx_hd, false,
                     checked -> host().applyAptxHd(checked));
+        }
 
-            Preference adbTcp = actionPref(cat, ctx, R.string.row_adb_tcp);
-            adbTcp.setSummary(R.string.desc_adb_tcp);
-            adbTcp.setOnPreferenceClickListener(p -> {
-                host().startAdbTcp();
+        private void addConnectivityAdbSection(PreferenceScreen screen, Context ctx) {
+            PreferenceCategory cat = category(screen, ctx, R.string.sub_conn_adb);
+            switchPref(cat, ctx, KEY_ADB_VPN, R.string.title_adb_vpn, R.string.desc_adb_vpn, false);
+
+            mAdbTcpRow = actionPref(cat, ctx, R.string.row_adb_tcp);
+            mAdbTcpRow.setSummary(R.string.desc_adb_tcp);
+            mAdbTcpRow.setOnPreferenceClickListener(p -> {
+                MainActivity activity = host();
+                sBgExecutor.execute(() -> {
+                    int port = AdbEndpointHelper.detectAdbTcpPort();
+                    activity.runOnUiThread(() -> {
+                        if (!isAdded() || activity.isUiDead()) return;
+                        if (port > 0) {
+                            activity.stopAdbTcp();
+                        } else {
+                            activity.startAdbTcp();
+                        }
+                    });
+                });
                 return true;
             });
 
@@ -3132,41 +3632,85 @@ public class MainActivity extends AppCompatActivity {
             syncAdbAddressSummary();
         }
 
+        private void addAndroidAutoSection(PreferenceScreen screen, Context ctx) {
+            PreferenceCategory aaCat = category(screen, ctx, R.string.sec_android_auto);
+            switchPref(aaCat, ctx, KEY_AA_ALLOW_ALL_APPS,
+                    R.string.title_aa_allow_all_apps, R.string.desc_aa_allow_all_apps, false);
+            switchPref(aaCat, ctx, KEY_AA_UNLOCK_KEYBOARD,
+                    R.string.title_aa_unlock_keyboard, R.string.desc_aa_unlock_keyboard, false);
+            switchPref(aaCat, ctx, KEY_AA_BYPASS_RESTRICTIONS,
+                    R.string.title_aa_bypass_restrictions, R.string.desc_aa_bypass_restrictions, false);
+        }
+
         void syncAdbAddressSummary() {
             if (mAdbAddressRow == null || !isAdded()) return;
-            String ip = AdbEndpointHelper.detectLocalIpv4();
-            int port = AdbEndpointHelper.detectAdbTcpPort();
-            String endpoint = AdbEndpointHelper.formatEndpoint(ip, port);
-            if (endpoint != null) {
-                mAdbAddressRow.setSummary(endpoint);
-            } else if (ip != null) {
-                mAdbAddressRow.setSummary(getString(R.string.adb_address_inactive, ip));
-            } else {
-                mAdbAddressRow.setSummary(R.string.adb_address_no_ip);
-            }
+            MainActivity activity = getActivity() instanceof MainActivity
+                    ? (MainActivity) getActivity() : null;
+            if (activity == null) return;
+            sBgExecutor.execute(() -> {
+                String ip = AdbEndpointHelper.detectLocalIpv4();
+                int port = AdbEndpointHelper.detectAdbTcpPort();
+                String endpoint = AdbEndpointHelper.formatEndpoint(ip, port);
+                activity.runOnUiThread(() -> {
+                    if (!isAdded() || activity.isUiDead()) return;
+                    if (mAdbTcpRow != null) {
+                        mAdbTcpRow.setTitle(port > 0
+                                ? R.string.row_adb_tcp_disable : R.string.row_adb_tcp);
+                    }
+                    if (mAdbAddressRow != null) {
+                        if (endpoint != null) {
+                            mAdbAddressRow.setSummary(endpoint);
+                        } else if (ip != null) {
+                            mAdbAddressRow.setSummary(getString(R.string.adb_address_inactive, ip));
+                        } else {
+                            mAdbAddressRow.setSummary(R.string.adb_address_no_ip);
+                        }
+                    }
+                });
+            });
         }
 
         private void copyAdbAddress() {
-            String ip = AdbEndpointHelper.detectLocalIpv4();
-            int port = AdbEndpointHelper.detectAdbTcpPort();
-            String endpoint = AdbEndpointHelper.formatEndpoint(ip, port);
-            syncAdbAddressSummary();
-            if (endpoint == null) {
-                Toast.makeText(requireContext(), R.string.toast_adb_address_unavailable,
-                        Toast.LENGTH_SHORT).show();
-                return;
-            }
-            ClipboardManager cm = (ClipboardManager) requireContext()
-                    .getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm != null) {
-                cm.setPrimaryClip(ClipData.newPlainText("adb_address", endpoint));
-            }
-            Toast.makeText(requireContext(),
-                    getString(R.string.toast_adb_address_copied, endpoint),
-                    Toast.LENGTH_SHORT).show();
+            if (!isAdded()) return;
+            MainActivity activity = host();
+            Context appCtx = activity.getApplicationContext();
+            sBgExecutor.execute(() -> {
+                String ip = AdbEndpointHelper.detectLocalIpv4();
+                int port = AdbEndpointHelper.detectAdbTcpPort();
+                String endpoint = AdbEndpointHelper.formatEndpoint(ip, port);
+                activity.runOnUiThread(() -> {
+                    if (!isAdded() || activity.isUiDead()) return;
+                    if (mAdbTcpRow != null) {
+                        mAdbTcpRow.setTitle(port > 0
+                                ? R.string.row_adb_tcp_disable : R.string.row_adb_tcp);
+                    }
+                    if (mAdbAddressRow != null) {
+                        if (endpoint != null) {
+                            mAdbAddressRow.setSummary(endpoint);
+                        } else if (ip != null) {
+                            mAdbAddressRow.setSummary(getString(R.string.adb_address_inactive, ip));
+                        } else {
+                            mAdbAddressRow.setSummary(R.string.adb_address_no_ip);
+                        }
+                    }
+                    if (endpoint == null) {
+                        Toast.makeText(appCtx, R.string.toast_adb_address_unavailable,
+                                Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    ClipboardManager cm = (ClipboardManager) appCtx
+                            .getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (cm != null) {
+                        cm.setPrimaryClip(ClipData.newPlainText("adb_address", endpoint));
+                    }
+                    Toast.makeText(appCtx,
+                            appCtx.getString(R.string.toast_adb_address_copied, endpoint),
+                            Toast.LENGTH_SHORT).show();
+                });
+            });
         }
 
-        private void addTweaksSection(PreferenceScreen screen, Context ctx) {
+        private void addSystemTweaksSection(PreferenceScreen screen, Context ctx) {
             PreferenceCategory cat = category(screen, ctx, R.string.sub_system_tweaks);
             switchPref(cat, ctx, KEY_SYSTEM_FLAG_SECURE, R.string.title_flag_secure, R.string.desc_flag_secure, true);
             switchPref(cat, ctx, KEY_SYSTEM_TELEMETRY, R.string.title_telemetry, R.string.desc_telemetry, true);
@@ -3217,10 +3761,65 @@ public class MainActivity extends AppCompatActivity {
             switchPref(cat, ctx, KEY_SYSTEM_VULKAN_RENDERER,
                     R.string.title_vulkan, R.string.desc_vulkan, false,
                     checked -> host().applyVulkanRenderer(checked));
+        }
 
-            switchPref(cat, ctx, KEY_SYSTEM_GBOARD_RAMBLER,
+        private void addGboardSection(PreferenceScreen screen, Context ctx) {
+            PreferenceCategory gboardCat = category(screen, ctx, R.string.sec_gboard);
+            switchPref(gboardCat, ctx, KEY_SYSTEM_GBOARD_RAMBLER,
                     R.string.title_gboard_rambler, R.string.desc_gboard_rambler, false,
                     checked -> host().applyGboardRambler(checked));
+            switchPref(gboardCat, ctx, KEY_GBOARD_WRITING_TOOLS,
+                    R.string.title_gboard_writing_tools, R.string.desc_gboard_writing_tools, false,
+                    checked -> host().applyGboardFeature(GboardFlags.Feature.WRITING_TOOLS, checked));
+            switchPref(gboardCat, ctx, KEY_GBOARD_AMOLED_DARK,
+                    R.string.title_gboard_amoled_dark, R.string.desc_gboard_amoled_dark, false);
+            switchPref(gboardCat, ctx, KEY_GBOARD_BACKUP_RESTORE,
+                    R.string.title_gboard_backup_restore, R.string.desc_gboard_backup_restore, false,
+                    checked -> host().applyGboardFeature(GboardFlags.Feature.BACKUP_RESTORE, checked));
+            switchPref(gboardCat, ctx, KEY_GBOARD_CLEAN_CLIPBOARD_LINKS,
+                    R.string.title_gboard_clean_clipboard_links, R.string.desc_gboard_clean_clipboard_links, false);
+            switchPref(gboardCat, ctx, KEY_GBOARD_EMOJI_PALETTE_V2,
+                    R.string.title_gboard_emoji_palette_v2, R.string.desc_gboard_emoji_palette_v2, false,
+                    checked -> host().applyGboardFeature(GboardFlags.Feature.EMOJI_PALETTE_V2, checked));
+            switchPref(gboardCat, ctx, KEY_GBOARD_QUICK_MAGIC_EMOJI,
+                    R.string.title_gboard_quick_magic_emoji, R.string.desc_gboard_quick_magic_emoji, false,
+                    checked -> host().applyGboardFeature(GboardFlags.Feature.QUICK_MAGIC_EMOJI, checked));
+            switchPref(gboardCat, ctx, KEY_GBOARD_OCR,
+                    R.string.title_gboard_ocr, R.string.desc_gboard_ocr, false,
+                    checked -> host().applyGboardFeature(GboardFlags.Feature.OCR, checked));
+            switchPref(gboardCat, ctx, KEY_GBOARD_EXTENDED_CLIPBOARD,
+                    R.string.title_gboard_extended_clipboard, R.string.desc_gboard_extended_clipboard, false,
+                    checked -> host().applyGboardFeature(GboardFlags.Feature.EXTENDED_CLIPBOARD, checked));
+        }
+
+        private void addGooglePhotosSection(PreferenceScreen screen, Context ctx) {
+            PreferenceCategory photosCat = category(screen, ctx, R.string.sec_google_photos);
+            switchPref(photosCat, ctx, KEY_PHOTOS_PIXEL_XL_SPOOF,
+                    R.string.title_photos_pixel_xl_spoof, R.string.desc_photos_pixel_xl_spoof, false);
+        }
+
+        private void addGoogleMapsSection(PreferenceScreen screen, Context ctx) {
+            PreferenceCategory mapsCat = category(screen, ctx, R.string.sec_google_maps);
+            switchPref(mapsCat, ctx, KEY_MAPS_ENABLE_SPEEDOMETER,
+                    R.string.title_maps_enable_speedometer, R.string.desc_maps_enable_speedometer, false);
+            switchPref(mapsCat, ctx, KEY_MAPS_FORCE_ZOOM_BUTTONS,
+                    R.string.title_maps_force_zoom_buttons, R.string.desc_maps_force_zoom_buttons, false);
+            switchPref(mapsCat, ctx, KEY_MAPS_HIDE_ADS,
+                    R.string.title_maps_hide_ads, R.string.desc_maps_hide_ads, false);
+            switchPref(mapsCat, ctx, KEY_MAPS_POWER_SAVING_MODE,
+                    R.string.title_maps_power_saving_mode, R.string.desc_maps_power_saving_mode, false);
+            switchPref(mapsCat, ctx, KEY_MAPS_HIGH_REFRESH_RATE,
+                    R.string.title_maps_high_refresh_rate, R.string.desc_maps_high_refresh_rate, false);
+            switchPref(mapsCat, ctx, KEY_MAPS_BLACK_THEME,
+                    R.string.title_maps_black_theme, R.string.desc_maps_black_theme, false);
+            switchPref(mapsCat, ctx, KEY_MAPS_REMOVE_TELEMETRY,
+                    R.string.title_maps_remove_telemetry, R.string.desc_maps_remove_telemetry, false);
+        }
+
+        private void addGoogleDiscoverSection(PreferenceScreen screen, Context ctx) {
+            PreferenceCategory discCat = category(screen, ctx, R.string.sec_google_discover);
+            switchPref(discCat, ctx, KEY_DISCOVER_HIDE_ADS,
+                    R.string.title_discover_hide_ads, R.string.desc_discover_hide_ads, false);
         }
 
         private void addUpdateSection(PreferenceScreen screen, Context ctx) {
@@ -3281,7 +3880,7 @@ public class MainActivity extends AppCompatActivity {
             switchPref(cat, ctx, KEY_SYSTEM_SOFT_REBOOT_PERF_FIX,
                     R.string.title_soft_reboot_perf_fix, R.string.desc_soft_reboot_perf_fix, true,
                     checked -> {
-                        if (checked) host().mRootExecutor.execute(SoftRebootPerfFix::healIfStale);
+                        if (checked) sRootExecutor.execute(SoftRebootPerfFix::healIfStale);
                     });
 
             Preference fixSoftRebootPerf = actionPref(cat, ctx, R.string.row_fix_soft_reboot_perf);
@@ -3330,8 +3929,7 @@ public class MainActivity extends AppCompatActivity {
                                 pickAppForAction(prefKey, row);
                                 return;
                             }
-                            prefs().edit().putString(prefKey, picked).apply();
-                            host().mirrorStringToGlobal(prefKey, picked);
+                            if (!saveStringPref(prefKey, picked)) return;
                             row.setSummary(labels[idx]);
                             toast(getString(R.string.toast_saved));
                         },
@@ -3393,10 +3991,10 @@ public class MainActivity extends AppCompatActivity {
         private void pickAppForAction(String prefKey, Preference row) {
             MainActivity activity = host();
             Context appCtx = activity.getApplicationContext();
-            activity.mBgExecutor.execute(() -> {
+            sBgExecutor.execute(() -> {
                 List<Map.Entry<String, String>> entries = queryLaunchableApps(appCtx, false, false);
                 activity.runOnUiThread(() -> {
-                    if (!isAdded()) return;
+                    if (!isAdded() || activity.isUiDead()) return;
                     if (entries.isEmpty()) {
                         toast(getString(R.string.sb_act_app_none_found));
                         return;
@@ -3420,8 +4018,7 @@ public class MainActivity extends AppCompatActivity {
                             sel,
                             idx -> {
                                 String actionVal = StatusBarActions.ACTION_APP_PREFIX + pkgs[idx];
-                                prefs().edit().putString(prefKey, actionVal).apply();
-                                host().mirrorStringToGlobal(prefKey, actionVal);
+                                if (!saveStringPref(prefKey, actionVal)) return;
                                 row.setSummary(StatusBarActions.formatLabel(appCtx, actionVal));
                                 toast(getString(R.string.toast_saved));
                             },
@@ -3454,9 +4051,10 @@ public class MainActivity extends AppCompatActivity {
                             getString(R.string.action_set), value -> {
                                 try {
                                     int dp = Math.max(0, Math.min(32, Integer.parseInt(value)));
-                                    prefs().edit().putInt(KEY_SB_EDGE_MODE, 2).putInt(KEY_SB_EDGE_DP, dp).apply();
-                                    host().mirrorIntToGlobal(KEY_SB_EDGE_MODE, 2);
-                                    host().mirrorIntToGlobal(KEY_SB_EDGE_DP, dp);
+                                    if (!saveIntPref(KEY_SB_EDGE_MODE, 2)
+                                            || !saveIntPref(KEY_SB_EDGE_DP, dp)) {
+                                        return;
+                                    }
                                     syncStatusBarSummaries();
                                     toast(getString(R.string.toast_saved));
                                 } catch (NumberFormatException e) {
@@ -3464,8 +4062,7 @@ public class MainActivity extends AppCompatActivity {
                                 }
                             });
                 } else {
-                    prefs().edit().putInt(KEY_SB_EDGE_MODE, idx).apply();
-                    host().mirrorIntToGlobal(KEY_SB_EDGE_MODE, idx);
+                    if (!saveIntPref(KEY_SB_EDGE_MODE, idx)) return;
                     syncStatusBarSummaries();
                     toast(getString(R.string.toast_saved));
                 }
@@ -3484,8 +4081,7 @@ public class MainActivity extends AppCompatActivity {
                     getString(R.string.sb_reset), -1,
                     getString(R.string.sb_save),
                     value -> {
-                        prefs().edit().putInt(KEY_SB_ITEM_SPACING, value).apply();
-                        host().mirrorIntToGlobal(KEY_SB_ITEM_SPACING, value);
+                        if (!saveIntPref(KEY_SB_ITEM_SPACING, value)) return;
                         syncStatusBarSummaries();
                         toast(getString(R.string.toast_saved));
                     });
@@ -3503,8 +4099,7 @@ public class MainActivity extends AppCompatActivity {
                     getString(R.string.sb_reset), 0,
                     getString(R.string.sb_save),
                     value -> {
-                        prefs().edit().putInt(KEY_SB_MAX_NOTIF_ICONS, value).apply();
-                        host().mirrorIntToGlobal(KEY_SB_MAX_NOTIF_ICONS, value);
+                        if (!saveIntPref(KEY_SB_MAX_NOTIF_ICONS, value)) return;
                         syncStatusBarSummaries();
                         toast(getString(R.string.toast_saved));
                     });
@@ -3522,9 +4117,8 @@ public class MainActivity extends AppCompatActivity {
                     getString(R.string.sb_reset), -1,
                     getString(R.string.sb_save),
                     value -> {
-                        int dp = Math.max(24, value);
-                        prefs().edit().putInt(KEY_SB_HEIGHT_DP, dp).apply();
-                        host().mirrorIntToGlobal(KEY_SB_HEIGHT_DP, dp);
+                        int dp = value <= 0 ? -1 : Math.max(24, Math.min(64, value));
+                        if (!saveIntPref(KEY_SB_HEIGHT_DP, dp)) return;
                         if (host().systemUiOutdated()) host().markRestartPending();
                         syncStatusBarSummaries();
                         toast(getString(R.string.toast_saved));
@@ -3543,8 +4137,7 @@ public class MainActivity extends AppCompatActivity {
                     getString(R.string.sb_reset), -1,
                     getString(R.string.sb_save),
                     value -> {
-                        prefs().edit().putInt(KEY_SB_PILL_WIDTH, value).apply();
-                        host().mirrorIntToGlobal(KEY_SB_PILL_WIDTH, value);
+                        if (!saveIntPref(KEY_SB_PILL_WIDTH, value)) return;
                         if (host().systemUiOutdated()) host().markRestartPending();
                         syncStatusBarSummaries();
                         toast(getString(R.string.toast_saved));
@@ -3567,8 +4160,7 @@ public class MainActivity extends AppCompatActivity {
                     checked,
                     which -> {
                         int val = values[which];
-                        prefs().edit().putInt(KEY_BATTERY_PSM_REFRESH_RATE, val).apply();
-                        host().mirrorIntToGlobal(KEY_BATTERY_PSM_REFRESH_RATE, val);
+                        if (!saveIntPref(KEY_BATTERY_PSM_REFRESH_RATE, val)) return;
                         syncPsmRefreshSummary();
                         toast(getString(R.string.toast_saved));
                     });
@@ -3623,8 +4215,7 @@ public class MainActivity extends AppCompatActivity {
                     getString(R.string.sb_save),
                     value -> {
                         int normalized = ChargeLimitController.normalizeLimit(value);
-                        prefs().edit().putInt(KEY_BATTERY_CHARGE_LIMIT, normalized).apply();
-                        host().mirrorIntToGlobal(KEY_BATTERY_CHARGE_LIMIT, normalized);
+                        if (!saveIntPref(KEY_BATTERY_CHARGE_LIMIT, normalized)) return;
                         ChargeLimitController.apply(host(), normalized, () -> {
                             if (isAdded()) setRowSummary(mBattProtectRow, protectionLabel());
                         });
@@ -3666,10 +4257,10 @@ public class MainActivity extends AppCompatActivity {
         private void pickMultiPackages(String prefKey, int titleRes, Runnable afterSave) {
             MainActivity activity = host();
             Context appCtx = activity.getApplicationContext();
-            activity.mBgExecutor.execute(() -> {
+            sBgExecutor.execute(() -> {
                 List<Map.Entry<String, String>> entries = queryLaunchableApps(appCtx, false, false);
                 activity.runOnUiThread(() -> {
-                    if (!isAdded()) return;
+                    if (!isAdded() || activity.isUiDead()) return;
                     if (entries.isEmpty()) {
                         toast(getString(R.string.sb_act_app_none_found));
                         return;
@@ -3697,8 +4288,7 @@ public class MainActivity extends AppCompatActivity {
                                 }
                                 Collections.sort(chosen);
                                 String csv = String.join(",", chosen);
-                                prefs().edit().putString(prefKey, csv).apply();
-                                host().mirrorStringToGlobal(prefKey, csv);
+                                if (!saveStringPref(prefKey, csv)) return;
                                 if (afterSave != null) afterSave.run();
                                 toast(getString(R.string.toast_saved));
                             });
@@ -3774,8 +4364,7 @@ public class MainActivity extends AppCompatActivity {
                             sb.append(sl);
                         }
                         String joined = sb.toString();
-                        prefs().edit().putString(KEY_SB_HIDDEN_ICONS, joined).apply();
-                        host().mirrorStringToGlobal(KEY_SB_HIDDEN_ICONS, joined);
+                        if (!saveStringPref(KEY_SB_HIDDEN_ICONS, joined)) return;
                         putSecureSetting("icon_blacklist", joined);
                         syncStatusBarSummaries();
                         toast(getString(R.string.toast_saved));
@@ -3790,8 +4379,7 @@ public class MainActivity extends AppCompatActivity {
             };
             int cur = Math.max(0, Math.min(2, prefs().getInt(KEY_SB_TAP_VIBRATE_STRENGTH, 1)));
             OneUiDialog.showSingleChoice(host(), getString(R.string.sb_row_vibrate_strength), options, cur, idx -> {
-                prefs().edit().putInt(KEY_SB_TAP_VIBRATE_STRENGTH, idx).apply();
-                host().mirrorIntToGlobal(KEY_SB_TAP_VIBRATE_STRENGTH, idx);
+                if (!saveIntPref(KEY_SB_TAP_VIBRATE_STRENGTH, idx)) return;
                 syncVibrateStrengthSummary();
                 StatusBarActions.performHaptic(host(), prefs().getBoolean(KEY_SB_TAP_VIBRATE, true), idx);
                 toast(getString(R.string.toast_saved));
@@ -3806,8 +4394,7 @@ public class MainActivity extends AppCompatActivity {
             };
             int cur = Math.max(0, Math.min(2, prefs().getInt(KEY_SB_NET_SPEED_MODE, 0)));
             OneUiDialog.showSingleChoice(host(), getString(R.string.sb_row_net_speed_mode), options, cur, idx -> {
-                prefs().edit().putInt(KEY_SB_NET_SPEED_MODE, idx).apply();
-                host().mirrorIntToGlobal(KEY_SB_NET_SPEED_MODE, idx);
+                if (!saveIntPref(KEY_SB_NET_SPEED_MODE, idx)) return;
                 syncStatusBarSummaries();
                 toast(getString(R.string.toast_saved));
             });
@@ -3932,6 +4519,36 @@ public class MainActivity extends AppCompatActivity {
                     cat, ctx, KEY_APPLOCK_HIDE_RECENTS,
                     R.string.title_applock_hide_recents,
                     R.string.desc_applock_hide_recents, false);
+            mAppLockHideRecentsSwitch.setOnPreferenceChangeListener((pref, newVal) -> {
+                if (!host().hasWriteSecureSettings()) {
+                    host().showPermissionDialog();
+                    return false;
+                }
+                boolean checked = Boolean.TRUE.equals(newVal);
+                Runnable applyChange = () -> {
+                    boolean previous = prefs().getBoolean(KEY_APPLOCK_HIDE_RECENTS, false);
+                    prefs().edit().putBoolean(KEY_APPLOCK_HIDE_RECENTS, checked).apply();
+                    if (!host().mirrorToGlobal(KEY_APPLOCK_HIDE_RECENTS, checked)) {
+                        prefs().edit().putBoolean(KEY_APPLOCK_HIDE_RECENTS, previous).apply();
+                        syncDependencies();
+                        return;
+                    }
+                    if (mAppLockHideRecentsSwitch != null
+                            && mAppLockHideRecentsSwitch.isChecked() != checked) {
+                        mAppLockHideRecentsSwitch.setChecked(checked);
+                    }
+                    if (host().systemUiOutdated()) host().markRestartPending();
+                    syncDependencies();
+                    toast(getString(R.string.toast_saved));
+                };
+                if (prefs().getBoolean(KEY_APPLOCK_ENABLED, false)
+                        && AppLockActivity.canAuthenticateDevice(host())) {
+                    authenticateForAppLockSettings(applyChange);
+                    return false;
+                }
+                applyChange.run();
+                return true;
+            });
 
             syncAppLockSummaries();
         }
@@ -4039,10 +4656,11 @@ public class MainActivity extends AppCompatActivity {
         private void loadPerfHalDiagnostics(boolean showDialog) {
             if (getActivity() == null) return;
             MainActivity activity = host();
-            activity.mRootExecutor.execute(() -> {
-                SoftRebootPerfFix.Diagnostics d = SoftRebootPerfFix.collectDiagnostics();
+            sRootExecutor.execute(() -> {
+                SoftRebootPerfFix.Diagnostics d =
+                        SoftRebootPerfFix.collectDiagnostics(activity.getApplicationContext());
                 activity.runOnUiThread(() -> {
-                    if (!isAdded()) return;
+                    if (!isAdded() || activity.isUiDead()) return;
                     if (mPerfHalDiagRow != null) mPerfHalDiagRow.setSummary(d.summary);
                     if (showDialog) {
                         if (d.hasIssues()) {
@@ -4055,12 +4673,11 @@ public class MainActivity extends AppCompatActivity {
                                     getString(R.string.diag_hooks_ok),
                                     null);
                         } else {
-                            OneUiDialog.showConfirm(
+                            OneUiDialog.showInfo(
                                     host(),
                                     getString(R.string.row_diag_perf_hals),
                                     d.detail,
-                                    getString(R.string.diag_hooks_ok),
-                                    null);
+                                    getString(R.string.diag_hooks_ok));
                         }
                     }
                 });
@@ -4103,8 +4720,7 @@ public class MainActivity extends AppCompatActivity {
                             if (selected[i]) chosen.add(keys[i]);
                         }
                         String csv = SystemNotifFilterPolicy.formatCategories(chosen);
-                        prefs().edit().putString(SystemNotifFilterPolicy.PREF_TYPES, csv).apply();
-                        host().mirrorStringToGlobal(SystemNotifFilterPolicy.PREF_TYPES, csv);
+                        if (!saveStringPref(SystemNotifFilterPolicy.PREF_TYPES, csv)) return;
                         syncSystemNotifSummary();
                         toast(getString(R.string.toast_saved));
                     });
@@ -4134,8 +4750,7 @@ public class MainActivity extends AppCompatActivity {
                     getString(R.string.sb_save),
                     value -> {
                         int picked = AudioTweaksPolicy.stepIndexForVolumeSteps(value);
-                        prefs().edit().putInt(KEY_SYSTEM_VOLUME_STEPS, picked).apply();
-                        host().mirrorIntToGlobal(KEY_SYSTEM_VOLUME_STEPS, picked);
+                        if (!saveIntPref(KEY_SYSTEM_VOLUME_STEPS, picked)) return;
                         host().applyVolumeSteps(picked);
                         syncVolumeStepsSummary();
                         toast(getString(R.string.toast_saved));
@@ -4145,10 +4760,10 @@ public class MainActivity extends AppCompatActivity {
         private void pickAppLockApps() {
             MainActivity activity = host();
             Context appCtx = activity.getApplicationContext();
-            activity.mBgExecutor.execute(() -> {
+            sBgExecutor.execute(() -> {
                 List<Map.Entry<String, String>> entries = queryLaunchableApps(appCtx, true, true);
                 activity.runOnUiThread(() -> {
-                    if (!isAdded()) return;
+                    if (!isAdded() || activity.isUiDead()) return;
                     if (entries.isEmpty()) {
                         toast(getString(R.string.sb_act_app_none_found));
                         return;
@@ -4176,8 +4791,7 @@ public class MainActivity extends AppCompatActivity {
                                 }
                                 Collections.sort(chosen);
                                 String csv = String.join(",", chosen);
-                                prefs().edit().putString(KEY_APPLOCK_PACKAGES, csv).apply();
-                                host().mirrorStringToGlobal(KEY_APPLOCK_PACKAGES, csv);
+                                if (!saveStringPref(KEY_APPLOCK_PACKAGES, csv)) return;
                                 syncAppLockSummaries();
                                 toast(getString(R.string.toast_saved));
                             });
@@ -4216,12 +4830,10 @@ public class MainActivity extends AppCompatActivity {
                         } else {
                             mode = AppLockPolicy.MODE_UNTIL_SCREEN_OFF;
                         }
-                        prefs().edit()
-                                .putInt(KEY_APPLOCK_MODE, mode)
-                                .putInt(KEY_APPLOCK_TIMEOUT_MINUTES, mins)
-                                .apply();
-                        host().mirrorIntToGlobal(KEY_APPLOCK_MODE, mode);
-                        host().mirrorIntToGlobal(KEY_APPLOCK_TIMEOUT_MINUTES, mins);
+                        if (!saveIntPref(KEY_APPLOCK_MODE, mode)
+                                || !saveIntPref(KEY_APPLOCK_TIMEOUT_MINUTES, mins)) {
+                            return;
+                        }
                         syncAppLockSummaries();
                         toast(getString(R.string.toast_saved));
                     });
@@ -4259,8 +4871,7 @@ public class MainActivity extends AppCompatActivity {
                     checked,
                     index -> {
                         String chosen = codes[index];
-                        prefs().edit().putString(KEY_SYSTEM_SAMSUNG_WALLET_REGION, chosen).apply();
-                        host().mirrorStringToGlobal(KEY_SYSTEM_SAMSUNG_WALLET_REGION, chosen);
+                        if (!saveStringPref(KEY_SYSTEM_SAMSUNG_WALLET_REGION, chosen)) return;
                         syncWalletRegionSummary();
                         toast(getString(R.string.toast_saved));
                     });
@@ -4362,7 +4973,7 @@ public class MainActivity extends AppCompatActivity {
                         if (value.isEmpty()) return;
                         try {
                             int seconds = Integer.parseInt(value);
-                            if (seconds <= 0) {
+                            if (seconds <= 0 || seconds > Integer.MAX_VALUE / 1000) {
                                 toast(getString(R.string.toast_invalid_value));
                                 return;
                             }
@@ -4623,8 +5234,8 @@ public class MainActivity extends AppCompatActivity {
 
         private String describeActionTimeout(int ms) {
             if (ms <= 0) return getString(R.string.action_default);
-            if (ms % 60000 == 0) return (ms / 60000) + " min";
-            return (ms / 1000) + " s";
+            if (ms % 60000 == 0) return getString(R.string.action_timeout_min, ms / 60000);
+            return getString(R.string.action_timeout_sec, ms / 1000);
         }
 
         private void putSystemSetting(String key, int value) {
@@ -4673,7 +5284,7 @@ public class MainActivity extends AppCompatActivity {
             if (activity == null) return;
             String cmd = "settings put " + ShellExec.quoteArg(namespace) + " "
                     + ShellExec.quoteArg(key) + " " + ShellExec.quoteArg(value);
-            activity.mRootExecutor.execute(() -> {
+            sRootExecutor.execute(() -> {
                 try {
                     ShellExec.runSu(cmd);
                 } catch (Throwable ignored) {

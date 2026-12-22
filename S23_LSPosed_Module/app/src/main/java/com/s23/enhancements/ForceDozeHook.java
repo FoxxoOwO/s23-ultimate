@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.os.Binder;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.Process;
@@ -26,18 +27,21 @@ public final class ForceDozeHook {
     /** Last exclusion list written to the deviceidle whitelist (Settings.Global is readable). */
     private static final String STATE_EXCLUSIONS = "s23enh_state_doze_exclusions";
 
-    private static HookEntry sModule;
-    private static Object sController;
-    private static boolean sReceiverRegistered;
-    private static Field sForceIdle;
-    private static Method sBecomeInactive;
-    private static Method sExitForceIdle;
-    private static Method sBecomeActive;
+    private static volatile HookEntry sModule;
+    private static volatile Object sController;
+    private static volatile boolean sInstalled;
+    private static volatile boolean sReceiverRegistered;
+    private static volatile Field sForceIdle;
+    private static volatile Method sBecomeInactive;
+    private static volatile Method sExitForceIdle;
+    private static volatile Method sBecomeActive;
 
     private ForceDozeHook() {
     }
 
-    static void install(HookEntry module, ClassLoader cl) {
+    static synchronized void install(HookEntry module, ClassLoader cl) {
+        if (sInstalled) return;
+        sInstalled = true;
         sModule = module;
         // ActivityManager is not up yet when system_server starts, so the receiver is registered
         // from the DeviceIdleController constructor, which runs much later in the boot sequence.
@@ -54,7 +58,7 @@ public final class ForceDozeHook {
         }
     }
 
-    private static void start(Object controller) {
+    private static synchronized void start(Object controller) {
         if (sReceiverRegistered) return;
         try {
             Context ctx = systemContext();
@@ -151,6 +155,7 @@ public final class ForceDozeHook {
 
     /** Mirrors the exclusion list into the deviceidle whitelist, touching only what changed. */
     private static void syncExclusions(Context ctx) {
+        long token = Binder.clearCallingIdentity();
         try {
             String csv = sModule.getStringPref(PrefKeys.BATTERY_DOZE_EXCLUSIONS, "");
             String applied = Settings.Global.getString(ctx.getContentResolver(), STATE_EXCLUSIONS);
@@ -167,6 +172,8 @@ public final class ForceDozeHook {
             Settings.Global.putString(ctx.getContentResolver(), STATE_EXCLUSIONS, csv);
         } catch (Throwable t) {
             Log.w(TAG, "Doze exclusions failed: " + t.getMessage());
+        } finally {
+            Binder.restoreCallingIdentity(token);
         }
     }
 

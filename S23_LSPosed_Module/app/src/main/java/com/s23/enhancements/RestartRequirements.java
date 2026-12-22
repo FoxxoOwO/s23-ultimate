@@ -60,6 +60,10 @@ public final class RestartRequirements {
                 "com.samsung.android.spaymini", "com.samsung.android.samsungpass"};
         String[] quickShare = {"com.samsung.android.app.sharelive"};
         String[] myFiles = {"com.sec.android.app.myfiles"};
+        String[] androidAuto = {AndroidAutoPolicy.TARGET_PACKAGE};
+        String[] photos = {GooglePhotosSpoofHook.TARGET_PACKAGE};
+        String[] maps = {GoogleMapsHooks.TARGET_PACKAGE};
+        String[] discover = {DiscoverAdsHook.TARGET_PACKAGE};
 
         String[] networkMode = {"com.android.settings", "com.android.phone",
                 "com.samsung.android.app.telephonyui"};
@@ -118,6 +122,14 @@ public final class RestartRequirements {
                 PrefKeys.SYSTEM_DUAL_MESSENGER_ALL_APPS,
                 PrefKeys.SYSTEM_EXTENDED_POWER_MENU,
                 PrefKeys.SYSTEM_GBOARD_RAMBLER,
+                PrefKeys.GBOARD_WRITING_TOOLS,
+                PrefKeys.GBOARD_AMOLED_DARK,
+                PrefKeys.GBOARD_BACKUP_RESTORE,
+                PrefKeys.GBOARD_CLEAN_CLIPBOARD_LINKS,
+                PrefKeys.GBOARD_EMOJI_PALETTE_V2,
+                PrefKeys.GBOARD_QUICK_MAGIC_EMOJI,
+                PrefKeys.GBOARD_OCR,
+                PrefKeys.GBOARD_EXTENDED_CLIPBOARD,
                 PrefKeys.SYSTEM_SHARE_APK,
                 PrefKeys.SYSTEM_VOLUME_STEPS,
                 PrefKeys.SYSTEM_DISABLE_AUTO_MEMORY_CLEANING,
@@ -145,6 +157,20 @@ public final class RestartRequirements {
         appsFor(networkMode, PrefKeys.NETWORK_MODE_UNLOCK);
         appsFor(quickShare, PrefKeys.QUICKSHARE_TAP_TO_SHARE);
         appsFor(myFiles, PrefKeys.MYFILES_CLOUD_SUMMARY);
+        appsFor(androidAuto,
+                PrefKeys.AA_ALLOW_ALL_APPS,
+                PrefKeys.AA_UNLOCK_KEYBOARD,
+                PrefKeys.AA_BYPASS_RESTRICTIONS);
+        appsFor(photos, PrefKeys.PHOTOS_PIXEL_XL_SPOOF);
+        appsFor(maps,
+                PrefKeys.MAPS_HIGH_REFRESH_RATE,
+                PrefKeys.MAPS_BLACK_THEME,
+                PrefKeys.MAPS_REMOVE_TELEMETRY,
+                PrefKeys.MAPS_ENABLE_SPEEDOMETER,
+                PrefKeys.MAPS_FORCE_ZOOM_BUTTONS,
+                PrefKeys.MAPS_HIDE_ADS,
+                PrefKeys.MAPS_POWER_SAVING_MODE);
+        appsFor(discover, PrefKeys.DISCOVER_HIDE_ADS);
 
         // Read once at framework/process-group start: the 6 GHz hotspot props (incl.
         // ro.product_ship, frozen in Build at zygote init), the HWUI renderer prop,

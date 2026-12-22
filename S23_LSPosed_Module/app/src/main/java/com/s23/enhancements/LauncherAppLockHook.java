@@ -276,8 +276,10 @@ public final class LauncherAppLockHook {
     }
 
     private static void addLockedPackage(Context ctx, String pkg) {
+        Context rawApp = ctx.getApplicationContext();
+        final Context appCtx = rawApp != null ? rawApp : ctx;
         Handler main = new Handler(Looper.getMainLooper());
-        boolean czech = HookEntry.isCzech(ctx);
+        boolean czech = HookEntry.isCzech(appCtx);
         String okMsg = czech ? "Přidáno do zamčených aplikací" : "Added to App Lock";
         String failMsg = czech ? "Nepodařilo se zamknout aplikaci" : "Could not lock app";
         new Thread(() -> {
@@ -285,7 +287,7 @@ public final class LauncherAppLockHook {
             try {
                 Bundle extras = new Bundle();
                 extras.putString(LocalSummaryProvider.ARG_PACKAGE, pkg);
-                Bundle res = ctx.getContentResolver().call(
+                Bundle res = appCtx.getContentResolver().call(
                         LocalSummaryProvider.URI,
                         LocalSummaryProvider.METHOD_ADD_APPLOCK,
                         null,
@@ -295,7 +297,7 @@ public final class LauncherAppLockHook {
                 Log.w(TAG, "Launcher add App Lock failed for " + pkg + ": " + t);
             }
             final boolean added = ok;
-            main.post(() -> Toast.makeText(ctx, added ? okMsg : failMsg, Toast.LENGTH_SHORT).show());
+            main.post(() -> Toast.makeText(appCtx, added ? okMsg : failMsg, Toast.LENGTH_SHORT).show());
         }, "s23enh-applock-add").start();
     }
 
@@ -303,15 +305,17 @@ public final class LauncherAppLockHook {
         // Remove mode needs a provider-minted single-use nonce; AppLockActivity refuses
         // to prompt without one. The provider call may start our process, so do it off
         // the popup's thread and launch from there.
+        Context rawApp = ctx.getApplicationContext();
+        final Context appCtx = rawApp != null ? rawApp : ctx;
         Handler main = new Handler(Looper.getMainLooper());
-        String failMsg = HookEntry.isCzech(ctx)
+        String failMsg = HookEntry.isCzech(appCtx)
                 ? "Nepodařilo se otevřít ověření zámku" : "Could not open lock verification";
         new Thread(() -> {
             String nonce = null;
             try {
                 Bundle extras = new Bundle();
                 extras.putString(LocalSummaryProvider.ARG_PACKAGE, pkg);
-                Bundle res = ctx.getContentResolver().call(
+                Bundle res = appCtx.getContentResolver().call(
                         LocalSummaryProvider.URI,
                         LocalSummaryProvider.METHOD_REMOVE_APPLOCK_NONCE,
                         null,
@@ -324,7 +328,7 @@ public final class LauncherAppLockHook {
             }
             if (nonce == null || nonce.isEmpty()) {
                 Log.w(TAG, "Launcher remove App Lock: no nonce for " + pkg);
-                main.post(() -> Toast.makeText(ctx, failMsg, Toast.LENGTH_SHORT).show());
+                main.post(() -> Toast.makeText(appCtx, failMsg, Toast.LENGTH_SHORT).show());
                 return;
             }
             try {
@@ -337,10 +341,10 @@ public final class LauncherAppLockHook {
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                         | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
                         | Intent.FLAG_ACTIVITY_NO_ANIMATION);
-                ctx.startActivity(intent);
+                appCtx.startActivity(intent);
             } catch (Throwable t) {
                 Log.w(TAG, "Launcher remove App Lock failed for " + pkg + ": " + t);
-                main.post(() -> Toast.makeText(ctx, failMsg, Toast.LENGTH_SHORT).show());
+                main.post(() -> Toast.makeText(appCtx, failMsg, Toast.LENGTH_SHORT).show());
             }
         }, "s23enh-applock-remove").start();
     }

@@ -2,8 +2,13 @@ package com.s23.enhancements;
 
 import android.content.ContentResolver;
 import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.util.Log;
+
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Applies custom battery charge limits (50%–99%) via Samsung's native Battery Protection
@@ -22,6 +27,13 @@ public final class ChargeLimitController {
     static final String GLOBAL_THRESHOLD = "battery_protection_threshold";
     static final String STATE_PREV_MODE = "s23enh_state_prev_protect_battery";
     static final String STATE_PREV_THRESHOLD = "s23enh_state_prev_protect_threshold";
+
+    private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
+    private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "s23enh-charge-limit");
+        t.setDaemon(true);
+        return t;
+    });
 
     private ChargeLimitController() {
     }
@@ -108,7 +120,7 @@ public final class ChargeLimitController {
             } catch (Throwable ignored) {
             }
             if (savedMode < 0) {
-                if (onAsyncComplete != null) onAsyncComplete.run();
+                if (onAsyncComplete != null) MAIN_HANDLER.post(onAsyncComplete);
                 return;
             }
             int prevThresh = (savedThresh >= MIN_LIMIT && savedThresh <= MAX_LIMIT) ? savedThresh : 80;
@@ -117,14 +129,14 @@ public final class ChargeLimitController {
                     + " && settings put global " + STATE_PREV_MODE + " -1"
                     + " && settings put global " + STATE_PREV_THRESHOLD + " -1";
         }
-        new Thread(() -> {
+        EXECUTOR.execute(() -> {
             try {
                 ShellExec.runSu(cmd);
             } catch (Throwable t) {
                 Log.w(TAG, "ChargeLimitController su fallback failed: " + t.getMessage());
             } finally {
-                if (onAsyncComplete != null) onAsyncComplete.run();
+                if (onAsyncComplete != null) MAIN_HANDLER.post(onAsyncComplete);
             }
-        }, "s23enh-charge-limit").start();
+        });
     }
 }

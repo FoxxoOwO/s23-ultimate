@@ -1,6 +1,7 @@
 package com.s23.enhancements;
 
 import android.app.Notification;
+import android.os.Binder;
 import android.os.Bundle;
 import android.util.Log;
 
@@ -70,13 +71,18 @@ final class SystemNotifFilterHook {
         return null;
     }
 
-    private static Set<String> enabledCategories(HookEntry entry) {
-        String csv = entry.getStringPref(SystemNotifFilterPolicy.PREF_TYPES, "");
-        String cur = csv == null ? "" : csv;
-        if (!cur.equals(sLastCsv)) {
-            sCachedCategories = SystemNotifFilterPolicy.parseCategories(cur);
-            sLastCsv = cur;
+    private static synchronized Set<String> enabledCategories(HookEntry entry) {
+        long token = Binder.clearCallingIdentity();
+        try {
+            String csv = entry.getStringPref(SystemNotifFilterPolicy.PREF_TYPES, "");
+            String cur = csv == null ? "" : csv;
+            if (!cur.equals(sLastCsv)) {
+                sCachedCategories = SystemNotifFilterPolicy.parseCategories(cur);
+                sLastCsv = cur;
+            }
+            return sCachedCategories;
+        } finally {
+            Binder.restoreCallingIdentity(token);
         }
-        return sCachedCategories;
     }
 }

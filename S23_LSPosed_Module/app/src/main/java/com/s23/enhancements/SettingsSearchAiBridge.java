@@ -5,6 +5,7 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.provider.Settings;
 import android.util.Log;
+import android.util.LruCache;
 
 import org.json.JSONArray;
 
@@ -101,8 +102,7 @@ public final class SettingsSearchAiBridge {
 
     private static volatile Corpus sCorpus;
     private static final AtomicReference<QueryStamp> sLastStamp = new AtomicReference<>();
-    private static final ConcurrentHashMap<String, List<String>> sRankCache =
-            new ConcurrentHashMap<>();
+    private static final LruCache<String, List<String>> sRankCache = new LruCache<>(64);
 
     private SettingsSearchAiBridge() {
     }
@@ -258,9 +258,6 @@ public final class SettingsSearchAiBridge {
             if (latest == null || !query.equals(latest.query)) return stockObj;
             keys = aiRank(ctx, query);
             if (keys == null) return stockObj;
-            if (sRankCache.size() >= 64) {
-                sRankCache.clear();
-            }
             sRankCache.put(query, keys);
         }
         Corpus corpus = sCorpus;

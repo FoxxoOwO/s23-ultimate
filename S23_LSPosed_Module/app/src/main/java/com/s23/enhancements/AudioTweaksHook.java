@@ -39,6 +39,9 @@ final class AudioTweaksHook {
     private static void hookSafeMediaVolume(HookEntry entry, ClassLoader cl) {
         try {
             Class<?> sdh = cl.loadClass("com.android.server.audio.SoundDoseHelper");
+            // Samsung's SoundDoseHelper inverts AOSP polarity (verified in services.jar dex):
+            // checkSafeMediaVolume / checkSafeMediaVolume_l return true to BLOCK & clamp to safe
+            // index (90 on 0..150 scale), and false to ALLOW (matching factory/bike-mode bypass).
             entry.hookAllMethods(sdh, "checkSafeMediaVolume", chain -> {
                 if (entry.isPref(PrefKeys.SYSTEM_DISABLE_SAFE_VOLUME, false)) return Boolean.FALSE;
                 return chain.proceed();
@@ -107,8 +110,18 @@ final class AudioTweaksHook {
                         public void onChange(boolean selfChange, Uri changedUri) {
                             Object target = sAudioServiceRef.get();
                             if (target == null) return;
-                            int stepIndex = AudioTweaksPolicy.stepIndexForVolumeSteps(
-                                    entry.getIntPref(PrefKeys.SYSTEM_VOLUME_STEPS, 0));
+                            int rawStep = AudioTweaksPolicy.DEFAULT_STEP_INDEX;
+                            long token = Binder.clearCallingIdentity();
+                            try {
+                                rawStep = Settings.Global.getInt(
+                                        ctx.getContentResolver(),
+                                        SettingsMirror.PREFIX + PrefKeys.SYSTEM_VOLUME_STEPS,
+                                        AudioTweaksPolicy.DEFAULT_STEP_INDEX);
+                            } catch (Throwable ignored) {
+                            } finally {
+                                Binder.restoreCallingIdentity(token);
+                            }
+                            int stepIndex = AudioTweaksPolicy.stepIndexForVolumeSteps(rawStep);
                             applyToAudioService(target, stepIndex);
                         }
                     });

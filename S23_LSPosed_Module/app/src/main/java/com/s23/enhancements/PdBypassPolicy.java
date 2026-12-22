@@ -21,10 +21,7 @@ public final class PdBypassPolicy {
     public static final int BATTERY_MISC_EVENT_DIRECT_POWER_MODE = 0x4000;
     public static final String EXTRA_MISC_EVENT = "misc_event";
 
-    public static final String ACTION_STATE_CHANGED = "com.s23.enhancements.PD_BYPASS_STATE";
     public static final String ACTION_DISABLE = "com.s23.enhancements.PD_BYPASS_DISABLE";
-    public static final String EXTRA_BYPASS_ACTIVE = "bypass_active";
-    public static final String SELF_PACKAGE = "com.s23.enhancements";
 
     private PdBypassPolicy() {
     }

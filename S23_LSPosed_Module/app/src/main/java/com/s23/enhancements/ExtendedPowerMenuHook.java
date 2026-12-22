@@ -31,10 +31,14 @@ public final class ExtendedPowerMenuHook {
     private static final String RESOURCE_TYPE_CLASS =
             "com.samsung.android.globalactions.presentation.view.ResourceType";
 
+    private static volatile boolean sInstalled;
+
     private ExtendedPowerMenuHook() {
     }
 
-    public static void install(HookEntry entry, ClassLoader cl) {
+    public static synchronized void install(HookEntry entry, ClassLoader cl) {
+        if (sInstalled || entry == null || cl == null) return;
+        sInstalled = true;
         try {
             Class<?> presenterCls = cl.loadClass(PRESENTER_CLASS);
             int hooked = 0;
@@ -118,9 +122,27 @@ public final class ExtendedPowerMenuHook {
                 PowerMenuActionReceiver.CMD_DOWNLOAD);
 
         Method addAction = presenter.getClass().getMethod("addAction", viewModelCls);
-        addAction.invoke(presenter, softReboot);
-        addAction.invoke(presenter, recovery);
-        addAction.invoke(presenter, download);
+        if (!hasAction(presenter, "s23_soft_reboot")) addAction.invoke(presenter, softReboot);
+        if (!hasAction(presenter, "s23_recovery")) addAction.invoke(presenter, recovery);
+        if (!hasAction(presenter, "s23_download")) addAction.invoke(presenter, download);
+    }
+
+    private static boolean hasAction(Object presenter, String actionName) {
+        try {
+            Field f = presenter.getClass().getDeclaredField("mActions");
+            f.setAccessible(true);
+            Object val = f.get(presenter);
+            if (!(val instanceof List<?>)) return false;
+            for (Object vm : (List<?>) val) {
+                if (vm == null) continue;
+                Object info = vm.getClass().getMethod("getActionInfo").invoke(vm);
+                if (info == null) continue;
+                Object name = info.getClass().getMethod("getName").invoke(info);
+                if (actionName.equals(name)) return true;
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
     }
 
     private static Object createActionProxy(

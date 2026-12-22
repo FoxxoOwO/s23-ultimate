@@ -84,11 +84,12 @@ final class AppLockRecentsHook {
 
     static String extractPackageName(Object obj) {
         if (obj == null) return null;
-        String direct = readPackageFromFields(obj);
-        if (direct != null) return direct;
+        // Check top-running Activity first so a locked Activity embedded in an unlocked host Task
+        // cannot inherit the host's realActivity package name and leak a Recents snapshot.
         for (String methodName : new String[]{"getTopMostActivity", "topRunningActivity"}) {
             try {
-                Method m = obj.getClass().getMethod(methodName);
+                Method m = HookEntry.findMethod(obj.getClass(), methodName);
+                if (m == null) continue;
                 Object inner = m.invoke(obj);
                 if (inner != null && inner != obj) {
                     String innerPkg = readPackageFromFields(inner);
@@ -97,7 +98,7 @@ final class AppLockRecentsHook {
             } catch (Throwable ignored) {
             }
         }
-        return null;
+        return readPackageFromFields(obj);
     }
 
     private static String readPackageFromFields(Object obj) {

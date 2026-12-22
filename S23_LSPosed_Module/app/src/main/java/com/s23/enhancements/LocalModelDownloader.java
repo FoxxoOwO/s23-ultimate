@@ -20,6 +20,10 @@ public final class LocalModelDownloader {
     private static final int MAX_REDIRECTS = 5;
     private static final AtomicBoolean sDownloading = new AtomicBoolean(false);
 
+    public static boolean isDownloading() {
+        return sDownloading.get();
+    }
+
     public interface Callback {
         void onDone(boolean ok, String message);
     }
@@ -30,15 +34,16 @@ public final class LocalModelDownloader {
     public static void download(Context ctx, Callback callback) {
         if (!sDownloading.compareAndSet(false, true)) {
             if (callback != null) {
+                String busyMsg = ctx.getString(R.string.model_dl_in_progress);
                 new Handler(Looper.getMainLooper())
-                        .post(() -> callback.onDone(false, "Download already in progress"));
+                        .post(() -> callback.onDone(false, busyMsg));
             }
             return;
         }
         final Context appCtx = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
         new Thread(() -> {
             boolean ok = false;
-            String msg = "Download failed";
+            String msg = appCtx.getString(R.string.model_dl_failed);
             File target = new File(appCtx.getFilesDir(), LocalSummaryProvider.MODEL_NAME);
             File tmp = new File(appCtx.getFilesDir(), LocalSummaryProvider.MODEL_NAME + ".tmp");
             HttpURLConnection conn = null;
@@ -46,12 +51,12 @@ public final class LocalModelDownloader {
                 conn = openHttpsWithRedirects(LocalSummaryProvider.MODEL_URL);
                 int code = conn.getResponseCode();
                 if (code != HttpURLConnection.HTTP_OK) {
-                    msg = "HTTP " + code;
+                    msg = appCtx.getString(R.string.model_dl_http_error, code);
                 } else {
                     long expected = LocalSummaryProvider.MODEL_SIZE;
                     long length = conn.getContentLengthLong();
                     if (length > 0 && length != expected) {
-                        msg = "Unexpected size: " + length;
+                        msg = appCtx.getString(R.string.model_dl_unexpected_size, length);
                     } else {
                         MessageDigest digest = MessageDigest.getInstance("SHA-256");
                         long total = 0;
@@ -71,18 +76,18 @@ public final class LocalModelDownloader {
                             }
                         }
                         if (exceeded) {
-                            msg = "Unexpected size: exceeds " + expected;
+                            msg = appCtx.getString(R.string.model_dl_size_exceeded, expected);
                         } else if (total != expected) {
-                            msg = "Incomplete download: " + total + "/" + expected;
+                            msg = appCtx.getString(R.string.model_dl_incomplete, total, expected);
                         } else {
                             String sha = hex(digest.digest());
                             if (!LocalSummaryProvider.MODEL_SHA256.equalsIgnoreCase(sha)) {
-                                msg = "SHA-256 mismatch";
+                                msg = appCtx.getString(R.string.model_dl_sha_mismatch);
                             } else if (!tmp.renameTo(target)) {
-                                msg = "Cannot rename model file";
+                                msg = appCtx.getString(R.string.model_dl_rename_failed);
                             } else {
                                 ok = true;
-                                msg = "Model ready (" + total + " bytes)";
+                                msg = appCtx.getString(R.string.model_dl_ready, total);
                             }
                         }
                     }
@@ -91,9 +96,9 @@ public final class LocalModelDownloader {
                 msg = String.valueOf(t.getMessage());
                 Log.w(TAG, "Model download failed: " + t);
             } finally {
-                sDownloading.set(false);
                 if (conn != null) conn.disconnect();
                 if (!ok) tmp.delete();
+                sDownloading.set(false);
             }
             final boolean finalOk = ok;
             final String finalMsg = msg;
@@ -112,22 +117,27 @@ public final class LocalModelDownloader {
                 throw new SecurityException("HTTPS required for model download");
             }
             HttpURLConnection conn = (HttpURLConnection) u.openConnection();
-            conn.setInstanceFollowRedirects(false);
-            conn.setConnectTimeout(15000);
-            conn.setReadTimeout(30000);
-            int code = conn.getResponseCode();
-            if (code == HttpURLConnection.HTTP_MOVED_PERM
-                    || code == HttpURLConnection.HTTP_MOVED_TEMP
-                    || code == 307 || code == 308) {
-                String loc = conn.getHeaderField("Location");
-                conn.disconnect();
-                if (loc == null || loc.isEmpty()) {
-                    throw new IllegalStateException("Redirect without Location header");
+            try {
+                conn.setInstanceFollowRedirects(false);
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(30000);
+                int code = conn.getResponseCode();
+                if (code == HttpURLConnection.HTTP_MOVED_PERM
+                        || code == HttpURLConnection.HTTP_MOVED_TEMP
+                        || code == 307 || code == 308) {
+                    String loc = conn.getHeaderField("Location");
+                    conn.disconnect();
+                    if (loc == null || loc.isEmpty()) {
+                        throw new IllegalStateException("Redirect without Location header");
+                    }
+                    cur = new URL(u, loc).toString();
+                    continue;
                 }
-                cur = new URL(u, loc).toString();
-                continue;
+                return conn;
+            } catch (Throwable t) {
+                conn.disconnect();
+                throw t;
             }
-            return conn;
         }
         throw new IllegalStateException("Too many redirects");
     }

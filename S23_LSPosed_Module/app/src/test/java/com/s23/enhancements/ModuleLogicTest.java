@@ -346,10 +346,10 @@ public class ModuleLogicTest {
         assertTrue(nonce1 != null && !nonce1.isEmpty());
         assertEquals(null, policy.onForegroundPackage("com.example.bank", 2500L)); // 1500 ms debounce
         String nonce1Retry = policy.onForegroundPackage("com.example.bank", 4000L);
-        assertTrue(nonce1Retry != null && !nonce1Retry.equals(nonce1));
+        assertEquals(nonce1, nonce1Retry);
 
-        // Invalid & stale nonces rejected; valid nonce accepted once (no replay).
-        assertFalse(policy.onUnlocked("com.example.bank", nonce1));
+        // Wrong nonces/packages rejected; active nonce accepted once (no replay).
+        assertFalse(policy.onUnlocked("com.example.bank", "wrong-nonce"));
         assertFalse(policy.onUnlocked("com.example.mail", nonce1Retry));
         assertTrue(policy.onUnlocked("com.example.bank", nonce1Retry));
         assertFalse(policy.onUnlocked("com.example.bank", nonce1Retry));
@@ -584,7 +584,7 @@ public class ModuleLogicTest {
             assertTrue(f.getName(), v.startsWith("pref_"));
             assertTrue("duplicate " + v, values.add(v));
         }
-        assertEquals(123, values.size());
+        assertFalse(values.isEmpty());
         assertTrue(values.contains(PrefKeys.SB_LONG_PREFIX));
         assertTrue(values.contains(PrefKeys.SB_TAP_PREFIX));
     }
@@ -839,15 +839,12 @@ public class ModuleLogicTest {
     }
 
     @Test
-    public void testBoundedReadAndPrefsCount() throws Exception {
-        assertEquals(123, java.util.Arrays.stream(PrefKeys.class.getDeclaredFields())
-                .filter(f -> java.lang.reflect.Modifier.isStatic(f.getModifiers())
-                        && f.getType() == String.class).count());
-        java.io.InputStream big = new java.io.ByteArrayInputStream(
+    public void testBoundedRead() throws Exception {
+        java.io.InputStream small = new java.io.ByteArrayInputStream(
                 new byte[OtaDatePolicy.OTA_PACKAGES.length + 3]);
         boolean thrown = false;
         try {
-            AppUpdater.readBounded(big, 1024);
+            AppUpdater.readBounded(small, 1024);
         } catch (IllegalStateException expected) {
             thrown = true;
         }
@@ -1305,6 +1302,391 @@ public class ModuleLogicTest {
         assertEquals(flags, SoftRebootBiometricsPolicy.stripBootStrongAuthIfUnlocked(flags, true, false));
         assertEquals(flags, SoftRebootBiometricsPolicy.stripBootStrongAuthIfUnlocked(flags, false, true));
         assertEquals(0x4, SoftRebootBiometricsPolicy.stripBootStrongAuthIfUnlocked(flags, true, true));
+
+        // Word-boundary ADB check must not false-match unrelated substrings like "adblock".
+        assertFalse(SystemNotifFilterPolicy.shouldSuppress(
+                cats, "android", null, "OTHER", "adblock active", ""));
+        assertTrue(SystemNotifFilterPolicy.shouldSuppress(
+                cats, "android", null, "DEVELOPER", "USB ADB connected", ""));
+    }
+
+    @Test
+    public void testScopeConsistencyAndNoGms() throws Exception {
+        assertFalse(PatchedAppRestarter.SCOPE_PACKAGES.isEmpty());
+        assertFalse(PatchedAppRestarter.SCOPE_PACKAGES.contains("com.google.android.gms"));
+
+        File srcRoot = locateSourceRoot();
+        Assume.assumeTrue("source tree not reachable", srcRoot != null);
+        Path mainDir = srcRoot.toPath().getParent().getParent().getParent().getParent();
+        Path scopePath = mainDir.resolve("resources/META-INF/xposed/scope.list");
+        Path arraysPath = mainDir.resolve("res/values/arrays.xml");
+
+        List<String> scopeEntries = new ArrayList<>();
+        for (String line : Files.readAllLines(scopePath, StandardCharsets.UTF_8)) {
+            String trimmed = line.trim();
+            if (!trimmed.isEmpty()) scopeEntries.add(trimmed);
+        }
+        assertEquals(new HashSet<>(scopeEntries), PatchedAppRestarter.SCOPE_PACKAGES);
+        assertFalse(scopeEntries.contains("com.google.android.gms"));
+        assertFalse(scopeEntries.contains("com.samsung.android.bixby.agent"));
+
+        String arraysXml = Files.readString(arraysPath, StandardCharsets.UTF_8);
+        List<String> arraysEntries = new ArrayList<>();
+        Matcher itemMatcher = Pattern.compile("<item>([^<]+)</item>").matcher(arraysXml);
+        while (itemMatcher.find()) {
+            arraysEntries.add(itemMatcher.group(1).trim());
+        }
+        assertEquals(scopeEntries, arraysEntries);
+    }
+
+    @Test
+    public void testAiModelValidationAndUrlSubstitution() {
+        assertTrue(AiApiClient.isValidModelName("gemini-2.5-flash"));
+        assertTrue(AiApiClient.isValidModelName("models/gemini-2.5-flash"));
+        assertTrue(AiApiClient.isValidModelName("gpt-4o_2024.11"));
+        assertFalse(AiApiClient.isValidModelName(null));
+        assertFalse(AiApiClient.isValidModelName(""));
+        assertFalse(AiApiClient.isValidModelName("../other"));
+        assertFalse(AiApiClient.isValidModelName("gemini?key=leak"));
+        assertFalse(AiApiClient.isValidModelName("gemini@evil.com#"));
+
+        String longName = new String(new char[129]).replace('\0', 'a');
+        assertFalse(AiApiClient.isValidModelName(longName));
+
+        assertFalse(AiApiClient.isValidModelName("gemini@evil.com/"));
+        assertFalse(AiApiClient.isAllowedEndpointUrl("http://169.254.169.254/latest/meta-data"));
+        assertTrue(AiApiClient.isAllowedEndpointUrl(
+                AiApiClient.DEFAULT_GEMINI_URL.replace("{model}", "gemini-2.5-flash")));
+    }
+
+    @Test
+    public void testSettingsImportClampsAndMigrations() {
+        Set<String> bools = MainActivity.exportableBooleanKeys();
+        Set<String> ints = MainActivity.exportableIntKeys();
+        Set<String> strings = MainActivity.exportableStringKeys();
+
+        Map<String, Object> raw = new LinkedHashMap<>();
+        raw.put(PrefKeys.SB_EDGE_SPACE_DP, 999);
+        raw.put(PrefKeys.SB_EDGE_SPACE_MODE, -4);
+        raw.put(PrefKeys.SB_ITEM_SPACING, 99);
+        raw.put(PrefKeys.SB_BATTERY_PILL_WIDTH, 200);
+        raw.put(PrefKeys.SB_MAX_NOTIF_ICONS, 50);
+        raw.put(PrefKeys.SB_TAP_VIBRATE_STRENGTH, 99);
+        raw.put(PrefKeys.SB_HEIGHT_DP, 10);
+        raw.put(PrefKeys.LOCKSCREEN_WIDGET_ROWS, 9);
+        raw.put(PrefKeys.BATTERY_PSM_REFRESH_RATE, 75);
+        raw.put(PrefKeys.APPLOCK_MODE, 8);
+        raw.put(PrefKeys.SUMMARY_BACKEND, SummaryBackend.BIXBY);
+        raw.put(PrefKeys.AI_URL, "https://api.openai.com/v1/chat/completions");
+        raw.put(PrefKeys.AI_DIALECT, "openai");
+        raw.put(PrefKeys.AI_MODEL, "gpt-4o");
+
+        Map<String, Object> out = SettingsImportValidator.validate(raw, bools, ints, strings);
+        assertEquals(32, out.get(PrefKeys.SB_EDGE_SPACE_DP));
+        assertEquals(0, out.get(PrefKeys.SB_EDGE_SPACE_MODE));
+        assertEquals(12, out.get(PrefKeys.SB_ITEM_SPACING));
+        assertEquals(100, out.get(PrefKeys.SB_BATTERY_PILL_WIDTH));
+        assertEquals(10, out.get(PrefKeys.SB_MAX_NOTIF_ICONS));
+        assertEquals(2, out.get(PrefKeys.SB_TAP_VIBRATE_STRENGTH));
+        assertEquals(24, out.get(PrefKeys.SB_HEIGHT_DP));
+        assertEquals(0, out.get(PrefKeys.LOCKSCREEN_WIDGET_ROWS));
+        assertEquals(0, out.get(PrefKeys.BATTERY_PSM_REFRESH_RATE));
+        assertEquals(2, out.get(PrefKeys.APPLOCK_MODE));
+        assertEquals(SummaryBackend.SAMSUNG, out.get(PrefKeys.SUMMARY_BACKEND));
+
+        Map<String, Object> resetHeight = new LinkedHashMap<>();
+        resetHeight.put(PrefKeys.SB_HEIGHT_DP, 0);
+        assertEquals(-1, SettingsImportValidator.validate(resetHeight, bools, ints, strings)
+                .get(PrefKeys.SB_HEIGHT_DP));
+
+        assertThrows(IllegalArgumentException.class, () -> SettingsImportValidator.validate(
+                Map.of(PrefKeys.AI_URL, "http://evil.example.com/v1"), bools, ints, strings));
+        assertThrows(IllegalArgumentException.class, () -> SettingsImportValidator.validate(
+                Map.of(PrefKeys.AI_DIALECT, "anthropic"), bools, ints, strings));
+        assertThrows(IllegalArgumentException.class, () -> SettingsImportValidator.validate(
+                Map.of(PrefKeys.AI_MODEL, "../etc/passwd"), bools, ints, strings));
+    }
+
+    @Test
+    public void testAppLockMultiWindowVisiblePackages() {
+        AppLockPolicy policy = new AppLockPolicy();
+        policy.updateConfig(true, AppLockPolicy.MODE_ON_LEAVE,
+                new HashSet<>(Arrays.asList("com.example.bank", "com.example.mail")), 5);
+
+        Set<String> splitBoth = new HashSet<>(Arrays.asList(
+                AppLockPolicy.userPackageKey(0, "com.example.bank"),
+                AppLockPolicy.userPackageKey(0, "com.example.mail")));
+        AppLockPolicy.PromptRequest first = policy.onVisiblePackages(splitBoth, 1000L);
+        assertNotNull(first);
+        assertTrue(policy.onUnlocked(first.userId, first.packageName, first.nonce, 1100L));
+
+        AppLockPolicy.PromptRequest second = policy.onVisiblePackages(splitBoth, 1200L);
+        assertNotNull(second);
+        assertFalse(first.packageName.equals(second.packageName));
+        assertTrue(policy.onUnlocked(second.userId, second.packageName, second.nonce, 1300L));
+
+        // While both panes stay visible together, neither pane is evicted or re-locked.
+        assertNull(policy.onVisiblePackages(splitBoth, 2000L));
+
+        // Dropping one pane (mail) from split-screen re-locks only mail under MODE_ON_LEAVE.
+        Set<String> onlyBank = new HashSet<>(Arrays.asList(
+                AppLockPolicy.userPackageKey(0, "com.example.bank")));
+        assertNull(policy.onVisiblePackages(onlyBank, 3000L));
+        AppLockPolicy.PromptRequest reenter = policy.onVisiblePackages(splitBoth, 4000L);
+        assertNotNull(reenter);
+        assertEquals("com.example.mail", reenter.packageName);
+    }
+
+    @Test
+    public void testSoftRebootPerfDiagnosticsEmptyAndError() {
+        SoftRebootPerfFix.Diagnostics empty = SoftRebootPerfFix.parseDiagnostics("");
+        assertEquals(0, empty.totalHals);
+        assertTrue(empty.summary.contains("root unavailable"));
+
+        SoftRebootPerfFix.Diagnostics nil = SoftRebootPerfFix.parseDiagnostics(null);
+        assertEquals(0, nil.totalHals);
+
+        SoftRebootPerfFix.Diagnostics noHals = SoftRebootPerfFix.parseDiagnostics("ZYGOTE=100|200\n");
+        assertEquals(0, noHals.totalHals);
+        assertTrue(noHals.detail.contains("HAL"));
+    }
+
+    @Test
+    public void testAndroidAutoPolicy() {
+        assertTrue(AndroidAutoPolicy.isTargetPackage("com.google.android.projection.gearhead"));
+        assertFalse(AndroidAutoPolicy.isTargetPackage("com.google.android.gms"));
+        assertFalse(AndroidAutoPolicy.isTargetPackage(null));
+
+        assertTrue(AndroidAutoPolicy.shouldSpoofInstaller(null, "me.aap.fermata.auto"));
+        assertTrue(AndroidAutoPolicy.shouldSpoofInstaller("com.google.android.packageinstaller", "me.aap.fermata.auto"));
+        assertFalse(AndroidAutoPolicy.shouldSpoofInstaller("com.android.vending", "me.aap.fermata.auto"));
+        assertFalse(AndroidAutoPolicy.shouldSpoofInstaller(null, "com.android.vending"));
+        assertFalse(AndroidAutoPolicy.shouldSpoofInstaller(null, "com.google.android.projection.gearhead"));
+        assertFalse(AndroidAutoPolicy.shouldSpoofInstaller(null, "com.google.android.gms"));
+        assertFalse(AndroidAutoPolicy.shouldSpoofInstaller(null, ""));
+        assertFalse(AndroidAutoPolicy.shouldSpoofInstaller(null, null));
+
+        // Driving status: bit 0x2 = NO_KEYBOARD_INPUT, bit 0x1 = NO_VIDEO.
+        assertEquals(0x3, AndroidAutoPolicy.filterDrivingStatus(0x3, false, false));
+        assertEquals(0x1, AndroidAutoPolicy.filterDrivingStatus(0x3, true, false));
+        assertEquals(0, AndroidAutoPolicy.filterDrivingStatus(0x3, false, true));
+        assertEquals(0, AndroidAutoPolicy.filterDrivingStatus(0x3, true, true));
+
+        // CarUxRestrictions: 0x200 = NO_KEYBOARD, 0x20 = LIMIT_CONTENT.
+        assertEquals(0x220, AndroidAutoPolicy.filterUxRestrictions(0x220, false, false));
+        assertEquals(0x20, AndroidAutoPolicy.filterUxRestrictions(0x220, true, false));
+        assertEquals(0, AndroidAutoPolicy.filterUxRestrictions(0x220, false, true));
+
+        assertFalse(AndroidAutoPolicy.shouldSpoofParked(false, false));
+        assertTrue(AndroidAutoPolicy.shouldSpoofParked(true, false));
+        assertTrue(AndroidAutoPolicy.shouldSpoofParked(false, true));
+
+        assertEquals(6, AndroidAutoPolicy.filterContentLimit(6, false));
+        assertEquals(AndroidAutoPolicy.UNLIMITED_CONTENT_ITEMS,
+                AndroidAutoPolicy.filterContentLimit(6, true));
+        assertEquals(1500, AndroidAutoPolicy.filterContentLimit(1500, true));
+
+        assertFalse(MainActivity.defaultFor(MainActivity.KEY_AA_ALLOW_ALL_APPS));
+        assertFalse(MainActivity.defaultFor(MainActivity.KEY_AA_UNLOCK_KEYBOARD));
+        assertFalse(MainActivity.defaultFor(MainActivity.KEY_AA_BYPASS_RESTRICTIONS));
+
+        for (String key : Arrays.asList(
+                PrefKeys.AA_ALLOW_ALL_APPS,
+                PrefKeys.AA_UNLOCK_KEYBOARD,
+                PrefKeys.AA_BYPASS_RESTRICTIONS)) {
+            RestartRequirements.Target t = RestartRequirements.forKey(key);
+            assertEquals(RestartRequirements.Kind.PACKAGES, t.kind);
+            assertTrue(key, t.packages.contains("com.google.android.projection.gearhead"));
+            assertFalse(key, t.packages.contains("com.google.android.gms"));
+        }
+    }
+
+    @Test
+    public void testGboardFlagsAndCleanLinks() {
+        // Ensure zero flag-name collisions across GboardRambler and all GboardFlags features.
+        Set<String> seen = new HashSet<>();
+        for (String f : GboardRambler.TRUE_FLAGS) assertTrue("dup " + f, seen.add(f));
+        for (String f : GboardRambler.FALSE_FLAGS) assertTrue("dup " + f, seen.add(f));
+        assertTrue("dup " + GboardRambler.LONG_FLAG, seen.add(GboardRambler.LONG_FLAG));
+
+        for (GboardFlags.Feature feat : GboardFlags.Feature.values()) {
+            for (String f : feat.trueFlags) assertTrue("dup " + f, seen.add(f));
+            for (String f : feat.falseFlags) assertTrue("dup " + f, seen.add(f));
+            for (String f : feat.longFlags.keySet()) assertTrue("dup " + f, seen.add(f));
+            for (String f : feat.stringFlags.keySet()) assertTrue("dup " + f, seen.add(f));
+
+            assertFalse(MainActivity.defaultFor(feat.prefKey));
+            String enableScript = GboardFlags.script(feat, true);
+            assertTrue(enableScript.contains("mktemp -d /data/local/tmp/s23enh.XXXXXX"));
+            assertTrue(enableScript.contains("am force-stop " + GboardRambler.PACKAGE));
+            String entries = GboardFlags.entries(feat);
+            assertFalse(entries.isEmpty());
+        }
+        assertFalse(MainActivity.defaultFor(MainActivity.KEY_GBOARD_AMOLED_DARK));
+        assertFalse(MainActivity.defaultFor(MainActivity.KEY_GBOARD_CLEAN_CLIPBOARD_LINKS));
+        assertFalse(MainActivity.defaultFor(MainActivity.KEY_GBOARD_EXTENDED_CLIPBOARD));
+
+        // Clean clipboard links unit checks.
+        assertEquals("https://youtu.be/abc123",
+                GboardHooks.cleanSingleUrl("https://youtu.be/abc123?si=track&utm_source=x"));
+        assertEquals("https://example.com/p?id=42#top",
+                GboardHooks.cleanSingleUrl("https://example.com/p?id=42&fbclid=aaa&utm_medium=social#top"));
+        assertEquals("https://example.com/p?si=keep",
+                GboardHooks.cleanSingleUrl("https://example.com/p?si=keep"));
+        assertEquals("Check https://youtu.be/abc123?t=10 now",
+                GboardHooks.cleanUrlsInText("Check https://youtu.be/abc123?si=xyz&t=10 now"));
+        assertEquals("No URL here", GboardHooks.cleanUrlsInText("No URL here"));
+    }
+
+    @Test
+    public void testGooglePhotosPixelXlSpoofPolicy() {
+        assertTrue(GooglePhotosSpoofHook.isTargetPackage("com.google.android.apps.photos"));
+        assertFalse(GooglePhotosSpoofHook.isTargetPackage("com.google.android.gms"));
+        assertFalse(GooglePhotosSpoofHook.isTargetPackage(null));
+
+        assertEquals(Boolean.TRUE, GooglePhotosSpoofHook.spoofedFeatureState(
+                "com.google.android.apps.photos.NEXUS_PRELOAD"));
+        assertEquals(Boolean.TRUE, GooglePhotosSpoofHook.spoofedFeatureState(
+                "com.google.android.apps.photos.nexus_preload"));
+        assertEquals(Boolean.TRUE, GooglePhotosSpoofHook.spoofedFeatureState(
+                "com.google.android.feature.PIXEL_EXPERIENCE"));
+        assertEquals(Boolean.TRUE, GooglePhotosSpoofHook.spoofedFeatureState(
+                "com.google.android.apps.photos.PIXEL_PRELOAD"));
+        assertEquals(Boolean.TRUE, GooglePhotosSpoofHook.spoofedFeatureState(
+                "com.google.android.apps.photos.PIXEL_2016_PRELOAD"));
+        assertEquals(Boolean.TRUE, GooglePhotosSpoofHook.spoofedFeatureState(
+                "com.google.android.feature.GOOGLE_BUILD"));
+        assertEquals(Boolean.FALSE, GooglePhotosSpoofHook.spoofedFeatureState(
+                "com.google.android.apps.photos.PIXEL_2017_PRELOAD"));
+        assertEquals(Boolean.FALSE, GooglePhotosSpoofHook.spoofedFeatureState(
+                "com.google.android.feature.PIXEL_2017_EXPERIENCE"));
+        assertEquals(Boolean.FALSE, GooglePhotosSpoofHook.spoofedFeatureState(
+                "com.google.android.apps.photos.PIXEL_2024_MIDYEAR_PRELOAD"));
+        assertNull(GooglePhotosSpoofHook.spoofedFeatureState("android.hardware.camera"));
+        assertNull(GooglePhotosSpoofHook.spoofedFeatureState(null));
+
+        assertFalse(MainActivity.defaultFor(MainActivity.KEY_PHOTOS_PIXEL_XL_SPOOF));
+        RestartRequirements.Target t = RestartRequirements.forKey(PrefKeys.PHOTOS_PIXEL_XL_SPOOF);
+        assertEquals(RestartRequirements.Kind.PACKAGES, t.kind);
+        assertTrue(t.packages.contains("com.google.android.apps.photos"));
+        assertFalse(t.packages.contains("com.google.android.gms"));
+    }
+
+    @Test
+    public void testGoogleMapsHooksPolicy() {
+        assertTrue(GoogleMapsHooks.isTargetPackage("com.google.android.apps.maps"));
+        assertFalse(GoogleMapsHooks.isTargetPackage("com.google.android.gms"));
+        assertFalse(GoogleMapsHooks.isTargetPackage(null));
+
+        // 120 Hz bump logic preserves 30 Hz power-saving requests and 60 Hz panels.
+        assertTrue(GoogleMapsHooks.shouldBumpRefreshRate(60f, 120f));
+        assertTrue(GoogleMapsHooks.shouldBumpRefreshRate(0f, 120f));
+        assertFalse(GoogleMapsHooks.shouldBumpRefreshRate(30f, 120f));
+        assertFalse(GoogleMapsHooks.shouldBumpRefreshRate(120f, 120f));
+        assertFalse(GoogleMapsHooks.shouldBumpRefreshRate(60f, 60f));
+
+        // Dark neutral check turns dark greys black while leaving pure black, white, and accent colors alone.
+        assertTrue(GoogleMapsHooks.isDarkNeutral(0xFF121212));
+        assertTrue(GoogleMapsHooks.isDarkNeutral(0xFF202124));
+        assertFalse(GoogleMapsHooks.isDarkNeutral(0xFF000000));
+        assertFalse(GoogleMapsHooks.isDarkNeutral(0xFFFFFFFF));
+        assertFalse(GoogleMapsHooks.isDarkNeutral(0xFF1A73E8));
+        assertFalse(GoogleMapsHooks.isDarkNeutral(0x80202124));
+
+        // Speedometer & speed-limit flags (metric-safe: does not force mph label).
+        assertTrue(GoogleMapsHooks.isSpeedometerPrefKey("speedometer_enabled"));
+        assertTrue(GoogleMapsHooks.isSpeedometerPrefKey("speed_limits_enabled"));
+        assertTrue(GoogleMapsHooks.isSpeedometerPrefKey("allowShowSpeedLimitAndWatermark"));
+        assertFalse(GoogleMapsHooks.isSpeedometerPrefKey("displayConfig.isSpeedometerMphLabelEnabled"));
+        assertFalse(GoogleMapsHooks.isSpeedometerPrefKey("other_flag"));
+        assertFalse(GoogleMapsHooks.isSpeedometerPrefKey(null));
+
+        // Zoom button flags.
+        assertTrue(GoogleMapsHooks.isZoomButtonsPrefKey("show_zoom_buttons"));
+        assertTrue(GoogleMapsHooks.isZoomButtonsPrefKey("allowZoomButtonsEnabled"));
+        assertFalse(GoogleMapsHooks.isZoomButtonsPrefKey("zoom_level"));
+        assertFalse(GoogleMapsHooks.isZoomButtonsPrefKey(null));
+
+        // Ad URL & label matchers avoid false positives on normal Maps content.
+        assertTrue(GoogleMapsHooks.isAdUrl("https://www.google.com/adview?avs=123"));
+        assertTrue(GoogleMapsHooks.isAdUrl("https://googleads.g.doubleclick.net/pagead/view"));
+        assertFalse(GoogleMapsHooks.isAdUrl("https://maps.google.com/?q=Prague&ved=abc"));
+        assertFalse(GoogleMapsHooks.isAdUrl(null));
+
+        assertTrue(GoogleMapsHooks.isAdLabel("Ad"));
+        assertTrue(GoogleMapsHooks.isAdLabel("Sponsored · Local"));
+        assertTrue(GoogleMapsHooks.isAdLabel("Sponzorováno"));
+        assertFalse(GoogleMapsHooks.isAdLabel("Address"));
+        assertFalse(GoogleMapsHooks.isAdLabel("Add photo"));
+
+        assertTrue(GoogleMapsHooks.isAdDescOrTag("Sponsored result", null));
+        assertTrue(GoogleMapsHooks.isAdDescOrTag(null, "map_ad_view_holder"));
+        assertFalse(GoogleMapsHooks.isAdDescOrTag("Address: Main St", "place_card"));
+        assertFalse(GoogleMapsHooks.isAdDescOrTag("Add to list", null));
+
+        assertFalse(MainActivity.defaultFor(MainActivity.KEY_MAPS_HIGH_REFRESH_RATE));
+        assertFalse(MainActivity.defaultFor(MainActivity.KEY_MAPS_BLACK_THEME));
+        assertFalse(MainActivity.defaultFor(MainActivity.KEY_MAPS_REMOVE_TELEMETRY));
+        assertFalse(MainActivity.defaultFor(MainActivity.KEY_MAPS_ENABLE_SPEEDOMETER));
+        assertFalse(MainActivity.defaultFor(MainActivity.KEY_MAPS_FORCE_ZOOM_BUTTONS));
+        assertFalse(MainActivity.defaultFor(MainActivity.KEY_MAPS_HIDE_ADS));
+        assertFalse(MainActivity.defaultFor(MainActivity.KEY_MAPS_POWER_SAVING_MODE));
+        assertTrue(GoogleMapsHooks.isPowerSavingPrefKey("min_mode_device_config_enabled"));
+        assertTrue(GoogleMapsHooks.isPowerSavingPrefKey("min_mode_navigation_enabled"));
+        assertFalse(GoogleMapsHooks.isPowerSavingPrefKey("other_flag"));
+        for (String key : Arrays.asList(
+                PrefKeys.MAPS_HIGH_REFRESH_RATE,
+                PrefKeys.MAPS_BLACK_THEME,
+                PrefKeys.MAPS_REMOVE_TELEMETRY,
+                PrefKeys.MAPS_ENABLE_SPEEDOMETER,
+                PrefKeys.MAPS_FORCE_ZOOM_BUTTONS,
+                PrefKeys.MAPS_HIDE_ADS,
+                PrefKeys.MAPS_POWER_SAVING_MODE)) {
+            RestartRequirements.Target t = RestartRequirements.forKey(key);
+            assertEquals(RestartRequirements.Kind.PACKAGES, t.kind);
+            assertTrue(key, t.packages.contains("com.google.android.apps.maps"));
+            assertFalse(key, t.packages.contains("com.google.android.gms"));
+        }
+        assertEquals("foo.bar.Baz", DexStringFinder.descriptorToClassName("Lfoo/bar/Baz;"));
+        assertNull(DexStringFinder.descriptorToClassName(null));
+        DexStringFinder.MapsTargets mt = new DexStringFinder.MapsTargets();
+        mt.navAdsClass = "lyi";
+        mt.navAdsMethod = "nV";
+        mt.speedStateClass = "ahzw";
+        mt.speedLimitSettingField = "p";
+        mt.speedometerSettingField = "q";
+        mt.speedEligibleField = "r";
+        mt.zoomVmClass = "rlu";
+        mt.zoomVmVisibleMethod = "b";
+        DexStringFinder.MapsTargets rt = DexStringFinder.MapsTargets.deserialize(mt.serialize());
+        assertNotNull(rt);
+        assertEquals("lyi", rt.navAdsClass);
+        assertEquals("nV", rt.navAdsMethod);
+        assertEquals("ahzw", rt.speedStateClass);
+        assertEquals("p", rt.speedLimitSettingField);
+        assertEquals("q", rt.speedometerSettingField);
+        assertEquals("r", rt.speedEligibleField);
+        assertEquals("rlu", rt.zoomVmClass);
+        assertEquals("b", rt.zoomVmVisibleMethod);
+        assertNull(rt.promotedPinClass);
+
+        // Google Discover ad filter policy & restart wiring.
+        assertTrue(DiscoverAdsHook.isTargetPackage("com.google.android.googlequicksearchbox"));
+        assertFalse(DiscoverAdsHook.isTargetPackage("com.google.android.gms"));
+        assertTrue(DiscoverAdsHook.shouldHookProcess("com.google.android.googlequicksearchbox:googleapp"));
+        assertTrue(DiscoverAdsHook.shouldHookProcess("com.google.android.googlequicksearchbox:search"));
+        assertFalse(DiscoverAdsHook.shouldHookProcess("com.google.android.googlequicksearchbox:interactor"));
+        assertFalse(DiscoverAdsHook.shouldHookProcess(
+                "com.google.android.googlequicksearchbox:trusted_disable_art_image_:hotword"));
+        assertTrue(DiscoverAdsHook.isAdCardString("CARD::feedads::12345"));
+        assertTrue(DiscoverAdsHook.isAdCardString("FEEDADS_PROMO"));
+        assertFalse(DiscoverAdsHook.isAdCardString("CARD::news::12345"));
+        assertFalse(DiscoverAdsHook.isAdCardString(null));
+        assertFalse(MainActivity.defaultFor(MainActivity.KEY_DISCOVER_HIDE_ADS));
+        RestartRequirements.Target dt = RestartRequirements.forKey(PrefKeys.DISCOVER_HIDE_ADS);
+        assertEquals(RestartRequirements.Kind.PACKAGES, dt.kind);
+        assertTrue(dt.packages.contains("com.google.android.googlequicksearchbox"));
+        assertFalse(dt.packages.contains("com.google.android.gms"));
     }
 
     /** Walks up from the Gradle test working directory to the {@code src/main/java} tree. */

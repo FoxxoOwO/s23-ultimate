@@ -82,6 +82,28 @@ public final class SettingsImportValidator {
                     intVal = AudioTweaksPolicy.stepIndexForVolumeSteps(intVal);
                 } else if (PrefKeys.APPLOCK_TIMEOUT_MINUTES.equals(key)) {
                     intVal = AppLockPolicy.normalizeTimeoutMinutes(intVal);
+                } else if (PrefKeys.APPLOCK_MODE.equals(key)) {
+                    intVal = Math.max(0, Math.min(2, intVal));
+                } else if (PrefKeys.BATTERY_CHARGE_LIMIT.equals(key)) {
+                    intVal = ChargeLimitController.normalizeLimit(intVal);
+                } else if (PrefKeys.BATTERY_PSM_REFRESH_RATE.equals(key)) {
+                    intVal = (intVal == 90 || intVal == 120) ? intVal : 0;
+                } else if (PrefKeys.LOCKSCREEN_WIDGET_ROWS.equals(key)) {
+                    intVal = (intVal == 2 || intVal == 3) ? intVal : 0;
+                } else if (PrefKeys.SB_HEIGHT_DP.equals(key)) {
+                    intVal = intVal <= 0 ? -1 : Math.max(24, Math.min(64, intVal));
+                } else if (PrefKeys.SB_EDGE_SPACE_DP.equals(key)) {
+                    intVal = Math.max(0, Math.min(32, intVal));
+                } else if (PrefKeys.SB_EDGE_SPACE_MODE.equals(key)) {
+                    intVal = Math.max(0, Math.min(2, intVal));
+                } else if (PrefKeys.SB_ITEM_SPACING.equals(key)) {
+                    intVal = intVal < 0 ? -1 : Math.max(0, Math.min(12, intVal));
+                } else if (PrefKeys.SB_BATTERY_PILL_WIDTH.equals(key)) {
+                    intVal = intVal < 0 ? -1 : Math.max(0, Math.min(100, intVal));
+                } else if (PrefKeys.SB_MAX_NOTIF_ICONS.equals(key)) {
+                    intVal = intVal <= 0 ? 0 : Math.max(1, Math.min(10, intVal));
+                } else if (PrefKeys.SB_TAP_VIBRATE_STRENGTH.equals(key)) {
+                    intVal = Math.max(0, Math.min(2, intVal));
                 }
                 result.put(key, intVal);
             } else if (stringKeys.contains(key)) {
@@ -93,16 +115,36 @@ public final class SettingsImportValidator {
                         && !OtaDatePolicy.isKnownDateFormat(str)) {
                     throw new IllegalArgumentException("Invalid date format for " + key);
                 }
-                if (PrefKeys.SUMMARY_BACKEND.equals(key)
-                        && !str.isEmpty()
-                        && !Arrays.asList(SummaryBackend.SAMSUNG, SummaryBackend.BIXBY,
-                                SummaryBackend.LOCAL, SummaryBackend.AI_API).contains(str)) {
-                    throw new IllegalArgumentException("Invalid summary backend for " + key);
+                if (PrefKeys.SUMMARY_BACKEND.equals(key)) {
+                    if (!str.isEmpty()
+                            && !Arrays.asList(SummaryBackend.SAMSUNG, SummaryBackend.BIXBY,
+                                    SummaryBackend.LOCAL, SummaryBackend.AI_API).contains(str)) {
+                        throw new IllegalArgumentException("Invalid summary backend for " + key);
+                    }
+                    if (SummaryBackend.BIXBY.equals(str)) {
+                        str = SummaryBackend.SAMSUNG;
+                    }
                 }
                 if (PrefKeys.SYSTEM_SAMSUNG_WALLET_REGION.equals(key)
                         && !str.isEmpty()
                         && !Arrays.asList(SamsungWalletCscHook.REGION_CODES).contains(str)) {
                     throw new IllegalArgumentException("Invalid wallet region for " + key);
+                }
+                if (PrefKeys.AI_URL.equals(key)
+                        && !str.isEmpty()
+                        && !AiApiClient.isAllowedEndpointUrl(str)) {
+                    throw new IllegalArgumentException("Invalid AI URL for " + key);
+                }
+                if (PrefKeys.AI_DIALECT.equals(key)
+                        && !str.isEmpty()
+                        && !AiApiClient.DIALECT_GEMINI.equals(str)
+                        && !"openai".equals(str)) {
+                    throw new IllegalArgumentException("Invalid AI dialect for " + key);
+                }
+                if (PrefKeys.AI_MODEL.equals(key)
+                        && !str.isEmpty()
+                        && !AiApiClient.isValidModelName(str)) {
+                    throw new IllegalArgumentException("Invalid AI model for " + key);
                 }
                 result.put(key, str);
             } else {

@@ -8,13 +8,23 @@ import android.provider.Settings;
 import android.service.quicksettings.Tile;
 import android.service.quicksettings.TileService;
 import android.util.Log;
+
 import com.s23.enhancements.PrefKeys;
 import com.s23.enhancements.R;
+
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class OutdoorModeTileService extends TileService {
 
     private static final String TAG = "OutdoorModeTile";
     private static final String KEY_OUTDOOR = PrefKeys.DISPLAY_OUTDOOR_MODE;
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "s23enh-outdoor-tile");
+        t.setDaemon(true);
+        return t;
+    });
 
     private ContentObserver mObserver;
 
@@ -51,6 +61,16 @@ public class OutdoorModeTileService extends TileService {
     @Override
     public void onStopListening() {
         super.onStopListening();
+        unregisterObserver();
+    }
+
+    @Override
+    public void onDestroy() {
+        unregisterObserver();
+        super.onDestroy();
+    }
+
+    private void unregisterObserver() {
         if (mObserver != null) {
             try {
                 getContentResolver().unregisterContentObserver(mObserver);
@@ -65,22 +85,26 @@ public class OutdoorModeTileService extends TileService {
         if (!isFeatureEnabled()) {
             return;
         }
-        try {
-            int current = Settings.System.getInt(getContentResolver(), "display_outdoor_mode", 0);
-            int next = (current == 1) ? 0 : 1;
+        final android.content.Context appCtx = getApplicationContext();
+        EXECUTOR.execute(() -> {
             try {
-                android.net.Uri uri = android.net.Uri.parse("content://com.android.settings.slices");
-                getContentResolver().call(uri, "set_outdoor_mode", String.valueOf(next), null);
+                int current = Settings.System.getInt(appCtx.getContentResolver(), "display_outdoor_mode", 0);
+                int next = (current == 1) ? 0 : 1;
+                try {
+                    android.net.Uri uri = android.net.Uri.parse("content://com.android.settings.slices");
+                    appCtx.getContentResolver().call(uri, "set_outdoor_mode", String.valueOf(next), null);
+                } catch (Throwable t) {
+                    Log.w(TAG, "SliceProvider call failed: " + t.getMessage());
+                }
+                try {
+                    Settings.System.putInt(appCtx.getContentResolver(), "display_outdoor_mode", next);
+                } catch (Throwable ignored) {}
             } catch (Throwable t) {
-                Log.w(TAG, "SliceProvider call failed: " + t.getMessage());
+                Log.e(TAG, "Failed to toggle outdoor mode", t);
+            } finally {
+                MAIN.post(this::updateTileState);
             }
-            try {
-                Settings.System.putInt(getContentResolver(), "display_outdoor_mode", next);
-            } catch (Throwable ignored) {}
-            updateTileState();
-        } catch (Throwable t) {
-            Log.e(TAG, "Failed to toggle outdoor mode", t);
-        }
+        });
     }
 
     private void updateTileState() {

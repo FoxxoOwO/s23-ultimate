@@ -126,13 +126,31 @@ public final class AdbEndpointHelper {
 
     @SuppressLint("PrivateApi")
     private static String getSystemProperty(String key) {
+        if (key == null || key.isEmpty()) return "";
         try {
             Class<?> sp = Class.forName("android.os.SystemProperties");
             Method get = sp.getMethod("get", String.class, String.class);
             Object val = get.invoke(null, key, "");
-            return val instanceof String ? (String) val : "";
+            if (val instanceof String && !((String) val).trim().isEmpty()) {
+                return ((String) val).trim();
+            }
         } catch (Throwable ignored) {
-            return "";
         }
+        try {
+            ShellExec.Result res = ShellExec.runCapture(new String[]{"getprop", key}, null, 2000L);
+            if (res != null && res.exitCode == 0 && res.output != null && !res.output.trim().isEmpty()) {
+                return res.output.trim();
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            ShellExec.Result res = ShellExec.runCapture(
+                    new String[]{"su", "-c", "getprop " + key}, null, 2000L);
+            if (res != null && res.exitCode == 0 && res.output != null) {
+                return res.output.trim();
+            }
+        } catch (Throwable ignored) {
+        }
+        return "";
     }
 }

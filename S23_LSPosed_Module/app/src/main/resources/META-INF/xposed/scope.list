@@ -14,7 +14,6 @@ com.samsung.android.spay
 com.samsung.android.spayfw
 com.samsung.android.spaymini
 com.samsung.android.samsungpass
-com.samsung.android.bixby.agent
 com.sec.android.app.myfiles
 com.samsung.android.app.notes
 com.sec.android.easyonehand
@@ -25,3 +24,8 @@ com.samsung.android.app.sharelive
 com.samsung.android.da.daagent
 com.android.settings.intelligence
 com.samsung.android.lool
+com.google.android.projection.gearhead
+com.google.android.inputmethod.latin
+com.google.android.apps.photos
+com.google.android.apps.maps
+com.google.android.googlequicksearchbox

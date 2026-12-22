@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit;
 public final class ShellExec {
 
     public static final long DEFAULT_TIMEOUT_MS = 30000;
+    public static final int MAX_CAPTURE_BYTES = 4 * 1024 * 1024;
 
     public static final class Result {
         public final int exitCode;
@@ -42,7 +43,13 @@ public final class ShellExec {
     /** {@code su -M -c <command>} (global mount namespace) with merged output drained. */
     public static int runSuM(String command, long timeoutMs)
             throws IOException, InterruptedException {
-        return run(new String[]{"su", "-M", "-c", command}, null, timeoutMs).exitCode;
+        return runSuM(command, null, timeoutMs);
+    }
+
+    /** {@code su -M -c <command>} (global mount namespace) with optional stdin bytes. */
+    public static int runSuM(String command, byte[] stdin, long timeoutMs)
+            throws IOException, InterruptedException {
+        return run(new String[]{"su", "-M", "-c", command}, stdin, timeoutMs).exitCode;
     }
 
     /** Capture merged stdout/stderr from {@code su -c <command>}; empty string on failure. */
@@ -88,12 +95,17 @@ public final class ShellExec {
         Process process = pb.start();
         ByteArrayOutputStream capture = new ByteArrayOutputStream();
         Thread drainer = startDrainer(process.getInputStream(), capture);
-        writeStdinAsync(process, stdin);
-        Integer exit = await(process, timeoutMs);
-        joinQuietly(drainer);
+        Thread stdinThread = writeStdinAsync(process, stdin);
+        Integer exit;
         try {
-            process.getOutputStream().close();
-        } catch (IOException ignored) {
+            exit = await(process, timeoutMs);
+        } finally {
+            if (process.isAlive()) {
+                process.destroyForcibly();
+            }
+            closeQuietly(process.getOutputStream());
+            joinQuietly(stdinThread);
+            joinQuietly(drainer);
         }
         byte[] bytes;
         synchronized (capture) {
@@ -112,12 +124,20 @@ public final class ShellExec {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         Thread drainer = startDrainer(process.getInputStream(), out);
         Thread errDrainer = startDrainer(process.getErrorStream(), null);
-        Integer exit = await(process, timeoutMs);
-        joinQuietly(drainer);
-        joinQuietly(errDrainer);
-        if (exit == null || exit == 0) {
+        Integer exit;
+        try {
+            exit = await(process, timeoutMs);
+        } finally {
+            if (process.isAlive()) {
+                process.destroyForcibly();
+            }
+            closeQuietly(process.getOutputStream());
+            joinQuietly(drainer);
+            joinQuietly(errDrainer);
+        }
+        if (exit != null && exit == 0) {
             synchronized (out) {
-                return exit == null ? null : out.toByteArray();
+                return out.toByteArray();
             }
         }
         return null;
@@ -143,12 +163,15 @@ public final class ShellExec {
     private static Thread startDrainer(InputStream in, ByteArrayOutputStream capture) {
         Thread t = new Thread(() -> {
             byte[] buf = new byte[8192];
-            try {
+            try (InputStream stream = in) {
                 int n;
-                while ((n = in.read(buf)) != -1) {
+                while ((n = stream.read(buf)) != -1) {
                     if (capture != null) {
                         synchronized (capture) {
-                            capture.write(buf, 0, n);
+                            int remaining = MAX_CAPTURE_BYTES - capture.size();
+                            if (remaining > 0) {
+                                capture.write(buf, 0, Math.min(n, remaining));
+                            }
                         }
                     }
                 }
@@ -158,6 +181,14 @@ public final class ShellExec {
         t.setDaemon(true);
         t.start();
         return t;
+    }
+
+    private static void closeQuietly(OutputStream os) {
+        if (os == null) return;
+        try {
+            os.close();
+        } catch (IOException ignored) {
+        }
     }
 
     private static Integer await(Process process, long timeoutMs) throws InterruptedException {

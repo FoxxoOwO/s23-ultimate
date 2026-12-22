@@ -94,9 +94,10 @@ public final class StatusBarActions {
             ACTION_SCROLL_TOP
     };
 
-    private static Method sInjectMethod;
-    private static Object sInputManager;
+    private static volatile Method sInjectMethod;
+    private static volatile Object sInputManager;
 
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final AtomicBoolean sScrolling = new AtomicBoolean();
 
     private static volatile boolean sTorchOn = false;
@@ -408,28 +409,30 @@ public final class StatusBarActions {
     private static void toggleFlashlight(Context ctx) throws Throwable {
         CameraManager cm = (CameraManager) ctx.getSystemService(Context.CAMERA_SERVICE);
         if (cm == null) return;
-        if (!sTorchCallbackRegistered) {
-            sTorchCallbackRegistered = true;
-            try {
-                cm.registerTorchCallback(new CameraManager.TorchCallback() {
-                    @Override
-                    public void onTorchModeChanged(String cameraId, boolean enabled) {
-                        if (cameraId != null) {
-                            sTorchStates.put(cameraId, enabled);
+        synchronized (StatusBarActions.class) {
+            if (!sTorchCallbackRegistered) {
+                sTorchCallbackRegistered = true;
+                try {
+                    cm.registerTorchCallback(new CameraManager.TorchCallback() {
+                        @Override
+                        public void onTorchModeChanged(String cameraId, boolean enabled) {
+                            if (cameraId != null) {
+                                sTorchStates.put(cameraId, enabled);
+                            }
+                            sTorchOn = enabled;
                         }
-                        sTorchOn = enabled;
-                    }
 
-                    @Override
-                    public void onTorchModeUnavailable(String cameraId) {
-                        if (cameraId != null) {
-                            sTorchStates.put(cameraId, Boolean.FALSE);
+                        @Override
+                        public void onTorchModeUnavailable(String cameraId) {
+                            if (cameraId != null) {
+                                sTorchStates.put(cameraId, Boolean.FALSE);
+                            }
+                            sTorchOn = false;
                         }
-                        sTorchOn = false;
-                    }
-                }, new Handler(Looper.getMainLooper()));
-            } catch (Throwable t) {
-                sTorchCallbackRegistered = false;
+                    }, MAIN);
+                } catch (Throwable t) {
+                    sTorchCallbackRegistered = false;
+                }
             }
         }
         for (String id : cm.getCameraIdList()) {
@@ -527,12 +530,16 @@ public final class StatusBarActions {
     /** Input injection needs INJECT_EVENTS, which only the platform-signed SystemUI process holds. */
     private static void injectEvent(InputEvent ev) {
         try {
-            if (sInjectMethod == null || sInputManager == null) {
+            Object im = sInputManager;
+            Method m = sInjectMethod;
+            if (m == null || im == null) {
                 Class<?> global = Class.forName("android.hardware.input.InputManagerGlobal");
-                sInputManager = global.getMethod("getInstance").invoke(null);
-                sInjectMethod = global.getMethod("injectInputEvent", InputEvent.class, int.class);
+                im = global.getMethod("getInstance").invoke(null);
+                m = global.getMethod("injectInputEvent", InputEvent.class, int.class);
+                sInputManager = im;
+                sInjectMethod = m;
             }
-            sInjectMethod.invoke(sInputManager, ev, 0);
+            m.invoke(im, ev, 0);
         } catch (Throwable t) {
             Log.w(TAG, "injectInputEvent failed: " + t.getMessage());
         }

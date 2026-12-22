@@ -80,7 +80,8 @@ final class RecentsMenuHooks {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private static volatile boolean sInstalled;
-    private static volatile int sItemLayoutId = -1; // -1 = unresolved, 0 = absent
+    private static volatile int sItemLayoutId = -1; // -1 = unresolved
+    private static final ThreadLocal<Boolean> IN_INJECTED_INFLATE = new ThreadLocal<>();
     private static volatile Class<?> sTaskIconViewCls;
     private static volatile Class<?> sTaskViewCls;
 
@@ -157,13 +158,21 @@ final class RecentsMenuHooks {
             Method inflate = LayoutInflater.class.getDeclaredMethod(
                     "inflate", int.class, ViewGroup.class, boolean.class);
             module.hook(inflate).intercept(chain -> {
+                if (Boolean.TRUE.equals(IN_INJECTED_INFLATE.get())) {
+                    return chain.proceed();
+                }
                 Object res = chain.proceed();
                 if (!(res instanceof View)) return res;
                 View row = (View) res;
-                if (sItemLayoutId == -1) {
+                if (sItemLayoutId <= 0) {
                     try {
-                        sItemLayoutId = row.getResources().getIdentifier(
+                        int resolved = row.getResources().getIdentifier(
                                 "task_menu_item_layout", "layout", processPkg);
+                        if (resolved > 0) {
+                            sItemLayoutId = resolved;
+                        } else {
+                            return res;
+                        }
                     } catch (Throwable ignored) {
                         return res;
                     }
@@ -279,7 +288,13 @@ final class RecentsMenuHooks {
 
     private static View menuRow(
             Context ctx, ViewGroup parent, String title, String tag, View.OnClickListener action) {
-        View row = LayoutInflater.from(ctx).inflate(sItemLayoutId, parent, false);
+        IN_INJECTED_INFLATE.set(Boolean.TRUE);
+        final View row;
+        try {
+            row = LayoutInflater.from(ctx).inflate(sItemLayoutId, parent, false);
+        } finally {
+            IN_INJECTED_INFLATE.remove();
+        }
         TextView tv = findTextView(row);
         if (tv != null) tv.setText(title);
         row.setTag(tag);
@@ -352,8 +367,10 @@ final class RecentsMenuHooks {
         final Context ctx = v.getContext();
         final Context appCtx = ctx.getApplicationContext();
         final String pkg = resolveTargetPackage(v);
-        final View card = sMenuTaskCard != null ? sMenuTaskCard.get() : null;
-        final int taskId = sMenuTaskId;
+        boolean freshCard = (System.currentTimeMillis() - sMenuTaskTime < 60_000L)
+                && (pkg == null || pkg.equals(sMenuTaskPkg));
+        final View card = freshCard && sMenuTaskCard != null ? sMenuTaskCard.get() : null;
+        final int taskId = freshCard ? sMenuTaskId : -1;
         dismissMenuPopup();
         if (card == null) {
             Log.w(TAG, "Recents screenshot: no task card captured");
@@ -413,25 +430,30 @@ final class RecentsMenuHooks {
     private static void clearAppCache(Context ctx, String pkg) {
         if (!isValidPackageName(pkg)) return;
 
-        // 1) Hidden PackageManager API (best-effort if launcher holds permission)
-        try {
-            PackageManager pm = ctx.getPackageManager();
-            Class<?> observerCls = Class.forName("android.content.pm.IPackageDataObserver");
-            Method m = pm.getClass().getMethod("deleteApplicationCacheFiles", String.class, observerCls);
-            m.invoke(pm, pkg, null);
-        } catch (Throwable ignored) {
+        // 1) Hidden PackageManager API (only invoke when the caller actually holds DELETE_CACHE_FILES)
+        if (ctx.checkSelfPermission("android.permission.DELETE_CACHE_FILES")
+                == PackageManager.PERMISSION_GRANTED) {
+            try {
+                PackageManager pm = ctx.getPackageManager();
+                Class<?> observerCls = Class.forName("android.content.pm.IPackageDataObserver");
+                Method m = pm.getClass().getMethod("deleteApplicationCacheFiles", String.class, observerCls);
+                m.invoke(pm, pkg, null);
+            } catch (Throwable ignored) {
+            }
         }
 
-        // 2) Sanitized root clear strictly scoped to cache & code_cache directories (never app data)
+        // 2) Sanitized POSIX root clear strictly scoped to non-symlink cache & code_cache dirs
         int userId = currentUserId();
         String script =
-                "U=" + userId + "; P='" + pkg + "'; "
-                + "KB=$(du -sk /data/user/\"$U\"/\"$P\"/cache /data/user/\"$U\"/\"$P\"/code_cache "
-                + "/storage/emulated/\"$U\"/Android/data/\"$P\"/cache 2>/dev/null "
-                + "| awk '{s+=$1} END {print s+0}'); "
-                + "rm -rf /data/user/\"$U\"/\"$P\"/cache/* /data/user/\"$U\"/\"$P\"/cache/.[!.]* "
-                + "/data/user/\"$U\"/\"$P\"/code_cache/* /data/user/\"$U\"/\"$P\"/code_cache/.[!.]* "
-                + "/storage/emulated/\"$U\"/Android/data/\"$P\"/cache/* 2>/dev/null; "
+                "U=" + userId + "; P='" + pkg + "'; KB=0; "
+                + "for d in \"/data/user/$U/$P/cache\" \"/data/user/$U/$P/code_cache\" "
+                + "\"/storage/emulated/$U/Android/data/$P/cache\"; do "
+                + "if [ -d \"$d\" ] && [ ! -L \"$d\" ]; then "
+                + "S=$(du -sk \"$d\" 2>/dev/null); set -- $S; "
+                + "case \"$1\" in ''|*[!0-9]*) ;; *) KB=$((KB + $1)) ;; esac; "
+                + "rm -rf \"$d\"/* \"$d\"/.[!.]* \"$d\"/..?* 2>/dev/null; "
+                + "fi; "
+                + "done; "
                 + "echo \"CLEARED:$KB\"";
         String out = runSu(script);
         long kb = -1L;

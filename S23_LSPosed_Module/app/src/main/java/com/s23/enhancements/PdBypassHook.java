@@ -34,13 +34,17 @@ public final class PdBypassHook {
 
     private static volatile boolean sInstalled;
     private static volatile boolean sInitialized;
+    private static volatile boolean sObserverRegistered;
+    private static volatile boolean sReceiverRegistered;
     private static volatile boolean sManualEnabled;
     private static volatile boolean sAutoAppForeground;
     private static volatile Set<String> sAutoApps = Collections.emptySet();
-    private static int sLastPlugged;
-    private static int sLastMiscEvent;
-    private static long sLastReassertMs;
-    private static Boolean sLastNotified;
+    private static volatile Set<String> sLastVisiblePackages = Collections.emptySet();
+    private static volatile int sLastPlugged;
+    private static volatile int sLastMiscEvent;
+    private static volatile long sLastReassertMs;
+    private static volatile Boolean sLastNotified;
+    private static final Object STATE_LOCK = new Object();
 
     private PdBypassHook() {
     }
@@ -84,78 +88,68 @@ public final class PdBypassHook {
             if (!AppLockHook.isUsableAppContext(ctx)) return;
 
             boolean prefOk = false;
-            boolean obsOk = false;
-            boolean rxOk = false;
-
-            try {
-                ContentResolver cr = ctx.getContentResolver();
-                sManualEnabled = Settings.Global.getInt(
-                        cr, SettingsMirror.PREFIX + PdBypassPolicy.PREF_ENABLED, 0) != 0;
-                sAutoApps = PdBypassPolicy.parseAutoApps(
-                        Settings.Global.getString(cr, SettingsMirror.PREFIX + PdBypassPolicy.PREF_AUTO_APPS));
-                prefOk = true;
-            } catch (Throwable t) {
-                Log.w(TAG, "PdBypass read pref failed: " + t.getMessage());
-            }
-
-            try {
-                ContentResolver cr = ctx.getContentResolver();
-                ContentObserver globalObserver = new ContentObserver(MAIN) {
-                    @Override
-                    public void onChange(boolean selfChange, Uri uri) {
-                        onPrefChanged(ctx);
-                    }
-                };
-                cr.registerContentObserver(
-                        Settings.Global.getUriFor(SettingsMirror.PREFIX + PdBypassPolicy.PREF_ENABLED),
-                        false,
-                        globalObserver);
-                cr.registerContentObserver(
-                        Settings.Global.getUriFor(SettingsMirror.PREFIX + PdBypassPolicy.PREF_AUTO_APPS),
-                        false,
-                        globalObserver);
-
-                ContentObserver systemObserver = new ContentObserver(MAIN) {
-                    @Override
-                    public void onChange(boolean selfChange, Uri uri) {
-                        reassertIfNeeded(ctx);
-                    }
-                };
-                cr.registerContentObserver(
-                        Settings.System.getUriFor(PdBypassPolicy.SYSTEM_SETTING_PASS_THROUGH),
-                        false,
-                        systemObserver);
-                obsOk = true;
-            } catch (Throwable t) {
-                Log.w(TAG, "PdBypass observer setup failed: " + t.getMessage());
-            }
-
-            try {
-                BroadcastReceiver batteryReceiver = new BroadcastReceiver() {
-                    @Override
-                    public void onReceive(Context c, Intent intent) {
-                        if (Intent.ACTION_BATTERY_CHANGED.equals(intent.getAction())) {
-                            onBatteryChanged(ctx, intent);
+            if (!sObserverRegistered) {
+                try {
+                    ContentResolver cr = ctx.getContentResolver();
+                    ContentObserver globalObserver = new ContentObserver(MAIN) {
+                        @Override
+                        public void onChange(boolean selfChange, Uri uri) {
+                            onPrefChanged(ctx);
                         }
-                    }
-                };
-                IntentFilter filter = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
-                Intent sticky = Build.VERSION.SDK_INT >= 33
-                        ? ctx.registerReceiver(batteryReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-                        : ctx.registerReceiver(batteryReceiver, filter);
-                if (sticky != null) {
-                    onBatteryChanged(ctx, sticky);
+                    };
+                    cr.registerContentObserver(
+                            Settings.Global.getUriFor(SettingsMirror.PREFIX + PdBypassPolicy.PREF_ENABLED),
+                            false,
+                            globalObserver);
+                    cr.registerContentObserver(
+                            Settings.Global.getUriFor(SettingsMirror.PREFIX + PdBypassPolicy.PREF_AUTO_APPS),
+                            false,
+                            globalObserver);
+
+                    ContentObserver systemObserver = new ContentObserver(MAIN) {
+                        @Override
+                        public void onChange(boolean selfChange, Uri uri) {
+                            reassertIfNeeded(ctx);
+                        }
+                    };
+                    cr.registerContentObserver(
+                            Settings.System.getUriFor(PdBypassPolicy.SYSTEM_SETTING_PASS_THROUGH),
+                            false,
+                            systemObserver);
+                    sObserverRegistered = true;
+                } catch (Throwable t) {
+                    Log.w(TAG, "PdBypass observer setup failed: " + t.getMessage());
                 }
-                rxOk = true;
-            } catch (Throwable t) {
-                Log.w(TAG, "PdBypass battery receiver setup failed: " + t.getMessage());
+            }
+
+            if (!sReceiverRegistered) {
+                try {
+                    BroadcastReceiver batteryReceiver = new BroadcastReceiver() {
+                        @Override
+                        public void onReceive(Context c, Intent intent) {
+                            if (Intent.ACTION_BATTERY_CHANGED.equals(intent.getAction())) {
+                                onBatteryChanged(ctx, intent);
+                            }
+                        }
+                    };
+                    IntentFilter filter = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
+                    Intent sticky = Build.VERSION.SDK_INT >= 33
+                            ? ctx.registerReceiver(batteryReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+                            : ctx.registerReceiver(batteryReceiver, filter);
+                    if (sticky != null) {
+                        onBatteryChanged(ctx, sticky);
+                    }
+                    sReceiverRegistered = true;
+                } catch (Throwable t) {
+                    Log.w(TAG, "PdBypass battery receiver setup failed: " + t.getMessage());
+                }
             }
 
             if (effectiveEnabled()) {
                 writeSystemPassThrough(ctx, true);
             }
 
-            if (prefOk && obsOk && rxOk) {
+            if (prefOk && sObserverRegistered && sReceiverRegistered) {
                 sInitialized = true;
                 Log.i(TAG, "PdBypassHook initialized: manual=" + sManualEnabled
                         + ", autoApps=" + sAutoApps.size());
@@ -167,31 +161,64 @@ public final class PdBypassHook {
         if (ctx == null || pkg == null || pkg.isEmpty() || AppLockPolicy.isTransientPackage(pkg)) {
             return;
         }
+        onVisiblePackages(ctx, Collections.singleton(pkg));
+    }
+
+    static void onVisiblePackages(Context ctx, Set<String> visiblePackages) {
+        if (ctx == null || visiblePackages == null || visiblePackages.isEmpty()) {
+            return;
+        }
         ensureInitialized(ctx);
-        boolean nextAuto = sAutoApps.contains(pkg);
-        if (nextAuto == sAutoAppForeground) return;
-        boolean prevEffective = effectiveEnabled();
-        sAutoAppForeground = nextAuto;
-        boolean nextEffective = effectiveEnabled();
-        if (nextEffective != prevEffective) {
-            writeSystemPassThrough(ctx, nextEffective);
-            dispatchNotificationState(ctx);
+        synchronized (STATE_LOCK) {
+            Set<String> cleaned = new java.util.HashSet<>();
+            for (String p : visiblePackages) {
+                if (p != null && !p.isEmpty() && !AppLockPolicy.isTransientPackage(p)) {
+                    cleaned.add(p);
+                }
+            }
+            if (cleaned.isEmpty()) return;
+            sLastVisiblePackages = cleaned;
+            boolean nextAuto = false;
+            Set<String> auto = sAutoApps;
+            for (String p : cleaned) {
+                if (auto.contains(p)) {
+                    nextAuto = true;
+                    break;
+                }
+            }
+            if (nextAuto == sAutoAppForeground) return;
+            boolean prevEffective = effectiveEnabled();
+            sAutoAppForeground = nextAuto;
+            boolean nextEffective = effectiveEnabled();
+            if (nextEffective != prevEffective) {
+                writeSystemPassThrough(ctx, nextEffective);
+                dispatchNotificationState(ctx);
+            }
         }
     }
 
     private static void onPrefChanged(Context ctx) {
         try {
             ContentResolver cr = ctx.getContentResolver();
-            sManualEnabled = Settings.Global.getInt(
-                    cr, SettingsMirror.PREFIX + PdBypassPolicy.PREF_ENABLED, 0) != 0;
-            sAutoApps = PdBypassPolicy.parseAutoApps(
-                    Settings.Global.getString(cr, SettingsMirror.PREFIX + PdBypassPolicy.PREF_AUTO_APPS));
-            if (sAutoApps.isEmpty()) {
-                sAutoAppForeground = false;
+            synchronized (STATE_LOCK) {
+                sManualEnabled = Settings.Global.getInt(
+                        cr, SettingsMirror.PREFIX + PdBypassPolicy.PREF_ENABLED, 0) != 0;
+                sAutoApps = PdBypassPolicy.parseAutoApps(
+                        Settings.Global.getString(cr, SettingsMirror.PREFIX + PdBypassPolicy.PREF_AUTO_APPS));
+                boolean nextAuto = false;
+                for (String p : sLastVisiblePackages) {
+                    if (sAutoApps.contains(p)) {
+                        nextAuto = true;
+                        break;
+                    }
+                }
+                sAutoAppForeground = nextAuto;
+                // Force notification state sync in case the user dismissed/toggled from notification.
+                sLastNotified = null;
+                boolean effective = effectiveEnabled();
+                writeSystemPassThrough(ctx, effective);
+                dispatchNotificationState(ctx);
             }
-            boolean effective = effectiveEnabled();
-            writeSystemPassThrough(ctx, effective);
-            dispatchNotificationState(ctx);
         } catch (Throwable t) {
             Log.w(TAG, "PdBypass onPrefChanged failed: " + t.getMessage());
         }
@@ -223,26 +250,26 @@ public final class PdBypassHook {
     }
 
     private static void dispatchNotificationState(Context ctx) {
-        boolean directPower = PdBypassPolicy.isDirectPowerActive(sLastMiscEvent, sLastPlugged);
-        boolean shouldNotify = PdBypassPolicy.shouldShowNotification(effectiveEnabled(), directPower);
+        final boolean directPower = PdBypassPolicy.isDirectPowerActive(sLastMiscEvent, sLastPlugged);
+        final boolean shouldNotify = PdBypassPolicy.shouldShowNotification(effectiveEnabled(), directPower);
         if (sLastNotified != null && sLastNotified == shouldNotify) {
             return;
         }
-        sLastNotified = shouldNotify;
-        // Authenticated path: provider call from this (system_uid) process; the provider
-        // recomputes the state itself and ignores the extra, so the exported receiver
-        // no longer needs to trust a broadcast.
-        new Thread(() -> {
+        final Context appCtx = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
+        BixbySummaryBridge.runAsync(() -> {
             try {
-                Bundle extras = new Bundle();
+                android.os.Bundle extras = new android.os.Bundle();
                 extras.putBoolean(LocalSummaryProvider.ARG_ACTIVE, shouldNotify);
-                ctx.getContentResolver().call(
+                android.os.Bundle res = appCtx.getContentResolver().call(
                         LocalSummaryProvider.URI, LocalSummaryProvider.METHOD_PD_STATE,
                         null, extras);
+                if (res != null && res.getBoolean(LocalSummaryProvider.RES_OK, false)) {
+                    sLastNotified = shouldNotify;
+                }
             } catch (Throwable t) {
                 Log.w(TAG, "PdBypass provider call failed: " + t.getMessage());
             }
-        }, "s23enh-pd-state").start();
+        });
     }
 
     private static void writeSystemPassThrough(Context ctx, boolean enabled) {

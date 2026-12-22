@@ -273,17 +273,21 @@ final class ChargingInfoHooks {
 
     private static final class Monitor {
         private final HookEntry module;
+        private final Context regCtx;
         private final WeakReference<View> rootRef;
         private final WeakReference<TextView> lineRef;
         private final boolean isAod;
         private final BroadcastReceiver receiver;
         private final ContentObserver prefObserver;
         private final Runnable refreshTick;
-        private Intent lastBattery;
-        private boolean active;
+        private volatile Intent lastBattery;
+        private volatile boolean active;
 
         Monitor(HookEntry module, View root, TextView line, boolean isAod) {
             this.module = module;
+            Context rawCtx = root.getContext();
+            Context appCtx = rawCtx != null ? rawCtx.getApplicationContext() : null;
+            this.regCtx = appCtx != null ? appCtx : rawCtx;
             this.rootRef = new WeakReference<>(root);
             this.lineRef = new WeakReference<>(line);
             this.isAod = isAod;
@@ -328,14 +332,13 @@ final class ChargingInfoHooks {
         }
 
         void start() {
-            View root = rootRef.get();
-            if (root == null) return;
+            if (regCtx == null) return;
             active = true;
             try {
                 IntentFilter filter = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
                 Intent sticky = android.os.Build.VERSION.SDK_INT >= 33
-                        ? root.getContext().registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
-                        : root.getContext().registerReceiver(receiver, filter);
+                        ? regCtx.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+                        : regCtx.registerReceiver(receiver, filter);
                 if (sticky != null) {
                     lastBattery = sticky;
                 }
@@ -343,7 +346,7 @@ final class ChargingInfoHooks {
                 Log.w(TAG, "ChargingInfo registerReceiver failed: " + t.getMessage());
             }
             try {
-                root.getContext().getContentResolver().registerContentObserver(
+                regCtx.getContentResolver().registerContentObserver(
                         Settings.Global.getUriFor("s23enh_" + PREF_LOCKSCREEN_CHARGING_INFO),
                         false, prefObserver);
             } catch (Throwable t) {
@@ -356,11 +359,13 @@ final class ChargingInfoHooks {
         void stop() {
             active = false;
             MAIN.removeCallbacks(refreshTick);
-            View root = rootRef.get();
-            if (root != null) {
+            if (regCtx != null) {
                 try {
-                    root.getContext().unregisterReceiver(receiver);
-                    root.getContext().getContentResolver().unregisterContentObserver(prefObserver);
+                    regCtx.unregisterReceiver(receiver);
+                } catch (Throwable ignored) {
+                }
+                try {
+                    regCtx.getContentResolver().unregisterContentObserver(prefObserver);
                 } catch (Throwable ignored) {
                 }
             }

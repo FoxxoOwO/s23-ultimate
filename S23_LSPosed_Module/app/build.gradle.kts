@@ -10,8 +10,8 @@ android {
         applicationId = "com.s23.enhancements"
         minSdk = 30
         targetSdk = 37
-        versionCode = 49
-        versionName = "4.7"
+        versionCode = 50
+        versionName = "4.8"
 
         // MediaPipe Tasks ships native libs for four ABIs; the module targets arm64 devices.
         ndk { abiFilters += listOf("arm64-v8a") }
@@ -56,8 +56,15 @@ android {
     sourceSets["main"].resources.directories.add("src/main/resources")
 
     packaging {
+        jniLibs {
+            excludes += "**/libmediapipe_tasks_jni.so"
+        }
         resources {
-            excludes += setOf("META-INF/LICENSE*", "META-INF/NOTICE*")
+            excludes += setOf(
+                "META-INF/LICENSE*",
+                "META-INF/NOTICE*",
+                "google/protobuf/*.proto"
+            )
         }
     }
 }
@@ -78,6 +85,7 @@ configurations.configureEach {
     exclude(group = "androidx.slidingpanelayout", module = "slidingpanelayout")
     exclude(group = "androidx.swiperefreshlayout", module = "swiperefreshlayout")
     exclude(group = "com.google.android.material", module = "material")
+    exclude(group = "com.google.android.datatransport")
 }
 
 dependencies {
