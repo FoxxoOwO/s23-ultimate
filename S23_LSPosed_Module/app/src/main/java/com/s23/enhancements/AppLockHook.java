@@ -260,6 +260,7 @@ public final class AppLockHook {
                         public void onReceive(Context c, Intent intent) {
                             if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
                                 POLICY.onScreenOff();
+                                PausePointHook.onScreenOff();
                             }
                         }
                     };
@@ -354,6 +355,8 @@ public final class AppLockHook {
                     POLICY.onVisiblePackages(visibleScoped, SystemClock.elapsedRealtime());
             if (req != null) {
                 launchLockScreenWithNonce(ctx, req.userId, req.packageName, req.nonce);
+            } else if (!POLICY.hasPendingPrompt()) {
+                PausePointHook.onVisiblePackages(ctx, visibleScoped);
             }
         } catch (Throwable ignored) {
         }

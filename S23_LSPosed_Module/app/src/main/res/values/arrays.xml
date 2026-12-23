@@ -32,5 +32,10 @@
         <item>com.google.android.apps.photos</item>
         <item>com.google.android.apps.maps</item>
         <item>com.google.android.googlequicksearchbox</item>
+        <item>com.vivaldi.browser</item>
+        <item>com.android.chrome</item>
+        <item>com.sec.android.app.sbrowser</item>
+        <item>com.brave.browser</item>
+        <item>org.mozilla.firefox</item>
     </string-array>
 </resources>

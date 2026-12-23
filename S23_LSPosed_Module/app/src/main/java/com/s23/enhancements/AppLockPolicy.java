@@ -267,6 +267,10 @@ public final class AppLockPolicy {
         }
     }
 
+    public synchronized boolean hasPendingPrompt() {
+        return mPendingPackage != null;
+    }
+
     /** Evaluates a foreground package transition for user 0. */
     public synchronized String onForegroundPackage(String pkg, long nowMs) {
         return onForegroundPackage(0, pkg, nowMs);

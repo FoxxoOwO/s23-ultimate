@@ -1641,13 +1641,32 @@ public class ModuleLogicTest {
                 PrefKeys.MAPS_ENABLE_SPEEDOMETER,
                 PrefKeys.MAPS_FORCE_ZOOM_BUTTONS,
                 PrefKeys.MAPS_HIDE_ADS,
-                PrefKeys.MAPS_POWER_SAVING_MODE)) {
+                PrefKeys.MAPS_POWER_SAVING_MODE,
+                PrefKeys.MAPS_SPEEDING_CHIME)) {
             RestartRequirements.Target t = RestartRequirements.forKey(key);
             assertEquals(RestartRequirements.Kind.PACKAGES, t.kind);
             assertTrue(key, t.packages.contains("com.google.android.apps.maps"));
             assertFalse(key, t.packages.contains("com.google.android.gms"));
         }
         assertEquals("foo.bar.Baz", DexStringFinder.descriptorToClassName("Lfoo/bar/Baz;"));
+        assertEquals(1, GoogleMapsHooks.speedingChimeMargin(GoogleMapsHooks.CHIME_AT_LIMIT, true));
+        assertEquals(10, GoogleMapsHooks.speedingChimeMargin(GoogleMapsHooks.CHIME_RED, true));
+        assertEquals(5, GoogleMapsHooks.speedingChimeMargin(GoogleMapsHooks.CHIME_RED, false));
+        assertEquals(20, GoogleMapsHooks.speedingChimeMargin(GoogleMapsHooks.CHIME_FAR, true));
+        assertEquals(10, GoogleMapsHooks.speedingChimeMargin(GoogleMapsHooks.CHIME_FAR, false));
+        assertFalse(GoogleMapsHooks.shouldTriggerSpeedingChime(
+                GoogleMapsHooks.CHIME_OFF, 120, 50, true, false, 30_000L, 0L));
+        assertTrue(GoogleMapsHooks.shouldTriggerSpeedingChime(
+                GoogleMapsHooks.CHIME_RED, 60, 50, true, false, 30_000L, 0L));
+        assertFalse(GoogleMapsHooks.shouldTriggerSpeedingChime(
+                GoogleMapsHooks.CHIME_RED, 59, 50, true, false, 30_000L, 0L));
+        assertFalse(GoogleMapsHooks.shouldTriggerSpeedingChime(
+                GoogleMapsHooks.CHIME_RED, 65, 50, true, true, 60_000L, 10_000L));
+        assertFalse(GoogleMapsHooks.shouldTriggerSpeedingChime(
+                GoogleMapsHooks.CHIME_RED, 65, 50, true, false, 20_000L, 10_000L));
+        assertTrue(GoogleMapsHooks.shouldTriggerSpeedingChime(
+                GoogleMapsHooks.CHIME_RED, 65, 50, true, false, 30_000L, 10_000L));
+        assertEquals(0, GoogleMapsHooks.CHIME_OFF);
         assertNull(DexStringFinder.descriptorToClassName(null));
         DexStringFinder.MapsTargets mt = new DexStringFinder.MapsTargets();
         mt.navAdsClass = "lyi";
@@ -1666,6 +1685,240 @@ public class ModuleLogicTest {
         assertEquals("p", rt.speedLimitSettingField);
         assertEquals("q", rt.speedometerSettingField);
         assertEquals("r", rt.speedEligibleField);
+        // Finder Enter opens first result policy
+        assertTrue(FinderEnterHook.isSubmitAction(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH));
+        assertTrue(FinderEnterHook.isSubmitAction(android.view.inputmethod.EditorInfo.IME_ACTION_GO));
+        assertTrue(FinderEnterHook.isSubmitAction(android.view.inputmethod.EditorInfo.IME_ACTION_DONE));
+        assertTrue(FinderEnterHook.isSubmitAction(android.view.inputmethod.EditorInfo.IME_NULL));
+        assertFalse(FinderEnterHook.isSubmitAction(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT));
+        assertTrue(FinderEnterHook.isEnterKeyCode(android.view.KeyEvent.KEYCODE_ENTER));
+        assertTrue(FinderEnterHook.isEnterKeyCode(android.view.KeyEvent.KEYCODE_NUMPAD_ENTER));
+        assertFalse(FinderEnterHook.isEnterKeyCode(android.view.KeyEvent.KEYCODE_SPACE));
+        assertTrue(FinderEnterHook.isFinderSearchViewClassName(
+                "com.honeyspace.search.ui.honeypot.presentation.content.FinderSearchView"));
+        assertFalse(FinderEnterHook.isFinderSearchViewClassName("android.widget.EditText"));
+        assertFalse(FinderEnterHook.isFinderSearchViewClassName(null));
+        assertTrue(FinderEnterHook.isIgnoredClickTarget("android.widget.TextView", "More"));
+        assertTrue(FinderEnterHook.isIgnoredClickTarget("android.widget.ImageButton", "Více"));
+        assertTrue(FinderEnterHook.isIgnoredClickTarget("android.widget.TextView", null, "More"));
+        assertTrue(FinderEnterHook.isIgnoredClickTarget("android.widget.TextView", null, "Více"));
+        assertTrue(FinderEnterHook.isIgnoredClickTarget("com.honeyspace.HeaderView", "Apps"));
+        assertFalse(FinderEnterHook.isIgnoredClickTarget(
+                "com.honeyspace.search.ui.honeypot.presentation.content.AppIconView", "WhatsApp"));
+        assertFalse(MainActivity.defaultFor(MainActivity.KEY_LAUNCHER_FINDER_ENTER_FIRST));
+        assertEquals(RestartRequirements.Kind.LIVE,
+                RestartRequirements.forKey(PrefKeys.LAUNCHER_FINDER_ENTER_OPENS_FIRST).kind);
+        // Pause Point policy tests
+        assertFalse(MainActivity.defaultFor(MainActivity.KEY_PAUSE_POINT_ENABLED));
+        assertEquals(10, PausePointPolicy.normalizeSeconds(99));
+        assertEquals(15, PausePointPolicy.normalizeSeconds(15));
+        assertEquals(5, PausePointPolicy.normalizeCooldownMinutes(7));
+        assertEquals(0, PausePointPolicy.normalizeCooldownMinutes(0));
+        assertEquals(PausePointPolicy.PHOTO_MODE_NONE, PausePointPolicy.normalizePhotoMode(99));
+        assertEquals(PausePointPolicy.PHOTO_MODE_ALBUM, PausePointPolicy.normalizePhotoMode(1));
+        assertEquals(PausePointPolicy.PHOTO_MODE_PICKED, PausePointPolicy.normalizePhotoMode(2));
+        assertEquals(PausePointPolicy.PHOTO_MODE_PERSON_PET, PausePointPolicy.normalizePhotoMode(3));
+        // SettingsImportValidator clamping & person key validation
+        Set<String> ppBools = MainActivity.exportableBooleanKeys();
+        Set<String> ppInts = MainActivity.exportableIntKeys();
+        Set<String> ppStrings = MainActivity.exportableStringKeys();
+        Map<String, Object> clamped = SettingsImportValidator.validate(
+                Map.of(
+                        PrefKeys.MAPS_SPEEDING_CHIME, 99,
+                        PrefKeys.PAUSE_POINT_SECONDS, 999,
+                        PrefKeys.PAUSE_POINT_COOLDOWN_MINUTES, 77,
+                        PrefKeys.PAUSE_POINT_PHOTO_MODE, 88),
+                ppBools, ppInts, ppStrings);
+        assertEquals(3, clamped.get(PrefKeys.MAPS_SPEEDING_CHIME));
+        assertEquals(PausePointPolicy.DEFAULT_SECONDS, clamped.get(PrefKeys.PAUSE_POINT_SECONDS));
+        assertEquals(PausePointPolicy.DEFAULT_COOLDOWN_MINUTES, clamped.get(PrefKeys.PAUSE_POINT_COOLDOWN_MINUTES));
+        assertEquals(PausePointPolicy.PHOTO_MODE_NONE, clamped.get(PrefKeys.PAUSE_POINT_PHOTO_MODE));
+        assertThrows(IllegalArgumentException.class, () -> SettingsImportValidator.validate(
+                Map.of(PrefKeys.PAUSE_POINT_PERSON_ID, "person:0;drop"), ppBools, ppInts, ppStrings));
+        assertEquals("person:2", SettingsImportValidator.validate(
+                Map.of(PrefKeys.PAUSE_POINT_PERSON_ID, "person:2"), ppBools, ppInts, ppStrings)
+                .get(PrefKeys.PAUSE_POINT_PERSON_ID));
+        assertEquals(RestartRequirements.Kind.LIVE,
+                RestartRequirements.forKey(PrefKeys.PAUSE_POINT_ENABLED).kind);
+        assertEquals(RestartRequirements.Kind.LIVE,
+                RestartRequirements.forKey(PrefKeys.PAUSE_POINT_PHOTO_MODE).kind);
+        assertEquals(RestartRequirements.Kind.LIVE,
+                RestartRequirements.forKey(PrefKeys.PAUSE_POINT_PERSON_ID).kind);
+        assertEquals(RestartRequirements.Kind.LIVE,
+                RestartRequirements.forKey(PrefKeys.PAUSE_POINT_PERSON_NAME).kind);
+        // Pause Point usage accumulation & formatting (with intra-app activity instances)
+        long day0 = 1_000_000L;
+        long now = day0 + 3 * 3600_000L;
+        List<PausePointUsage.UsageSample> usageEvents = Arrays.asList(
+                new PausePointUsage.UsageSample("com.instagram.android", PausePointUsage.EVENT_PAUSED, day0 + 60_000L, "Main#1"),
+                new PausePointUsage.UsageSample("com.instagram.android", PausePointUsage.EVENT_RESUMED, day0 + 120_000L, "Main#1"),
+                new PausePointUsage.UsageSample("com.instagram.android", PausePointUsage.EVENT_PAUSED, day0 + 150_000L, "Main#1"),
+                new PausePointUsage.UsageSample("com.instagram.android", PausePointUsage.EVENT_RESUMED, day0 + 150_000L, "Detail#2"),
+                new PausePointUsage.UsageSample("com.instagram.android", PausePointUsage.EVENT_STOPPED, day0 + 160_000L, "Main#1"),
+                new PausePointUsage.UsageSample("com.other.app", PausePointUsage.EVENT_RESUMED, day0 + 240_000L, "Other#3"),
+                new PausePointUsage.UsageSample("com.instagram.android", PausePointUsage.EVENT_RESUMED, day0 + 600_000L, "Main#4"),
+                new PausePointUsage.UsageSample("android", PausePointUsage.EVENT_SCREEN_NON_INTERACTIVE, day0 + 900_000L, ""),
+                new PausePointUsage.UsageSample("com.instagram.android", PausePointUsage.EVENT_RESUMED, now - 30_000L, "Main#5"),
+                new PausePointUsage.UsageSample("com.instagram.android", PausePointUsage.EVENT_PAUSED, -100L, "Bad#0")
+        );
+        // 60s (cross-midnight pause) + 120s (Main->Detail transition kept alive until Other resumed) + 300s (screen off) + 30s (active) = 510s
+        assertEquals(510_000L, PausePointUsage.accumulateTodayUsageMs(usageEvents, "com.instagram.android", day0, now));
+        // Overnight EVENT_STOPPED must NOT inflate usage from midnight
+        List<PausePointUsage.UsageSample> overnightStop = java.util.Collections.singletonList(
+                new PausePointUsage.UsageSample("com.instagram.android", PausePointUsage.EVENT_STOPPED, day0 + 300_000L, "Bg#1"));
+        assertEquals(0L, PausePointUsage.accumulateTodayUsageMs(overnightStop, "com.instagram.android", day0, now));
+        // EVENT_PAUSED after screen-off must NOT inflate usage from midnight
+        List<PausePointUsage.UsageSample> pausedAfterScreenOff = Arrays.asList(
+                new PausePointUsage.UsageSample("android", PausePointUsage.EVENT_SCREEN_NON_INTERACTIVE, day0 + 10_000L, ""),
+                new PausePointUsage.UsageSample("com.instagram.android", PausePointUsage.EVENT_PAUSED, day0 + 300_000L, "Bg#1"));
+        assertEquals(0L, PausePointUsage.accumulateTodayUsageMs(pausedAfterScreenOff, "com.instagram.android", day0, now));
+        assertEquals(0L, PausePointUsage.accumulateTodayUsageMs(usageEvents, "com.missing.app", day0, now));
+        assertEquals(0L, PausePointUsage.accumulateTodayUsageMs(null, "com.instagram.android", day0, now));
+        assertEquals(0L, PausePointUsage.accumulateTodayUsageMs(usageEvents, "com.instagram.android", now, day0));
+        assertEquals("0 min", PausePointUsage.formatDuration(0L, "0 min", "< 1 min", "%d min", "%d h", "%1$d h %2$d min"));
+        assertEquals("< 1 min", PausePointUsage.formatDuration(25_000L, "0 min", "< 1 min", "%d min", "%d h", "%1$d h %2$d min"));
+        assertEquals("5 min", PausePointUsage.formatDuration(5L * 60_000L, "0 min", "< 1 min", "%d min", "%d h", "%1$d h %2$d min"));
+        assertEquals("1 h", PausePointUsage.formatDuration(60L * 60_000L, "0 min", "< 1 min", "%d min", "%d h", "%1$d h %2$d min"));
+        assertEquals("1 h 35 min", PausePointUsage.formatDuration(95L * 60_000L, "0 min", "< 1 min", "%d min", "%d h", "%1$d h %2$d min"));
+        // Pause Point Samsung Gallery CMH people & pets validation and parser
+        assertTrue(PausePointPhotos.isValidPersonKey("person:2"));
+        assertTrue(PausePointPhotos.isValidPersonKey("pet:4"));
+        assertTrue(PausePointPhotos.isValidPersonKey("facegroup:55"));
+        assertTrue(PausePointPhotos.isValidPersonKey("petgroup:67"));
+        assertFalse(PausePointPhotos.isValidPersonKey("person:0"));
+        assertFalse(PausePointPhotos.isValidPersonKey("person:2;rm -rf /"));
+        assertFalse(PausePointPhotos.isValidPersonKey("unknown:2"));
+        assertFalse(PausePointPhotos.isValidPersonKey(null));
+        assertTrue(PausePointPhotos.isImagePath("/storage/emulated/0/DCIM/cat.JPG"));
+        assertTrue(PausePointPhotos.isImagePath("/storage/emulated/0/Download/a.webp"));
+        assertFalse(PausePointPhotos.isImagePath("/storage/emulated/0/DCIM/Restored/vid.mp4"));
+        assertFalse(PausePointPhotos.isImagePath("NULL"));
+        assertFalse(PausePointPhotos.isImagePath(""));
+        assertFalse(PausePointPhotos.isImagePath(null));
+        String sampleRows = "Row: 0 _id=1, name=NULL\n"
+                + "Row: 1 _id=4, name=Ťap\n";
+        List<Map<String, String>> parsedPets = PausePointPhotos.parseContentQueryRows(
+                sampleRows, new String[]{"_id", "name"});
+        assertEquals(2, parsedPets.size());
+        assertEquals("1", parsedPets.get(0).get("_id"));
+        assertNull(parsedPets.get(0).get("name"));
+        assertEquals("4", parsedPets.get(1).get("_id"));
+        assertEquals("Ťap", parsedPets.get(1).get("name"));
+        String faceRow = "Row: 0 person_id=2, group_id=7, hide=0, orientation=NULL, data=/storage/emulated/0/Pictures/Me, Summer 2026.jpg\n";
+        List<Map<String, String>> parsedFaces = PausePointPhotos.parseContentQueryRows(
+                faceRow, new String[]{"person_id", "group_id", "hide", "orientation", "data"});
+        assertEquals(1, parsedFaces.size());
+        assertEquals("/storage/emulated/0/Pictures/Me, Summer 2026.jpg", parsedFaces.get(0).get("data"));
+        assertNull(parsedFaces.get(0).get("orientation"));
+        assertTrue(PausePointPolicy.registerPauseNonce(0, "com.instagram.android", "pn-1", "com.android.systemui", 1000L));
+        assertFalse(PausePointPolicy.consumePauseNonce(0, "com.other.app", "pn-1", 1500L));
+        assertFalse(PausePointPolicy.registerPauseNonce(0, "com.android.systemui", "pn-bad", 1000L));
+        assertTrue(PausePointPolicy.registerPauseNonce(0, "web:youtube.com", "pn-web-1", "com.vivaldi.browser", 1000L));
+        assertEquals("com.vivaldi.browser",
+                PausePointPolicy.consumePauseNonceForOrigin(0, "web:youtube.com", "pn-web-1", 1500L));
+        assertNull(PausePointPolicy.consumePauseNonceForOrigin(0, "web:youtube.com", "pn-web-1", 1500L));
+        // Evict oldest (not clear all) when hitting MAX_NONCES (32)
+        assertTrue(PausePointPolicy.registerPauseNonce(0, "com.instagram.android", "pn-old", 1000L));
+        for (int i = 0; i < 32; i++) {
+            assertTrue(PausePointPolicy.registerPauseNonce(0, "com.instagram.android", "pn-fill-" + i, 2000L + i));
+        }
+        assertFalse(PausePointPolicy.consumePauseNonce(0, "com.instagram.android", "pn-old", 3000L));
+        assertTrue(PausePointPolicy.consumePauseNonce(0, "com.instagram.android", "pn-fill-31", 3000L));
+        assertTrue(PausePointPolicy.registerPauseNonce(0, "com.instagram.android", "pn-2", 1000L));
+        assertTrue(PausePointPolicy.consumePauseNonce(0, "com.instagram.android", "pn-2", 2000L));
+        assertFalse(PausePointPolicy.consumePauseNonce(0, "com.instagram.android", "pn-2", 2000L));
+        String prevNonce = PausePointPolicy.mintPreviewNonce(1000L);
+        assertTrue(PausePointPolicy.consumePreviewNonce(prevNonce, 2000L));
+        assertFalse(PausePointPolicy.consumePreviewNonce(prevNonce, 2000L));
+        PausePointPolicy pp = new PausePointPolicy();
+        pp.updateConfig(true, new HashSet<>(java.util.Collections.singletonList("com.instagram.android")), 5);
+        PausePointPolicy.PromptRequest req1 = pp.onVisiblePackages(
+                new HashSet<>(java.util.Collections.singletonList("0:com.instagram.android")), 10_000L);
+        assertNotNull(req1);
+        assertEquals("com.instagram.android", req1.packageName);
+        // Leaving clears pending key so quick reopen does NOT bypass via debounce
+        assertNull(pp.onVisiblePackages(
+                new HashSet<>(java.util.Collections.singletonList("0:com.sec.android.app.launcher")), 10_200L));
+        PausePointPolicy.PromptRequest reqQuick = pp.onVisiblePackages(
+                new HashSet<>(java.util.Collections.singletonList("0:com.instagram.android")), 10_400L);
+        assertNotNull(reqQuick);
+        // Re-evaluating while still visible past debounce keeps nonce stable
+        PausePointPolicy.PromptRequest reqStable = pp.onVisiblePackages(
+                new HashSet<>(java.util.Collections.singletonList("0:com.instagram.android")), 13_000L);
+        assertNotNull(reqStable);
+        assertEquals(reqQuick.nonce, reqStable.nonce);
+        // onClose clears pending prompt cleanly
+        pp.onClose(0, "com.instagram.android", reqStable.nonce);
+        PausePointPolicy.PromptRequest reqAfterClose = pp.onVisiblePackages(
+                new HashSet<>(java.util.Collections.singletonList("0:com.instagram.android")), 13_100L);
+        assertNotNull(reqAfterClose);
+        assertTrue(pp.onProceed(0, "com.instagram.android", reqAfterClose.nonce, 0, 14_000L));
+        // Staying in foreground keeps allowed
+        assertNull(pp.onVisiblePackages(
+                new HashSet<>(java.util.Collections.singletonList("0:com.instagram.android")), 20_000L));
+        // onScreenOff clears foreground-only pass
+        pp.onScreenOff();
+        PausePointPolicy.PromptRequest reqAfterScreen = pp.onVisiblePackages(
+                new HashSet<>(java.util.Collections.singletonList("0:com.instagram.android")), 22_000L);
+        assertNotNull(reqAfterScreen);
+        assertTrue(pp.onProceed(0, "com.instagram.android", reqAfterScreen.nonce, 0, 22_500L));
+        // Leaving clears foreground-only (0 min) pass
+        assertNull(pp.onVisiblePackages(
+                new HashSet<>(java.util.Collections.singletonList("0:com.sec.android.app.launcher")), 25_000L));
+        PausePointPolicy.PromptRequest req2 = pp.onVisiblePackages(
+                new HashSet<>(java.util.Collections.singletonList("0:com.instagram.android")), 30_000L);
+        assertNotNull(req2);
+        // Timed pass (5 min) stays allowed until deadline
+        assertTrue(pp.onProceed(0, "com.instagram.android", req2.nonce, 5, 31_000L));
+        assertNull(pp.onVisiblePackages(
+                new HashSet<>(java.util.Collections.singletonList("0:com.sec.android.app.launcher")), 35_000L));
+        assertNull(pp.onVisiblePackages(
+                new HashSet<>(java.util.Collections.singletonList("0:com.instagram.android")), 60_000L));
+        PausePointPolicy.PromptRequest req3 = pp.onVisiblePackages(
+                new HashSet<>(java.util.Collections.singletonList("0:com.instagram.android")), 332_000L);
+        assertNotNull(req3);
+        assertEquals(4, PausePointPhotos.computeSampleSize(4000, 3000, 900));
+        assertEquals(1, PausePointPhotos.computeSampleSize(1000, 800, 900));
+        // Website Pause Point domain & browser hook tests
+        assertEquals("youtube.com", PausePointPolicy.normalizeDomain("https://www.YouTube.com/watch?v=123"));
+        assertEquals("youtube.com", PausePointPolicy.extractHost("youtube.com/results?search_query=cat videos"));
+        assertEquals("x.com", PausePointPolicy.normalizeDomain("m.x.com/home"));
+        assertEquals("reddit.com", PausePointPolicy.normalizeDomain("reddit.com:443/r/android"));
+        assertNull(PausePointPolicy.normalizeDomain("how to cook pasta"));
+        assertNull(PausePointPolicy.normalizeDomain("localhost"));
+        assertNull(PausePointPolicy.normalizeDomain("a..b.com"));
+        assertEquals("reddit.com", PausePointPolicy.extractHost("old.reddit.com/r/all") != null
+                ? PausePointPolicy.matchDomain(
+                        PausePointPolicy.extractHost("old.reddit.com/r/all"),
+                        PausePointPolicy.parseDomains("youtube.com, reddit.com"))
+                : null);
+        assertNull(PausePointPolicy.matchDomain(
+                "myreddit.com", PausePointPolicy.parseDomains("reddit.com")));
+        assertEquals("instagram.com,youtube.com",
+                PausePointPolicy.formatDomains(PausePointPolicy.parseDomains("www.youtube.com, INSTAGRAM.COM, bad")));
+        assertTrue(PausePointPolicy.canPauseTarget("web:youtube.com"));
+        assertFalse(PausePointPolicy.canPauseTarget("web:not a domain"));
+        assertTrue(PausePointBrowserHook.isTargetPackage("com.vivaldi.browser"));
+        assertTrue(PausePointBrowserHook.isTargetPackage("com.android.chrome"));
+        assertFalse(PausePointBrowserHook.isTargetPackage("com.google.android.gms"));
+        assertTrue(PausePointBrowserHook.isUrlBarResourceName("url_bar"));
+        assertTrue(PausePointBrowserHook.isUrlBarResourceName("mozac_browser_toolbar_url_view"));
+        assertFalse(PausePointBrowserHook.isUrlBarResourceName("search_src_text"));
+        assertTrue(LocalSummaryProvider.callerAllowed(
+                LocalSummaryProvider.METHOD_PAUSE_POINT_NONCE, 10200, 10500, "com.android.systemui"::equals));
+        // Non-system browser lookup succeeds strictly for Pause Point methods, not SystemUI methods
+        assertTrue(LocalSummaryProvider.callerAllowed(
+                LocalSummaryProvider.METHOD_PAUSE_POINT_NONCE, 10200, 10500, pkg -> false, "com.vivaldi.browser"::equals));
+        assertTrue(LocalSummaryProvider.callerAllowed(
+                LocalSummaryProvider.METHOD_PAUSE_POINT_WEBSITES, 10200, 10500, pkg -> false, "com.brave.browser"::equals));
+        assertFalse(LocalSummaryProvider.callerAllowed(
+                LocalSummaryProvider.METHOD_LOCK_APPLOCK_NONCE, 10200, 10500, pkg -> false, "com.vivaldi.browser"::equals));
+        assertTrue(LocalSummaryProvider.callerAllowed(
+                LocalSummaryProvider.METHOD_PAUSE_POINT_NONCE, 10200, 10500, "com.android.chrome"::equals));
+        assertFalse(LocalSummaryProvider.callerAllowed(
+                LocalSummaryProvider.METHOD_PAUSE_POINT_NONCE, 10200, 10500, "com.evil.app"::equals));
+        assertEquals(RestartRequirements.Kind.LIVE,
+                RestartRequirements.forKey(PrefKeys.PAUSE_POINT_WEBSITES).kind);
         assertEquals("rlu", rt.zoomVmClass);
         assertEquals("b", rt.zoomVmVisibleMethod);
         assertNull(rt.promotedPinClass);

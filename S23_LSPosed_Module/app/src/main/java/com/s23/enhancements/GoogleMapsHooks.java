@@ -15,6 +15,11 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.hardware.display.DisplayManager;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioFormat;
+import android.media.AudioManager;
+import android.media.AudioTrack;
 import android.net.Uri;
 import android.os.Binder;
 import android.os.Build;
@@ -83,6 +88,14 @@ public final class GoogleMapsHooks {
     public static final String PREF_FORCE_ZOOM_BUTTONS = PrefKeys.MAPS_FORCE_ZOOM_BUTTONS;
     public static final String PREF_HIDE_ADS = PrefKeys.MAPS_HIDE_ADS;
     public static final String PREF_POWER_SAVING_MODE = PrefKeys.MAPS_POWER_SAVING_MODE;
+    public static final String PREF_SPEEDING_CHIME = PrefKeys.MAPS_SPEEDING_CHIME;
+    public static final int CHIME_OFF = 0;
+    public static final int CHIME_AT_LIMIT = 1;
+    public static final int CHIME_RED = 2;
+    public static final int CHIME_FAR = 3;
+    private static final long CHIME_COOLDOWN_MS = 20_000L;
+    private static final int CHIME_SAMPLE_RATE = 44_100;
+    private static final Object CHIME_LOCK = new Object();
     public static final String MIN_MODE_ACTIVITY = "com.google.android.apps.gmm.features.minmode.MinModeActivity";
 
     // Deliberately omits displayConfig.isSpeedometerMphLabelEnabled so metric regions stay in km/h.
@@ -156,7 +169,17 @@ public final class GoogleMapsHooks {
     private static volatile boolean sHideAds;
     private static volatile boolean sPowerSavingMode;
     private static volatile boolean sInMinMode;
+    private static volatile int sSpeedingChimeMode;
+    private static volatile boolean sChimeOver;
+    private static volatile long sChimedAtMs;
+    private static volatile Context sAppContext;
     private static volatile boolean sPrefsLoaded;
+    private static final java.util.concurrent.ExecutorService CHIME_AUDIO =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread th = new Thread(r, "s23enh-chime");
+                th.setDaemon(true);
+                return th;
+            });
 
     private static volatile float sCachedMaxHz = 0f;
     private static volatile int sCachedMaxModeId = 0;
@@ -277,6 +300,7 @@ public final class GoogleMapsHooks {
 
     private static void ensurePrefs(Context ctx) {
         if (ctx == null) return;
+        sAppContext = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
         if (OBSERVER_REGISTERED.compareAndSet(false, true)) {
             boolean ok = refreshPrefs(ctx);
             if (!ok) {
@@ -293,7 +317,7 @@ public final class GoogleMapsHooks {
             String[] keys = {
                     PREF_HIGH_REFRESH, PREF_BLACK_THEME, PREF_REMOVE_TELEMETRY,
                     PREF_ENABLE_SPEEDOMETER, PREF_FORCE_ZOOM_BUTTONS, PREF_HIDE_ADS,
-                    PREF_POWER_SAVING_MODE
+                    PREF_POWER_SAVING_MODE, PREF_SPEEDING_CHIME
             };
             long token = Binder.clearCallingIdentity();
             try {
@@ -324,6 +348,9 @@ public final class GoogleMapsHooks {
             boolean zb = readBool(ctx, PREF_FORCE_ZOOM_BUTTONS);
             boolean ha = readBool(ctx, PREF_HIDE_ADS);
             boolean ps = readBool(ctx, PREF_POWER_SAVING_MODE);
+            int chime = Settings.Global.getInt(
+                    ctx.getContentResolver(), SettingsMirror.PREFIX + PREF_SPEEDING_CHIME, CHIME_OFF);
+            if (chime < CHIME_OFF || chime > CHIME_FAR) chime = CHIME_OFF;
             sHighRefresh = hr;
             sBlackTheme = bt;
             sRemoveTelemetry = rt;
@@ -331,13 +358,15 @@ public final class GoogleMapsHooks {
             sForceZoomButtons = zb;
             sHideAds = ha;
             sPowerSavingMode = ps;
+            sSpeedingChimeMode = chime;
+            if (chime == CHIME_OFF) sChimeOver = false;
             boolean first = !sPrefsLoaded;
             sPrefsLoaded = true;
             if (first) {
                 Log.i(TAG, "GoogleMapsHooks prefs loaded: refresh=" + hr
                         + " black=" + bt + " telemetry=" + rt
                         + " speedometer=" + sp + " zoom=" + zb + " hideAds=" + ha
-                        + " powerSaving=" + ps);
+                        + " powerSaving=" + ps + " chime=" + chime);
             }
             updateZoomOverlaysVisibility(zb, ps);
             return true;
@@ -1195,6 +1224,9 @@ public final class GoogleMapsHooks {
             }
         }
 
+        // Speeding chime: hook Lavnw.t(F)V (speed setter) and Lavnw.u(ILciex;)V (limit setter).
+        installed += installSpeedingChimeHooks(entry, cl, t);
+
         Log.i(TAG, "GoogleMapsHooks: dynamic dex hooks installed=" + installed
                 + " navAds=" + t.navAdsClass + "." + t.navAdsMethod
                 + " pin=" + t.promotedPinClass + "." + t.promotedPinMethod
@@ -1203,10 +1235,206 @@ public final class GoogleMapsHooks {
                 + t.speedometerSettingField + "," + t.speedEligibleField + ")"
                 + " wrap=" + t.speedWrapperClass + "(" + t.speedLimitSetterMethod + ","
                 + t.speedometerSetterMethod + ")"
+                + " chime=" + t.chimeSpeedMethod + "/" + t.chimeLimitMethod
                 + " zoom=" + t.mapButtonsCtrlClass + "." + t.mapButtonsCheckMethod
                 + "/" + t.zoomVmClass + "." + t.zoomVmVisibleMethod
                 + " minMode=" + t.minModeEnabledClass + "." + t.minModeEnabledMethod
                 + "/" + t.minModeCtlClass + "." + t.minModeVersionMethod);
+    }
+
+    /** Pure-JVM margin above the speed limit for a given chime mode and unit. */
+    public static int speedingChimeMargin(int mode, boolean kmh) {
+        switch (mode) {
+            case CHIME_AT_LIMIT: return 1;
+            case CHIME_FAR: return kmh ? 20 : 10;
+            default: return kmh ? 10 : 5; // CHIME_RED: where Maps turns speedometer red
+        }
+    }
+
+    /**
+     * Pure-JVM hysteresis/cooldown check for the speeding chime.
+     * Returns {@code true} only when crossing above {@code limit + margin} after the cooldown.
+     */
+    public static boolean shouldTriggerSpeedingChime(
+            int mode, int speed, int limit, boolean kmh,
+            boolean wasOver, long nowMs, long lastChimeMs) {
+        if (mode == CHIME_OFF || speed < 0 || limit <= 0) return false;
+        return !wasOver
+                && speed >= limit + speedingChimeMargin(mode, kmh)
+                && (lastChimeMs == 0L || nowMs - lastChimeMs >= CHIME_COOLDOWN_MS);
+    }
+
+    private static int installSpeedingChimeHooks(
+            HookEntry entry, ClassLoader cl, DexStringFinder.MapsTargets t) {
+        if (t.speedWrapperClass == null || t.speedStateClass == null
+                || t.chimeSpeedMethod == null || t.chimeWrapperField == null
+                || t.chimeSpeedField == null || t.chimeLimitField == null
+                || t.chimeUnitsField == null || t.chimeKmhClass == null
+                || t.chimeKmhField == null) {
+            return 0;
+        }
+        try {
+            Class<?> wrapCls = cl.loadClass(t.speedWrapperClass);
+            Class<?> stateCls = cl.loadClass(t.speedStateClass);
+            Class<?> kmhCls = cl.loadClass(t.chimeKmhClass);
+
+            Field wrapField = HookEntry.findField(wrapCls, t.chimeWrapperField);
+            Field speedField = HookEntry.findField(stateCls, t.chimeSpeedField);
+            Field limitField = HookEntry.findField(stateCls, t.chimeLimitField);
+            Field unitsField = HookEntry.findField(stateCls, t.chimeUnitsField);
+            Field kmhConstField = HookEntry.findField(kmhCls, t.chimeKmhField);
+            if (wrapField == null || speedField == null || limitField == null
+                    || unitsField == null || kmhConstField == null) {
+                return 0;
+            }
+            Object kmhConst = kmhConstField.get(null);
+
+            io.github.libxposed.api.XposedInterface.Hooker chimeHook = chain -> {
+                Object res = chain.proceed();
+                if (!sPrefsLoaded) ensurePrefs(entry);
+                int mode = sSpeedingChimeMode;
+                if (mode == CHIME_OFF) {
+                    synchronized (CHIME_LOCK) {
+                        sChimeOver = false;
+                    }
+                    return res;
+                }
+                Object wrapper = chain.getThisObject();
+                if (wrapper == null) return res;
+                boolean shouldPlay = false;
+                int speedLog = 0;
+                int limitLog = 0;
+                boolean kmhLog = true;
+                try {
+                    Object state = wrapField.get(wrapper);
+                    if (state == null || !stateCls.isInstance(state)) return res;
+                    int speed = speedField.getInt(state);
+                    int limit = limitField.getInt(state);
+                    if (speed < 0 || limit <= 0) {
+                        synchronized (CHIME_LOCK) {
+                            sChimeOver = false;
+                        }
+                        return res;
+                    }
+                    boolean kmh = unitsField.get(state) == kmhConst;
+                    long now = SystemClock.elapsedRealtime();
+                    synchronized (CHIME_LOCK) {
+                        if (shouldTriggerSpeedingChime(mode, speed, limit, kmh, sChimeOver, now, sChimedAtMs)) {
+                            sChimeOver = true;
+                            sChimedAtMs = now;
+                            shouldPlay = true;
+                            speedLog = speed;
+                            limitLog = limit;
+                            kmhLog = kmh;
+                        } else if (sChimeOver && speed <= limit) {
+                            sChimeOver = false;
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+                if (shouldPlay) {
+                    Log.i(TAG, "GoogleMapsHooks: speeding chime "
+                            + speedLog + " in " + limitLog + (kmhLog ? " km/h" : " mph"));
+                    playSpeedingChime();
+                }
+                return res;
+            };
+
+            int hooked = 0;
+            Method speedMethod = HookEntry.findMethod(wrapCls, t.chimeSpeedMethod, float.class);
+            if (speedMethod != null) {
+                entry.hook(speedMethod).intercept(chimeHook);
+                hooked++;
+            }
+            if (t.chimeLimitMethod != null) {
+                Class<?> unitsCls = unitsField.getType();
+                Method limitMethod = HookEntry.findMethod(wrapCls, t.chimeLimitMethod, int.class, unitsCls);
+                if (limitMethod != null) {
+                    entry.hook(limitMethod).intercept(chimeHook);
+                    hooked++;
+                }
+            }
+            return hooked;
+        } catch (Throwable ex) {
+            Log.w(TAG, "GoogleMapsHooks speeding chime hook failed: " + ex);
+            return 0;
+        }
+    }
+
+    /** Synthesizes a soft two-note bell chime ("ding-ding") on the navigation guidance stream. */
+    private static void playSpeedingChime() {
+        final Context ctx = sAppContext;
+        if (ctx == null) return;
+        CHIME_AUDIO.execute(() -> {
+            AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+            AudioAttributes attrs = new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build();
+            AudioFocusRequest focus = new AudioFocusRequest.Builder(
+                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                    .setAudioAttributes(attrs)
+                    .build();
+            AudioTrack track = null;
+            boolean focusGranted = false;
+            try {
+                if (am != null) {
+                    focusGranted = am.requestAudioFocus(focus)
+                            == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+                }
+                short[] pcm = synthesizeChime(new float[]{988f, 1319f}, 150, 30);
+                track = new AudioTrack.Builder()
+                        .setAudioAttributes(attrs)
+                        .setAudioFormat(new AudioFormat.Builder()
+                                .setSampleRate(CHIME_SAMPLE_RATE)
+                                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                                .build())
+                        .setBufferSizeInBytes(pcm.length * 2)
+                        .setTransferMode(AudioTrack.MODE_STATIC)
+                        .build();
+                if (track.getState() != AudioTrack.STATE_INITIALIZED) {
+                    return;
+                }
+                int written = track.write(pcm, 0, pcm.length);
+                if (written <= 0) {
+                    return;
+                }
+                track.play();
+                long deadline = SystemClock.elapsedRealtime() + 1500L;
+                while (track.getPlaybackHeadPosition() < pcm.length
+                        && SystemClock.elapsedRealtime() < deadline) {
+                    Thread.sleep(25L);
+                }
+                Thread.sleep(250L);
+                try {
+                    track.stop();
+                } catch (Throwable ignored) {
+                }
+            } catch (Throwable tw) {
+                Log.w(TAG, "GoogleMapsHooks speeding chime play failed: " + tw);
+            } finally {
+                if (track != null) track.release();
+                if (am != null && focusGranted) am.abandonAudioFocusRequest(focus);
+            }
+        });
+    }
+
+    private static short[] synthesizeChime(float[] notes, int noteMs, int gapMs) {
+        int note = CHIME_SAMPLE_RATE * noteMs / 1000;
+        int gap = CHIME_SAMPLE_RATE * gapMs / 1000;
+        int rise = CHIME_SAMPLE_RATE * 6 / 1000;
+        short[] out = new short[notes.length * (note + gap)];
+        for (int n = 0; n < notes.length; n++) {
+            int base = n * (note + gap);
+            double w = 2.0 * Math.PI * notes[n] / CHIME_SAMPLE_RATE;
+            for (int i = 0; i < note; i++) {
+                double env = (i < rise ? i / (double) rise : 1.0) * Math.exp(-4.0 * i / note);
+                double s = Math.sin(w * i) + 0.25 * Math.sin(2.0 * w * i);
+                out[base + i] = (short) (s / 1.25 * env * 0.7 * Short.MAX_VALUE);
+            }
+        }
+        return out;
     }
 
     private static void hookPrefsFromObjectFields(

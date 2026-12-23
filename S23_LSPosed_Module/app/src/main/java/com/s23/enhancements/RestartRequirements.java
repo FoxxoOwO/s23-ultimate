@@ -108,6 +108,13 @@ public final class RestartRequirements {
                 PrefKeys.SYSTEM_APP_INFO_DETAILS, PrefKeys.SYSTEM_FP_IMPROVE_ACCURACY,
                 PrefKeys.LOCKSCREEN_CHARGING_INFO, PrefKeys.LOCKSCREEN_SOFT_REBOOT_BIOMETRICS,
                 PrefKeys.LOCKSCREEN_WIDGET_ROWS,
+                PrefKeys.LAUNCHER_FINDER_ENTER_OPENS_FIRST,
+                PrefKeys.PAUSE_POINT_ENABLED, PrefKeys.PAUSE_POINT_PACKAGES,
+                PrefKeys.PAUSE_POINT_WEBSITES,
+                PrefKeys.PAUSE_POINT_SECONDS, PrefKeys.PAUSE_POINT_COOLDOWN_MINUTES,
+                PrefKeys.PAUSE_POINT_PHOTO_MODE, PrefKeys.PAUSE_POINT_ALBUM_ID,
+                PrefKeys.PAUSE_POINT_ALBUM_NAME, PrefKeys.PAUSE_POINT_PERSON_ID,
+                PrefKeys.PAUSE_POINT_PERSON_NAME, PrefKeys.PAUSE_POINT_MESSAGE,
                 PrefKeys.RECENTS_CLEAR_CACHE, PrefKeys.RECENTS_FORCE_STOP,
                 PrefKeys.RECENTS_RESTART, PrefKeys.RECENTS_SCREENSHOT,
                 PrefKeys.GALAXY_STORE_NO_ADS,
@@ -169,7 +176,8 @@ public final class RestartRequirements {
                 PrefKeys.MAPS_ENABLE_SPEEDOMETER,
                 PrefKeys.MAPS_FORCE_ZOOM_BUTTONS,
                 PrefKeys.MAPS_HIDE_ADS,
-                PrefKeys.MAPS_POWER_SAVING_MODE);
+                PrefKeys.MAPS_POWER_SAVING_MODE,
+                PrefKeys.MAPS_SPEEDING_CHIME);
         appsFor(discover, PrefKeys.DISCOVER_HIDE_ADS);
 
         // Read once at framework/process-group start: the 6 GHz hotspot props (incl.

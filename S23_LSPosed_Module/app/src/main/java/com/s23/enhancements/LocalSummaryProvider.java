@@ -81,6 +81,10 @@ public final class LocalSummaryProvider extends ContentProvider {
     public static final String METHOD_ADD_APPLOCK = "add_applock";
     public static final String METHOD_REMOVE_APPLOCK_NONCE = "remove_applock_nonce";
     public static final String METHOD_LOCK_APPLOCK_NONCE = "lock_applock_nonce";
+    public static final String METHOD_PAUSE_POINT_NONCE = "pause_point_nonce";
+    public static final String METHOD_PAUSE_POINT_WEBSITES = "pause_point_websites";
+    public static final String RES_WEBSITES = "websites";
+    public static final Uri WEBSITES_URI = Uri.withAppendedPath(URI, "pause_point_websites");
     public static final String METHOD_POWER_MENU = "power_menu";
     public static final String METHOD_PD_STATE = "pd_state";
     public static final String ARG_ACTION = "action";
@@ -345,51 +349,89 @@ public final class LocalSummaryProvider extends ContentProvider {
         return true;
     }
 
-    /** Only system_server, this app, My Files, Notes and Settings may use the bridge. */
+    /** Only system_server, this app, My Files, Notes, Settings and allowed browsers may use the bridge. */
     private boolean callerAllowed(String method) {
         int uid = Binder.getCallingUid();
         PackageManager pm = getContext().getPackageManager();
-        return callerAllowed(method, uid, Process.myUid(), pkg -> uidMatchesPackage(pm, pkg, uid));
+        return callerAllowed(method, uid, Process.myUid(),
+                pkg -> uidMatchesPackage(pm, pkg, uid),
+                pkg -> uidMatchesAnyPackage(pm, pkg, uid));
     }
 
-    /** Pure method-scoped allowlist decision; {@link #callerAllowed(String)} supplies the real caller UID. */
+    /** Pure method-scoped allowlist decision; {@link #callerAllowed(String)} supplies real caller lookups. */
     static boolean callerAllowed(String method, int uid, int myUid, CallerLookup lookup) {
+        return callerAllowed(method, uid, myUid, lookup, lookup);
+    }
+
+    static boolean callerAllowed(String method, int uid, int myUid,
+                                 CallerLookup systemLookup, CallerLookup browserLookup) {
         if (uid == myUid || uid == 1000) return true;
         if (method == null || method.isEmpty()) return false;
         if (METHOD_PUT_SCS.equals(method)) {
-            return lookup.matches("com.samsung.android.app.notes");
+            return systemLookup.matches("com.samsung.android.app.notes");
         }
         if (METHOD_GET_SCS.equals(method)) {
-            return lookup.matches("com.samsung.android.app.notes")
-                    || lookup.matches("com.sec.android.app.myfiles");
+            return systemLookup.matches("com.samsung.android.app.notes")
+                    || systemLookup.matches("com.sec.android.app.myfiles");
         }
         if (METHOD_SUMMARIZE_AI.equals(method)
                 || "summarize".equals(method)
                 || "status".equals(method)) {
-            return lookup.matches("com.sec.android.app.myfiles");
+            return systemLookup.matches("com.sec.android.app.myfiles");
         }
         if (METHOD_AI_COMPLETE.equals(method)) {
-            return lookup.matches("com.android.settings.intelligence")
-                    || lookup.matches("com.sec.android.app.myfiles");
+            return systemLookup.matches("com.android.settings.intelligence")
+                    || systemLookup.matches("com.sec.android.app.myfiles");
         }
         if (METHOD_SHARE_APK.equals(method)) {
-            return lookup.matches("com.android.settings")
-                    || lookup.matches("com.sec.android.app.launcher");
+            return systemLookup.matches("com.android.settings")
+                    || systemLookup.matches("com.sec.android.app.launcher");
         }
         if (METHOD_ADD_APPLOCK.equals(method) || METHOD_REMOVE_APPLOCK_NONCE.equals(method)) {
-            return lookup.matches("com.sec.android.app.launcher");
+            return systemLookup.matches("com.sec.android.app.launcher");
         }
         if (METHOD_POWER_MENU.equals(method)
                 || METHOD_PD_STATE.equals(method)
                 || METHOD_LOCK_APPLOCK_NONCE.equals(method)) {
-            return lookup.matches("com.android.systemui");
+            return systemLookup.matches("com.android.systemui");
+        }
+        if (METHOD_PAUSE_POINT_NONCE.equals(method)
+                || METHOD_PAUSE_POINT_WEBSITES.equals(method)) {
+            if (systemLookup.matches("com.android.systemui")) return true;
+            for (String browserPkg : PausePointBrowserHook.TARGET_PACKAGES) {
+                if (browserLookup.matches(browserPkg)) return true;
+            }
+            return false;
         }
         return false;
+    }
+
+    private String findAllowedBrowserPackage(int callingUid) {
+        if (getContext() == null) return null;
+        PackageManager pm = getContext().getPackageManager();
+        for (String browserPkg : PausePointBrowserHook.TARGET_PACKAGES) {
+            if (uidMatchesAnyPackage(pm, browserPkg, callingUid)) return browserPkg;
+        }
+        return null;
     }
 
     /** Resolves package ownership for a UID; a lambda in production, a fake in tests. */
     interface CallerLookup {
         boolean matches(String pkg);
+    }
+
+    static boolean uidMatchesAnyPackage(PackageManager pm, String pkg, int uid) {
+        if (pm == null || pkg == null) return false;
+        try {
+            String[] pkgs = pm.getPackagesForUid(uid);
+            if (pkgs == null) return false;
+            for (String p : pkgs) {
+                if (pkg.equals(p)) return true;
+            }
+            return false;
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     static boolean uidMatchesPackage(PackageManager pm, String pkg, int uid) {
@@ -476,6 +518,67 @@ public final class LocalSummaryProvider extends ContentProvider {
             out.putBoolean(RES_OK, registered);
             if (!registered) {
                 out.putString(RES_ERROR, "invalid lock nonce");
+            }
+            return out;
+        }
+        if (METHOD_PAUSE_POINT_WEBSITES.equals(method)) {
+            String matchedBrowser = privilegedCaller ? null : findAllowedBrowserPackage(callingUid);
+            if (!privilegedCaller && matchedBrowser == null) {
+                out.putBoolean(RES_OK, false);
+                out.putString(RES_ERROR, "caller not allowed");
+                return out;
+            }
+            Context ctx = getContext();
+            SharedPreferences sp = ctx.getSharedPreferences(
+                    com.s23.enhancements.ui.MainActivity.PREF_NAME, Context.MODE_PRIVATE);
+            String csv = sp.getString(PausePointPolicy.PREF_WEBSITES, null);
+            if (csv == null) {
+                csv = Settings.Global.getString(ctx.getContentResolver(),
+                        SettingsMirror.PREFIX + PausePointPolicy.PREF_WEBSITES);
+            }
+            out.putBoolean(RES_OK, true);
+            out.putString(RES_WEBSITES, csv == null ? "" : csv);
+            return out;
+        }
+        if (METHOD_PAUSE_POINT_NONCE.equals(method)) {
+            String matchedBrowser = privilegedCaller ? null : findAllowedBrowserPackage(callingUid);
+            if (!privilegedCaller && matchedBrowser == null) {
+                out.putBoolean(RES_OK, false);
+                out.putString(RES_ERROR, "caller not allowed");
+                return out;
+            }
+            String pkg = extras == null ? null : extras.getString(ARG_PACKAGE);
+            String nonce = extras == null ? null : extras.getString(ARG_NONCE);
+            if (nonce == null || nonce.length() < 16 || nonce.length() > 64) {
+                out.putBoolean(RES_OK, false);
+                out.putString(RES_ERROR, "invalid pause nonce");
+                return out;
+            }
+            int userId = extras == null ? 0 : extras.getInt(ARG_USER_ID, 0);
+            if (matchedBrowser != null) {
+                if (!PausePointPolicy.isWebTarget(pkg)) {
+                    out.putBoolean(RES_OK, false);
+                    out.putString(RES_ERROR, "browser caller limited to web targets");
+                    return out;
+                }
+                userId = callingUid / 100_000;
+                Context ctx = getContext();
+                SharedPreferences sp = ctx.getSharedPreferences(
+                        com.s23.enhancements.ui.MainActivity.PREF_NAME, Context.MODE_PRIVATE);
+                boolean enabled = sp.getBoolean(PausePointPolicy.PREF_ENABLED, false);
+                String csv = sp.getString(PausePointPolicy.PREF_WEBSITES, "");
+                if (!enabled || !PausePointPolicy.parseDomains(csv)
+                        .contains(PausePointPolicy.displayTarget(pkg))) {
+                    out.putBoolean(RES_OK, false);
+                    out.putString(RES_ERROR, "website not paused");
+                    return out;
+                }
+            }
+            String originPkg = privilegedCaller ? "com.android.systemui" : matchedBrowser;
+            boolean registered = PausePointPolicy.registerPauseNonce(userId, pkg, nonce, originPkg);
+            out.putBoolean(RES_OK, registered);
+            if (!registered) {
+                out.putString(RES_ERROR, "invalid pause nonce");
             }
             return out;
         }

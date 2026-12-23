@@ -688,6 +688,7 @@ public class HookEntry extends XposedModule {
                     RecentsMenuHooks.install(this, cl, pkg);
                     LauncherShareHook.install(this, cl);
                     LauncherAppLockHook.install(this, cl);
+                    FinderEnterHook.install(this, cl);
                     reportHookStatus("recents", true);
                 }
             } else if ("com.android.settings.intelligence".equals(pkg)) {
@@ -771,6 +772,12 @@ public class HookEntry extends XposedModule {
             } else if (DiscoverAdsHook.isTargetPackage(pkg)) {
                 if (mInstalledHooks.add("discover") && DiscoverAdsHook.install(this, cl, mProcessName)) {
                     reportHookStatus("discover", true);
+                }
+            } else if (PausePointBrowserHook.isTargetPackage(pkg)) {
+                if ((mProcessName == null || pkg.equals(mProcessName))
+                        && mInstalledHooks.add("pause_point_browser")
+                        && PausePointBrowserHook.install(this, cl, pkg)) {
+                    reportHookStatus("pause_point_browser", true);
                 }
             }
         } catch (Throwable t) {

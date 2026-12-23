@@ -24,6 +24,17 @@ public final class PrefKeys {
     public static final String APPLOCK_MODE = "pref_applock_mode";
     public static final String APPLOCK_PACKAGES = "pref_applock_packages";
     public static final String APPLOCK_TIMEOUT_MINUTES = "pref_applock_timeout_minutes";
+    public static final String PAUSE_POINT_ENABLED = "pref_pause_point_enabled";
+    public static final String PAUSE_POINT_PACKAGES = "pref_pause_point_packages";
+    public static final String PAUSE_POINT_WEBSITES = "pref_pause_point_websites";
+    public static final String PAUSE_POINT_SECONDS = "pref_pause_point_seconds";
+    public static final String PAUSE_POINT_COOLDOWN_MINUTES = "pref_pause_point_cooldown_minutes";
+    public static final String PAUSE_POINT_PHOTO_MODE = "pref_pause_point_photo_mode";
+    public static final String PAUSE_POINT_ALBUM_ID = "pref_pause_point_album_id";
+    public static final String PAUSE_POINT_ALBUM_NAME = "pref_pause_point_album_name";
+    public static final String PAUSE_POINT_PERSON_ID = "pref_pause_point_person_id";
+    public static final String PAUSE_POINT_PERSON_NAME = "pref_pause_point_person_name";
+    public static final String PAUSE_POINT_MESSAGE = "pref_pause_point_message";
     public static final String BATTERY_CHARGE_LIMIT = "pref_battery_charge_limit";
     public static final String BATTERY_NO_LOW_LIMIT = "pref_battery_no_low_limit";
     public static final String BATTERY_NO_WAKE_ON_CHARGE = "pref_battery_no_wake_on_charge";
@@ -57,6 +68,7 @@ public final class PrefKeys {
     public static final String DISPLAY_UNLOCK_FONTS = "pref_display_unlock_fonts";
     public static final String GALAXY_STORE_NO_ADS = "pref_galaxy_store_no_ads";
     public static final String LOCKSCREEN_CHARGING_INFO = "pref_lockscreen_charging_info";
+    public static final String LAUNCHER_FINDER_ENTER_OPENS_FIRST = "pref_launcher_finder_enter_opens_first";
     public static final String LOCKSCREEN_SOFT_REBOOT_BIOMETRICS = "pref_lockscreen_soft_reboot_biometrics";
     public static final String LOCKSCREEN_WIDGET_ROWS = "pref_lockscreen_widget_rows";
     public static final String MYFILES_CLOUD_SUMMARY = "pref_myfiles_cloud_summary";
@@ -75,6 +87,7 @@ public final class PrefKeys {
     public static final String MAPS_FORCE_ZOOM_BUTTONS = "pref_maps_force_zoom_buttons";
     public static final String MAPS_HIDE_ADS = "pref_maps_hide_ads";
     public static final String MAPS_POWER_SAVING_MODE = "pref_maps_power_saving_mode";
+    public static final String MAPS_SPEEDING_CHIME = "pref_maps_speeding_chime";
     public static final String DISCOVER_HIDE_ADS = "pref_discover_hide_ads";
     public static final String QUICKSHARE_TAP_TO_SHARE = "pref_quickshare_tap_to_share";
     public static final String RECENTS_CLEAR_CACHE = "pref_recents_clear_cache";

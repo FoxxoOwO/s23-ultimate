@@ -104,6 +104,14 @@ public final class SettingsImportValidator {
                     intVal = intVal <= 0 ? 0 : Math.max(1, Math.min(10, intVal));
                 } else if (PrefKeys.SB_TAP_VIBRATE_STRENGTH.equals(key)) {
                     intVal = Math.max(0, Math.min(2, intVal));
+                } else if (PrefKeys.MAPS_SPEEDING_CHIME.equals(key)) {
+                    intVal = Math.max(0, Math.min(3, intVal));
+                } else if (PrefKeys.PAUSE_POINT_SECONDS.equals(key)) {
+                    intVal = PausePointPolicy.normalizeSeconds(intVal);
+                } else if (PrefKeys.PAUSE_POINT_COOLDOWN_MINUTES.equals(key)) {
+                    intVal = PausePointPolicy.normalizeCooldownMinutes(intVal);
+                } else if (PrefKeys.PAUSE_POINT_PHOTO_MODE.equals(key)) {
+                    intVal = PausePointPolicy.normalizePhotoMode(intVal);
                 }
                 result.put(key, intVal);
             } else if (stringKeys.contains(key)) {
@@ -140,6 +148,11 @@ public final class SettingsImportValidator {
                         && !AiApiClient.DIALECT_GEMINI.equals(str)
                         && !"openai".equals(str)) {
                     throw new IllegalArgumentException("Invalid AI dialect for " + key);
+                }
+                if (PrefKeys.PAUSE_POINT_PERSON_ID.equals(key)
+                        && !str.isEmpty()
+                        && !PausePointPhotos.isValidPersonKey(str)) {
+                    throw new IllegalArgumentException("Invalid person key for " + key);
                 }
                 if (PrefKeys.AI_MODEL.equals(key)
                         && !str.isEmpty()

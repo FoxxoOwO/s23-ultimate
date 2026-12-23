@@ -51,7 +51,12 @@ public final class PatchedAppRestarter {
                     "com.google.android.inputmethod.latin",
                     "com.google.android.apps.photos",
                     "com.google.android.apps.maps",
-                    "com.google.android.googlequicksearchbox"
+                    "com.google.android.googlequicksearchbox",
+                    "com.vivaldi.browser",
+                    "com.android.chrome",
+                    "com.sec.android.app.sbrowser",
+                    "com.brave.browser",
+                    "org.mozilla.firefox"
             )));
 
     private static final Set<String> EXCLUDED_PACKAGES = Collections.unmodifiableSet(

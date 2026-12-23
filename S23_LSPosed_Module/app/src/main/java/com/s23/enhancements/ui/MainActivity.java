@@ -73,6 +73,7 @@ import com.s23.enhancements.BixbySummaryBridge;
 import com.s23.enhancements.ChargeLimitController;
 import com.s23.enhancements.ChargeWakeHook;
 import com.s23.enhancements.ExtendedPowerMenuHook;
+import com.s23.enhancements.FinderEnterHook;
 import com.s23.enhancements.OtaDatePolicy;
 import com.s23.enhancements.ShellExec;
 import com.s23.enhancements.GboardFlags;
@@ -89,6 +90,9 @@ import com.s23.enhancements.LocalModelDownloader;
 import com.s23.enhancements.LocalSummaryProvider;
 import com.s23.enhancements.OneHandedModeHook;
 import com.s23.enhancements.PatchedAppRestarter;
+import com.s23.enhancements.PausePointPhotos;
+import com.s23.enhancements.PausePointPolicy;
+import com.s23.enhancements.PausePointUsage;
 import com.s23.enhancements.PdBypassPolicy;
 import com.s23.enhancements.ShadeLagFixPolicy;
 import com.s23.enhancements.SummaryBackend;
@@ -200,6 +204,7 @@ public class MainActivity extends AppCompatActivity {
     public static final String KEY_SYSTEM_APP_INFO_DETAILS = PrefKeys.SYSTEM_APP_INFO_DETAILS;
     public static final String KEY_SYSTEM_APP_LANGUAGE_ALL_APPS = AppLanguageHook.PREF;
     public static final String KEY_SYSTEM_SHARE_APK = AppInfoShareHook.PREF;
+    public static final String KEY_LAUNCHER_FINDER_ENTER_FIRST = FinderEnterHook.PREF_ENABLED;
     public static final String KEY_QUICKSHARE_TAP_TO_SHARE = PrefKeys.QUICKSHARE_TAP_TO_SHARE;
     public static final String KEY_SYSTEM_FP_IMPROVE_ACCURACY = PrefKeys.SYSTEM_FP_IMPROVE_ACCURACY;
     public static final String KEY_APPLOCK_ENABLED = AppLockPolicy.PREF_ENABLED;
@@ -207,6 +212,17 @@ public class MainActivity extends AppCompatActivity {
     public static final String KEY_APPLOCK_MODE = AppLockPolicy.PREF_MODE;
     public static final String KEY_APPLOCK_PACKAGES = AppLockPolicy.PREF_PACKAGES;
     public static final String KEY_APPLOCK_TIMEOUT_MINUTES = AppLockPolicy.PREF_TIMEOUT_MINUTES;
+    public static final String KEY_PAUSE_POINT_ENABLED = PausePointPolicy.PREF_ENABLED;
+    public static final String KEY_PAUSE_POINT_PACKAGES = PausePointPolicy.PREF_PACKAGES;
+    public static final String KEY_PAUSE_POINT_WEBSITES = PausePointPolicy.PREF_WEBSITES;
+    public static final String KEY_PAUSE_POINT_SECONDS = PausePointPolicy.PREF_SECONDS;
+    public static final String KEY_PAUSE_POINT_COOLDOWN_MINUTES = PausePointPolicy.PREF_COOLDOWN_MINUTES;
+    public static final String KEY_PAUSE_POINT_PHOTO_MODE = PausePointPolicy.PREF_PHOTO_MODE;
+    public static final String KEY_PAUSE_POINT_ALBUM_ID = PausePointPolicy.PREF_ALBUM_ID;
+    public static final String KEY_PAUSE_POINT_ALBUM_NAME = PausePointPolicy.PREF_ALBUM_NAME;
+    public static final String KEY_PAUSE_POINT_PERSON_ID = PausePointPolicy.PREF_PERSON_ID;
+    public static final String KEY_PAUSE_POINT_PERSON_NAME = PausePointPolicy.PREF_PERSON_NAME;
+    public static final String KEY_PAUSE_POINT_MESSAGE = PausePointPolicy.PREF_MESSAGE;
     public static final String KEY_SYSTEM_DISABLE_SAFE_VOLUME = PrefKeys.SYSTEM_DISABLE_SAFE_VOLUME;
     public static final String KEY_SYSTEM_ALLOW_APK_DOWNGRADE = PrefKeys.SYSTEM_ALLOW_APK_DOWNGRADE;
     public static final String KEY_SYSTEM_VOLUME_STEPS = PrefKeys.SYSTEM_VOLUME_STEPS;
@@ -240,6 +256,7 @@ public class MainActivity extends AppCompatActivity {
     public static final String KEY_MAPS_FORCE_ZOOM_BUTTONS = GoogleMapsHooks.PREF_FORCE_ZOOM_BUTTONS;
     public static final String KEY_MAPS_HIDE_ADS = GoogleMapsHooks.PREF_HIDE_ADS;
     public static final String KEY_MAPS_POWER_SAVING_MODE = GoogleMapsHooks.PREF_POWER_SAVING_MODE;
+    public static final String KEY_MAPS_SPEEDING_CHIME = GoogleMapsHooks.PREF_SPEEDING_CHIME;
     public static final String KEY_DISCOVER_HIDE_ADS = DiscoverAdsHook.PREF_HIDE_ADS;
     public static final String KEY_GALAXY_STORE_NO_ADS = PrefKeys.GALAXY_STORE_NO_ADS;
     public static final String KEY_SYSTEM_BLOCK_AUTO_UPDATE = AutoUpdateBlockPolicy.PREF_ENABLED;
@@ -383,9 +400,11 @@ public class MainActivity extends AppCompatActivity {
             KEY_SYSTEM_EXTENDED_POWER_MENU,
             KEY_SYSTEM_SETTINGS_HOME_ROW, KEY_SYSTEM_DISABLE_OTA_UPDATES, KEY_SETTINGS_SEARCH_AI,
             KEY_SYSTEM_APP_INFO_DETAILS, KEY_SYSTEM_APP_LANGUAGE_ALL_APPS, KEY_SYSTEM_SHARE_APK,
+            KEY_LAUNCHER_FINDER_ENTER_FIRST,
             KEY_QUICKSHARE_TAP_TO_SHARE,
             KEY_SYSTEM_FP_IMPROVE_ACCURACY,
             KEY_APPLOCK_ENABLED, KEY_APPLOCK_HIDE_RECENTS,
+            KEY_PAUSE_POINT_ENABLED,
             KEY_BATTERY_INFO, KEY_BATTERY_NO_LOW_LIMIT, KEY_BATTERY_NO_WAKE_ON_CHARGE,
             KEY_BATTERY_PD_BYPASS, KEY_BATTERY_FORCE_DOZE,
             KEY_SYSTEM_VULKAN_RENDERER, KEY_SYSTEM_GBOARD_RAMBLER,
@@ -414,7 +433,13 @@ public class MainActivity extends AppCompatActivity {
             KEY_SB_MAX_NOTIF_ICONS, KEY_SB_NET_SPEED_MODE, KEY_SB_TAP_VIBRATE_STRENGTH,
             KEY_SB_PILL_WIDTH, KEY_SB_HEIGHT_DP, KEY_APPLOCK_MODE, KEY_APPLOCK_TIMEOUT_MINUTES,
             KEY_BATTERY_PSM_REFRESH_RATE, KEY_BATTERY_CHARGE_LIMIT,
-            KEY_SYSTEM_VOLUME_STEPS
+            KEY_SYSTEM_VOLUME_STEPS, KEY_MAPS_SPEEDING_CHIME,
+            KEY_PAUSE_POINT_COOLDOWN_MINUTES
+    };
+
+    /** Companion-app-only integer preferences. Exportable, never mirrored to Settings.Global. */
+    private static final String[] LOCAL_INT_KEYS = {
+            KEY_PAUSE_POINT_SECONDS, KEY_PAUSE_POINT_PHOTO_MODE
     };
 
     /** Settings.Global mirror whitelist. Settings.Global is readable by EVERY app, so secrets and
@@ -423,6 +448,7 @@ public class MainActivity extends AppCompatActivity {
             SummaryBackend.PREF,
             KEY_SYSTEM_SAMSUNG_WALLET_REGION,
             KEY_APPLOCK_PACKAGES,
+            KEY_PAUSE_POINT_PACKAGES,
             KEY_BATTERY_DOZE_EXCLUSIONS,
             KEY_BATTERY_PD_BYPASS_AUTO_APPS,
             KEY_SYSTEM_BLOCK_AUTO_UPDATE_PACKAGES,
@@ -439,6 +465,10 @@ public class MainActivity extends AppCompatActivity {
     private static final String[] LOCAL_STRING_KEYS = {
             AiApiClient.KEY_DIALECT, AiApiClient.KEY_URL, AiApiClient.KEY_MODEL,
             AiApiClient.KEY_PROMPT,
+            KEY_PAUSE_POINT_WEBSITES,
+            KEY_PAUSE_POINT_ALBUM_ID, KEY_PAUSE_POINT_ALBUM_NAME,
+            KEY_PAUSE_POINT_PERSON_ID, KEY_PAUSE_POINT_PERSON_NAME,
+            KEY_PAUSE_POINT_MESSAGE,
             // Date format is applied straight to Settings.System by the companion app;
             // no hook reads a mirror of it, so it stays local (still exportable).
             KEY_SYSTEM_DATE_FORMAT
@@ -450,7 +480,8 @@ public class MainActivity extends AppCompatActivity {
             AiApiClient.KEY_DIALECT, AiApiClient.KEY_URL, AiApiClient.KEY_MODEL,
             AiApiClient.KEY_API_KEY, AiApiClient.KEY_PROMPT, AiApiSettings.KEY_TEST_RESULT,
             NotesMyFilesBridge.KEY_NOTES_APP_INFO, NotesMyFilesBridge.KEY_NOTES_APP_INFO_AT,
-            BixbySummaryBridge.KEY_REQUEST, BixbySummaryBridge.KEY_RESULT
+            BixbySummaryBridge.KEY_REQUEST, BixbySummaryBridge.KEY_RESULT,
+            KEY_PAUSE_POINT_WEBSITES, KEY_PAUSE_POINT_SECONDS, KEY_PAUSE_POINT_PHOTO_MODE
     };
 
     private static final ExecutorService sRootExecutor = Executors.newSingleThreadExecutor(r -> {
@@ -775,7 +806,8 @@ public class MainActivity extends AppCompatActivity {
         String pkg = getPackageName();
         return new String[]{
                 "pm grant " + pkg + " android.permission.WRITE_SECURE_SETTINGS",
-                "appops set " + pkg + " WRITE_SETTINGS allow"
+                "appops set " + pkg + " WRITE_SETTINGS allow",
+                "appops set " + pkg + " GET_USAGE_STATS allow"
         };
     }
 
@@ -1854,6 +1886,7 @@ public class MainActivity extends AppCompatActivity {
                 || KEY_MAPS_HIDE_ADS.equals(key)
                 || KEY_MAPS_POWER_SAVING_MODE.equals(key)
                 || KEY_DISCOVER_HIDE_ADS.equals(key)
+                || KEY_LAUNCHER_FINDER_ENTER_FIRST.equals(key)
                 || KEY_SB_ONE_CONN_ICON.equals(key)
                 || KEY_SB_BACK_BUTTON.equals(key)
                 || KEY_SB_NET_SPEED.equals(key)
@@ -1885,7 +1918,8 @@ public class MainActivity extends AppCompatActivity {
                 || KEY_CAMERA_VIDEO_ZOOM_ROCKER.equals(key)
                 || KEY_LOCKSCREEN_AOD_CLOCK.equals(key)
                 || KEY_LOCKSCREEN_AOD_CLOCK_WALLPAPER.equals(key)
-                || KEY_SYSTEM_DISABLE_AUTO_MEMORY_CLEANING.equals(key)) {
+                || KEY_SYSTEM_DISABLE_AUTO_MEMORY_CLEANING.equals(key)
+                || KEY_PAUSE_POINT_ENABLED.equals(key)) {
             return false;
         }
         return true;
@@ -1899,6 +1933,10 @@ public class MainActivity extends AppCompatActivity {
         if (KEY_SB_HEIGHT_DP.equals(key)) return -1;
         if (KEY_APPLOCK_TIMEOUT_MINUTES.equals(key)) return AppLockPolicy.DEFAULT_TIMEOUT_MINUTES;
         if (KEY_SYSTEM_VOLUME_STEPS.equals(key)) return AudioTweaksPolicy.DEFAULT_STEP_INDEX;
+        if (KEY_MAPS_SPEEDING_CHIME.equals(key)) return GoogleMapsHooks.CHIME_OFF;
+        if (KEY_PAUSE_POINT_SECONDS.equals(key)) return PausePointPolicy.DEFAULT_SECONDS;
+        if (KEY_PAUSE_POINT_COOLDOWN_MINUTES.equals(key)) return PausePointPolicy.DEFAULT_COOLDOWN_MINUTES;
+        if (KEY_PAUSE_POINT_PHOTO_MODE.equals(key)) return PausePointPolicy.PHOTO_MODE_NONE;
         return 0;
     }
 
@@ -1907,6 +1945,13 @@ public class MainActivity extends AppCompatActivity {
         if (KEY_SYSTEM_SAMSUNG_WALLET_REGION.equals(key)) return SamsungWalletCscHook.DEFAULT_REGION;
         if (KEY_SYSTEM_DATE_FORMAT.equals(key)) return "";
         if (KEY_SB_HIDDEN_ICONS.equals(key) || KEY_APPLOCK_PACKAGES.equals(key)
+                || KEY_PAUSE_POINT_PACKAGES.equals(key)
+                || KEY_PAUSE_POINT_WEBSITES.equals(key)
+                || KEY_PAUSE_POINT_ALBUM_ID.equals(key)
+                || KEY_PAUSE_POINT_ALBUM_NAME.equals(key)
+                || KEY_PAUSE_POINT_PERSON_ID.equals(key)
+                || KEY_PAUSE_POINT_PERSON_NAME.equals(key)
+                || KEY_PAUSE_POINT_MESSAGE.equals(key)
                 || KEY_BATTERY_DOZE_EXCLUSIONS.equals(key)
                 || KEY_BATTERY_PD_BYPASS_AUTO_APPS.equals(key)
                 || SystemNotifFilterPolicy.PREF_TYPES.equals(key)
@@ -1921,7 +1966,9 @@ public class MainActivity extends AppCompatActivity {
     }
 
     public static Set<String> exportableIntKeys() {
-        return new LinkedHashSet<>(Arrays.asList(ALL_INT_KEYS));
+        Set<String> keys = new LinkedHashSet<>(Arrays.asList(ALL_INT_KEYS));
+        keys.addAll(Arrays.asList(LOCAL_INT_KEYS));
+        return keys;
     }
 
     public static Set<String> exportableStringKeys() {
@@ -1987,7 +2034,14 @@ public class MainActivity extends AppCompatActivity {
         private PreferenceScreen mDisplayScreen, mBatteryScreen;
         private PreferenceScreen mLockScreenScreen, mCameraScreen;
         private PreferenceScreen mCamVideoSubScreen, mCamPhotoSubScreen, mRecentsScreen;
-        private PreferenceScreen mAppLockScreen;
+        private PreferenceScreen mAppLockScreen, mPausePointScreen;
+        private Preference mPauseAppsRow, mPauseWebsitesRow, mPauseSecondsRow, mPauseCooldownRow;
+        private Preference mPauseUsagePermRow;
+        private Preference mPausePhotoModeRow, mPauseAlbumRow, mPausePersonRow, mPausePickedRow, mPauseMessageRow;
+        private int mPendingMediaPermAction;
+        private ActivityResultLauncher<Intent> mPausePhotosPickerLauncher;
+        private ActivityResultLauncher<String[]> mMediaPermLauncher;
+        private static final String STATE_MEDIA_PERM_ACTION = "s23enh_media_perm_action";
         private PreferenceScreen mAdvancedScreen, mBackupScreen;
         private PreferenceScreen mAdvSystemSubScreen, mGboardSubScreen, mPhotosSubScreen,
                 mMapsSubScreen, mDiscoverSubScreen;
@@ -2134,6 +2188,10 @@ public class MainActivity extends AppCompatActivity {
                     R.string.folder_applock, 0,
                     R.drawable.ic_cat_security, OneUiCategoryIcon.INDIGO);
             addAppLockSection(mAppLockScreen, ctx);
+            mPausePointScreen = folder(securityGroup, ctx,
+                    R.string.folder_pause_point, 0,
+                    R.drawable.ic_cat_security, OneUiCategoryIcon.TEAL);
+            addPausePointSection(mPausePointScreen, ctx);
 
             // Card 6: Advanced features & Backup / restarts
             PreferenceCategory advancedGroup = groupCard(screen, ctx);
@@ -2178,6 +2236,48 @@ public class MainActivity extends AppCompatActivity {
                     new ActivityResultContracts.CreateDocument("application/json"), this::exportSettings);
             mImportLauncher = registerForActivityResult(
                     new ActivityResultContracts.OpenDocument(), this::importSettings);
+            mPausePhotosPickerLauncher = registerForActivityResult(
+                    new ActivityResultContracts.StartActivityForResult(), result -> {
+                        if (result == null || result.getResultCode() != android.app.Activity.RESULT_OK
+                                || result.getData() == null) return;
+                        List<Uri> uris = extractPickedImageUris(result.getData());
+                        if (uris.isEmpty()) return;
+                        MainActivity act = host();
+                        Context appCtx = act.getApplicationContext();
+                        sBgExecutor.execute(() -> {
+                            int saved = PausePointPhotos.importPickedUris(appCtx, uris);
+                            act.runOnUiThread(() -> {
+                                if (!isAdded() || act.isUiDead()) return;
+                                if (saved > 0) {
+                                    prefs().edit().putInt(KEY_PAUSE_POINT_PHOTO_MODE,
+                                            PausePointPolicy.PHOTO_MODE_PICKED).apply();
+                                    syncPausePointSummaries();
+                                    toast(getString(R.string.pause_point_picked_saved, saved));
+                                }
+                            });
+                        });
+                    });
+            mMediaPermLauncher = registerForActivityResult(
+                    new ActivityResultContracts.RequestMultiplePermissions(), results -> {
+                        boolean granted = false;
+                        if (results != null) {
+                            for (Boolean b : results.values()) {
+                                if (Boolean.TRUE.equals(b)) {
+                                    granted = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (granted) {
+                            if (mPendingMediaPermAction == 1) {
+                                showPausePointPersonPicker();
+                            } else {
+                                showPausePointAlbumPicker();
+                            }
+                        } else if (isAdded()) {
+                            toast(getString(R.string.pause_point_perm_denied));
+                        }
+                    });
 
             Bundle args = getArguments();
             String extraFolder = args != null ? args.getString(EXTRA_FOLDER) : null;
@@ -2185,6 +2285,7 @@ public class MainActivity extends AppCompatActivity {
                 applyFolder(extraFolder);
             } else if (savedInstanceState != null) {
                 mImportAuthenticated = savedInstanceState.getBoolean(STATE_IMPORT_AUTHED, false);
+                mPendingMediaPermAction = savedInstanceState.getInt(STATE_MEDIA_PERM_ACTION, 0);
                 restoreNavStack(savedInstanceState.getStringArrayList(STATE_NAV_STACK));
             }
         }
@@ -2193,6 +2294,7 @@ public class MainActivity extends AppCompatActivity {
         public void onSaveInstanceState(Bundle outState) {
             super.onSaveInstanceState(outState);
             outState.putBoolean(STATE_IMPORT_AUTHED, mImportAuthenticated);
+            outState.putInt(STATE_MEDIA_PERM_ACTION, mPendingMediaPermAction);
             ArrayList<String> stackKeys = new ArrayList<>();
             PreferenceScreen current = getPreferenceScreen();
             if (current != null && current != mRootScreen) {
@@ -2247,6 +2349,7 @@ public class MainActivity extends AppCompatActivity {
             if (s == mCamPhotoSubScreen) return "camera_photo";
             if (s == mRecentsScreen) return "recents";
             if (s == mAppLockScreen) return "applock";
+            if (s == mPausePointScreen) return "pause_point";
             if (s == mAdvancedScreen) return "advanced";
             if (s == mAdvSystemSubScreen) return "advanced_system";
             if (s == mGboardSubScreen) return "gboard";
@@ -2279,6 +2382,7 @@ public class MainActivity extends AppCompatActivity {
             if ("camera_photo".equals(k)) return mCamPhotoSubScreen;
             if ("recents".equals(k)) return mRecentsScreen;
             if ("applock".equals(k)) return mAppLockScreen;
+            if ("pause_point".equals(k)) return mPausePointScreen;
             if ("advanced".equals(k)) return mAdvancedScreen;
             if ("advanced_system".equals(k)) return mAdvSystemSubScreen;
             if ("gboard".equals(k)) return mGboardSubScreen;
@@ -2308,6 +2412,7 @@ public class MainActivity extends AppCompatActivity {
             if (MainActivity.FOLDER_DISPLAY.equals(key)) target = mDisplayScreen;
             else if (MainActivity.FOLDER_BATTERY.equals(key)) target = mBatteryScreen;
             else if ("applock".equals(key)) target = mAppLockScreen;
+            else if ("pause_point".equals(key)) target = mPausePointScreen;
             else if ("ai".equals(key)) target = mAiScreen;
             else if ("device".equals(key)) target = mDeviceScreen;
             else if ("camera".equals(key)) target = mCameraScreen;
@@ -2464,6 +2569,17 @@ public class MainActivity extends AppCompatActivity {
                     if (changed.contains(AiApiClient.KEY_URL)) {
                         AiKeyStore.clear(appCtx);
                     }
+                    if (changed.contains(KEY_PAUSE_POINT_PERSON_ID)
+                            || changed.contains(KEY_PAUSE_POINT_PHOTO_MODE)) {
+                        PausePointPhotos.clearPersonCache(appCtx);
+                    }
+                    if (changed.contains(KEY_PAUSE_POINT_WEBSITES)) {
+                        try {
+                            appCtx.getContentResolver().notifyChange(
+                                    LocalSummaryProvider.WEBSITES_URI, null);
+                        } catch (Throwable ignored) {
+                        }
+                    }
 
                     SharedPreferences.Editor ed = sp.edit();
                     for (Map.Entry<String, Object> entry : validated.entrySet()) {
@@ -2601,6 +2717,7 @@ public class MainActivity extends AppCompatActivity {
             syncVibrateStrengthSummary();
             syncWalletRegionSummary();
             syncAppLockSummaries();
+            syncPausePointSummaries();
             syncAdbAddressSummary();
             if (mPdBypassSwitch != null) {
                 mPdBypassSwitch.setChecked(PdBypassController.isEnabled(host()));
@@ -3719,6 +3836,8 @@ public class MainActivity extends AppCompatActivity {
             switchPref(cat, ctx, KEY_SYSTEM_APP_INFO_DETAILS, R.string.title_app_info_details, R.string.desc_app_info_details, true);
             switchPref(cat, ctx, KEY_SYSTEM_APP_LANGUAGE_ALL_APPS, R.string.title_app_language_all_apps, R.string.desc_app_language_all_apps, false);
             switchPref(cat, ctx, KEY_SYSTEM_SHARE_APK, R.string.title_system_share_apk, R.string.desc_system_share_apk, true);
+            switchPref(cat, ctx, KEY_LAUNCHER_FINDER_ENTER_FIRST,
+                    R.string.title_launcher_finder_enter_first, R.string.desc_launcher_finder_enter_first, false);
             switchPref(cat, ctx, KEY_QUICKSHARE_TAP_TO_SHARE, R.string.title_quickshare_tap_to_share, R.string.desc_quickshare_tap_to_share, false);
             switchPref(cat, ctx, KEY_SYSTEM_DUAL_MESSENGER_ALL_APPS, R.string.title_dual_messenger_all_apps, R.string.desc_dual_messenger_all_apps, false);
             switchPref(cat, ctx, KEY_SYSTEM_EXTENDED_POWER_MENU, R.string.title_extended_power_menu, R.string.desc_extended_power_menu, false);
@@ -3802,6 +3921,29 @@ public class MainActivity extends AppCompatActivity {
             PreferenceCategory mapsCat = category(screen, ctx, R.string.sec_google_maps);
             switchPref(mapsCat, ctx, KEY_MAPS_ENABLE_SPEEDOMETER,
                     R.string.title_maps_enable_speedometer, R.string.desc_maps_enable_speedometer, false);
+            Preference chimeRow = actionPref(mapsCat, ctx, R.string.title_maps_speeding_chime);
+            final String[] chimeLabels = {
+                    getString(R.string.maps_speeding_chime_off),
+                    getString(R.string.maps_speeding_chime_at_limit),
+                    getString(R.string.maps_speeding_chime_red),
+                    getString(R.string.maps_speeding_chime_far),
+            };
+            int curChime = Math.max(GoogleMapsHooks.CHIME_OFF,
+                    Math.min(GoogleMapsHooks.CHIME_FAR, prefs().getInt(KEY_MAPS_SPEEDING_CHIME, GoogleMapsHooks.CHIME_OFF)));
+            chimeRow.setSummary(chimeLabels[curChime] + "\n"
+                    + getString(R.string.desc_maps_speeding_chime));
+            chimeRow.setOnPreferenceClickListener(p -> {
+                int selected = Math.max(GoogleMapsHooks.CHIME_OFF,
+                        Math.min(GoogleMapsHooks.CHIME_FAR, prefs().getInt(KEY_MAPS_SPEEDING_CHIME, GoogleMapsHooks.CHIME_OFF)));
+                OneUiDialog.showSingleChoice(host(), getString(R.string.title_maps_speeding_chime),
+                        chimeLabels, selected, idx -> {
+                            if (!saveIntPref(KEY_MAPS_SPEEDING_CHIME, idx)) return;
+                            chimeRow.setSummary(chimeLabels[idx] + "\n"
+                                    + getString(R.string.desc_maps_speeding_chime));
+                            toast(getString(R.string.toast_saved));
+                        });
+                return true;
+            });
             switchPref(mapsCat, ctx, KEY_MAPS_FORCE_ZOOM_BUTTONS,
                     R.string.title_maps_force_zoom_buttons, R.string.desc_maps_force_zoom_buttons, false);
             switchPref(mapsCat, ctx, KEY_MAPS_HIDE_ADS,
@@ -4493,6 +4635,672 @@ public class MainActivity extends AppCompatActivity {
             if (mAppLockModeRow != null) mAppLockModeRow.setEnabled(appLockOn);
             if (mAppLockHideRecentsSwitch != null) mAppLockHideRecentsSwitch.setEnabled(appLockOn);
             syncChargeLimitSummary();
+        }
+
+        private void addPausePointSection(PreferenceScreen screen, Context ctx) {
+            PreferenceCategory cat = category(screen, ctx, R.string.sec_pause_point);
+            SwitchPreferenceCompat master = switchPref(
+                    cat, ctx, KEY_PAUSE_POINT_ENABLED,
+                    R.string.title_pause_point_enabled,
+                    R.string.desc_pause_point_enabled, false);
+            master.setOnPreferenceChangeListener((pref, newVal) -> {
+                if (!host().hasWriteSecureSettings()) {
+                    host().showPermissionDialog();
+                    return false;
+                }
+                boolean checked = Boolean.TRUE.equals(newVal);
+                boolean had = prefs().contains(KEY_PAUSE_POINT_ENABLED);
+                boolean prev = prefs().getBoolean(KEY_PAUSE_POINT_ENABLED, false);
+                prefs().edit().putBoolean(KEY_PAUSE_POINT_ENABLED, checked).apply();
+                if (!host().mirrorToGlobal(KEY_PAUSE_POINT_ENABLED, checked)) {
+                    SharedPreferences.Editor ed = prefs().edit();
+                    if (had) ed.putBoolean(KEY_PAUSE_POINT_ENABLED, prev);
+                    else ed.remove(KEY_PAUSE_POINT_ENABLED);
+                    ed.apply();
+                    return false;
+                }
+                if (checked) {
+                    MainActivity act = host();
+                    Context appCtx = act.getApplicationContext();
+                    if (act.systemUiOutdated()) {
+                        act.markRestartPending();
+                    }
+                    sRootExecutor.execute(() -> {
+                        if (!PausePointUsage.hasUsageAccess(appCtx)
+                                && PausePointUsage.grantUsageAccessViaRoot(appCtx)) {
+                            act.runOnUiThread(() -> {
+                                if (isAdded() && !act.isUiDead()) syncPausePointSummaries();
+                            });
+                        }
+                    });
+                }
+                syncPausePointSummaries();
+                toast(getString(R.string.toast_saved));
+                return true;
+            });
+
+            mPauseAppsRow = actionPref(cat, ctx, R.string.row_pause_point_apps);
+            mPauseAppsRow.setOnPreferenceClickListener(p -> {
+                pickPausePointApps();
+                return true;
+            });
+
+            mPauseWebsitesRow = actionPref(cat, ctx, R.string.row_pause_point_websites);
+            mPauseWebsitesRow.setOnPreferenceClickListener(p -> {
+                onPausePointWebsitesClicked();
+                return true;
+            });
+
+            mPauseSecondsRow = actionPref(cat, ctx, R.string.row_pause_point_seconds);
+            mPauseSecondsRow.setOnPreferenceClickListener(p -> {
+                pickPausePointSeconds();
+                return true;
+            });
+
+            mPauseCooldownRow = actionPref(cat, ctx, R.string.row_pause_point_cooldown);
+            mPauseCooldownRow.setOnPreferenceClickListener(p -> {
+                pickPausePointCooldown();
+                return true;
+            });
+
+            mPauseUsagePermRow = actionPref(cat, ctx, R.string.row_pause_point_usage_perm);
+            mPauseUsagePermRow.setOnPreferenceClickListener(p -> {
+                onPausePointUsagePermClicked();
+                return true;
+            });
+
+            PreferenceCategory remCat = category(screen, ctx, R.string.sec_pause_point_reminder);
+            mPausePhotoModeRow = actionPref(remCat, ctx, R.string.row_pause_point_photo_mode);
+            mPausePhotoModeRow.setOnPreferenceClickListener(p -> {
+                pickPausePointPhotoMode();
+                return true;
+            });
+
+            mPauseAlbumRow = actionPref(remCat, ctx, R.string.row_pause_point_album);
+            mPauseAlbumRow.setOnPreferenceClickListener(p -> {
+                openPausePointAlbumPickerWithPerm();
+                return true;
+            });
+
+            mPausePersonRow = actionPref(remCat, ctx, R.string.row_pause_point_person);
+            mPausePersonRow.setOnPreferenceClickListener(p -> {
+                openPausePointPersonPickerWithPerm();
+                return true;
+            });
+
+            mPausePickedRow = actionPref(remCat, ctx, R.string.row_pause_point_pick_photos);
+            mPausePickedRow.setOnPreferenceClickListener(p -> {
+                onPausePointPickPhotosClicked();
+                return true;
+            });
+
+            mPauseMessageRow = actionPref(remCat, ctx, R.string.row_pause_point_message);
+            mPauseMessageRow.setOnPreferenceClickListener(p -> {
+                editPausePointMessage();
+                return true;
+            });
+
+            Preference previewRow = actionPref(remCat, ctx, R.string.row_pause_point_preview);
+            previewRow.setSummary(R.string.desc_pause_point_preview);
+            previewRow.setOnPreferenceClickListener(p -> {
+                String nonce = PausePointPolicy.mintPreviewNonce();
+                Intent i = new Intent(host(), PausePointActivity.class);
+                i.putExtra(PausePointPolicy.EXTRA_PREVIEW, true);
+                i.putExtra(PausePointPolicy.EXTRA_NONCE, nonce);
+                startActivity(i);
+                return true;
+            });
+
+            syncPausePointSummaries();
+        }
+
+        private void syncPausePointSummaries() {
+            if (getContext() == null) return;
+            if (mPauseAppsRow != null) {
+                Set<String> pkgs = AppLockPolicy.parsePackages(
+                        prefs().getString(KEY_PAUSE_POINT_PACKAGES, ""));
+                mPauseAppsRow.setSummary(pkgs.isEmpty()
+                        ? getString(R.string.pause_point_apps_none)
+                        : getString(R.string.pause_point_apps_count, pkgs.size()));
+            }
+            if (mPauseWebsitesRow != null) {
+                Set<String> domains = PausePointPolicy.parseDomains(
+                        prefs().getString(KEY_PAUSE_POINT_WEBSITES, ""));
+                mPauseWebsitesRow.setSummary(domains.isEmpty()
+                        ? getString(R.string.pause_point_websites_none) + "\n"
+                                + getString(R.string.desc_pause_point_websites_scope)
+                        : getString(R.string.pause_point_websites_count, domains.size()));
+            }
+            if (mPauseSecondsRow != null) {
+                int sec = PausePointPolicy.normalizeSeconds(
+                        prefs().getInt(KEY_PAUSE_POINT_SECONDS, PausePointPolicy.DEFAULT_SECONDS));
+                mPauseSecondsRow.setSummary(getString(R.string.pause_point_seconds_val, sec));
+            }
+            if (mPauseCooldownRow != null) {
+                int min = PausePointPolicy.normalizeCooldownMinutes(
+                        prefs().getInt(KEY_PAUSE_POINT_COOLDOWN_MINUTES, PausePointPolicy.DEFAULT_COOLDOWN_MINUTES));
+                mPauseCooldownRow.setSummary(min == 0
+                        ? getString(R.string.pause_point_cooldown_once)
+                        : getString(R.string.pause_point_cooldown_min, min));
+            }
+            if (mPauseUsagePermRow != null) {
+                boolean granted = PausePointUsage.hasUsageAccess(getContext());
+                mPauseUsagePermRow.setSummary(granted
+                        ? R.string.pause_point_usage_perm_granted
+                        : R.string.pause_point_usage_perm_missing);
+            }
+            int mode = PausePointPolicy.normalizePhotoMode(
+                    prefs().getInt(KEY_PAUSE_POINT_PHOTO_MODE, PausePointPolicy.PHOTO_MODE_NONE));
+            if (mPausePhotoModeRow != null) {
+                int res = mode == PausePointPolicy.PHOTO_MODE_ALBUM
+                        ? R.string.pause_point_photo_album
+                        : (mode == PausePointPolicy.PHOTO_MODE_PICKED
+                                ? R.string.pause_point_photo_picked
+                                : (mode == PausePointPolicy.PHOTO_MODE_PERSON_PET
+                                        ? R.string.pause_point_photo_person_pet
+                                        : R.string.pause_point_photo_none));
+                mPausePhotoModeRow.setSummary(res);
+            }
+            if (mPauseAlbumRow != null) {
+                String albumName = prefs().getString(KEY_PAUSE_POINT_ALBUM_NAME, "");
+                mPauseAlbumRow.setSummary(albumName == null || albumName.isEmpty()
+                        ? getString(R.string.pause_point_album_none)
+                        : albumName);
+            }
+            if (mPausePersonRow != null) {
+                String personName = prefs().getString(KEY_PAUSE_POINT_PERSON_NAME, "");
+                mPausePersonRow.setSummary(personName == null || personName.isEmpty()
+                        ? getString(R.string.pause_point_person_none)
+                        : personName);
+            }
+            if (mPausePickedRow != null) {
+                int count = PausePointPhotos.countPickedPhotos(getContext());
+                mPausePickedRow.setSummary(count == 0
+                        ? getString(R.string.pause_point_picked_none)
+                        : getString(R.string.pause_point_picked_count, count));
+            }
+            if (mPauseMessageRow != null) {
+                String msg = prefs().getString(KEY_PAUSE_POINT_MESSAGE, "");
+                mPauseMessageRow.setSummary(msg == null || msg.trim().isEmpty()
+                        ? getString(R.string.pause_point_default_message)
+                        : msg.trim());
+            }
+        }
+
+        private void pickPausePointApps() {
+            MainActivity activity = host();
+            Context appCtx = activity.getApplicationContext();
+            sBgExecutor.execute(() -> {
+                List<Map.Entry<String, String>> entries = queryLaunchableApps(appCtx, true, true);
+                activity.runOnUiThread(() -> {
+                    if (!isAdded() || activity.isUiDead()) return;
+                    if (entries.isEmpty()) {
+                        toast(getString(R.string.sb_act_app_none_found));
+                        return;
+                    }
+                    Set<String> cur = AppLockPolicy.parsePackages(
+                            prefs().getString(KEY_PAUSE_POINT_PACKAGES, ""));
+                    CharSequence[] labels = new CharSequence[entries.size()];
+                    String[] pkgs = new String[entries.size()];
+                    boolean[] checked = new boolean[entries.size()];
+                    for (int i = 0; i < entries.size(); i++) {
+                        pkgs[i] = entries.get(i).getKey();
+                        labels[i] = entries.get(i).getValue();
+                        checked[i] = cur.contains(pkgs[i]);
+                    }
+                    OneUiDialog.showMultiChoice(
+                            host(),
+                            getString(R.string.row_pause_point_apps),
+                            labels,
+                            checked,
+                            getString(R.string.sb_save),
+                            selected -> {
+                                List<String> chosen = new ArrayList<>();
+                                for (int i = 0; i < pkgs.length; i++) {
+                                    if (selected[i]) chosen.add(pkgs[i]);
+                                }
+                                Collections.sort(chosen);
+                                String csv = String.join(",", chosen);
+                                if (!saveStringPref(KEY_PAUSE_POINT_PACKAGES, csv)) return;
+                                syncPausePointSummaries();
+                                toast(getString(R.string.toast_saved));
+                            });
+                });
+            });
+        }
+
+        private void onPausePointWebsitesClicked() {
+            Set<String> cur = PausePointPolicy.parseDomains(
+                    prefs().getString(KEY_PAUSE_POINT_WEBSITES, ""));
+            if (cur.isEmpty()) {
+                CharSequence[] opts = {
+                        getString(R.string.pause_point_websites_choose),
+                        getString(R.string.pause_point_websites_add_custom)
+                };
+                OneUiDialog.showSingleChoice(host(), getString(R.string.row_pause_point_websites),
+                        opts, 0, idx -> {
+                            if (idx == 0) pickPausePointWebsites();
+                            else addCustomPausePointWebsite();
+                        });
+            } else {
+                CharSequence[] opts = {
+                        getString(R.string.pause_point_websites_choose),
+                        getString(R.string.pause_point_websites_add_custom),
+                        getString(R.string.pause_point_websites_clear)
+                };
+                OneUiDialog.showSingleChoice(host(), getString(R.string.row_pause_point_websites),
+                        opts, 0, idx -> {
+                            if (idx == 0) {
+                                pickPausePointWebsites();
+                            } else if (idx == 1) {
+                                addCustomPausePointWebsite();
+                            } else {
+                                savePausePointWebsites("");
+                                toast(getString(R.string.pause_point_websites_cleared));
+                            }
+                        });
+            }
+        }
+
+        private void savePausePointWebsites(String csv) {
+            prefs().edit().putString(KEY_PAUSE_POINT_WEBSITES, csv).apply();
+            try {
+                host().getContentResolver().notifyChange(LocalSummaryProvider.WEBSITES_URI, null);
+            } catch (Throwable ignored) {
+            }
+            syncPausePointSummaries();
+        }
+
+        private void pickPausePointWebsites() {
+            Set<String> cur = PausePointPolicy.parseDomains(
+                    prefs().getString(KEY_PAUSE_POINT_WEBSITES, ""));
+            LinkedHashSet<String> all = new LinkedHashSet<>(
+                    Arrays.asList(PausePointPolicy.DEFAULT_WEBSITE_PRESETS));
+            all.addAll(cur);
+            String[] items = all.toArray(new String[0]);
+            boolean[] checked = new boolean[items.length];
+            for (int i = 0; i < items.length; i++) {
+                checked[i] = cur.contains(items[i]);
+            }
+            OneUiDialog.showMultiChoice(
+                    host(),
+                    getString(R.string.row_pause_point_websites),
+                    items,
+                    checked,
+                    getString(R.string.sb_save),
+                    selected -> {
+                        Set<String> chosen = new LinkedHashSet<>();
+                        for (int i = 0; i < items.length; i++) {
+                            if (selected[i]) chosen.add(items[i]);
+                        }
+                        savePausePointWebsites(PausePointPolicy.formatDomains(chosen));
+                        toast(getString(R.string.toast_saved));
+                    });
+        }
+
+        private void addCustomPausePointWebsite() {
+            OneUiDialog.showInput(
+                    host(),
+                    getString(R.string.pause_point_websites_add_custom),
+                    getString(R.string.pause_point_websites_custom_hint),
+                    "",
+                    getString(R.string.sb_save),
+                    text -> {
+                        String norm = PausePointPolicy.normalizeDomain(text);
+                        if (norm == null) {
+                            toast(getString(R.string.pause_point_websites_invalid));
+                            return;
+                        }
+                        Set<String> updated = new LinkedHashSet<>(PausePointPolicy.parseDomains(
+                                prefs().getString(KEY_PAUSE_POINT_WEBSITES, "")));
+                        updated.add(norm);
+                        savePausePointWebsites(PausePointPolicy.formatDomains(updated));
+                        toast(getString(R.string.toast_saved));
+                    });
+        }
+
+        private void pickPausePointSeconds() {
+            int[] opts = PausePointPolicy.SECONDS_OPTIONS;
+            CharSequence[] labels = new CharSequence[opts.length];
+            int cur = PausePointPolicy.normalizeSeconds(
+                    prefs().getInt(KEY_PAUSE_POINT_SECONDS, PausePointPolicy.DEFAULT_SECONDS));
+            int sel = 0;
+            for (int i = 0; i < opts.length; i++) {
+                labels[i] = getString(R.string.pause_point_seconds_val, opts[i]);
+                if (opts[i] == cur) sel = i;
+            }
+            OneUiDialog.showSingleChoice(host(), getString(R.string.row_pause_point_seconds),
+                    labels, sel, idx -> {
+                        prefs().edit().putInt(KEY_PAUSE_POINT_SECONDS, opts[idx]).apply();
+                        syncPausePointSummaries();
+                        toast(getString(R.string.toast_saved));
+                    });
+        }
+
+        private void pickPausePointCooldown() {
+            int[] opts = PausePointPolicy.COOLDOWN_OPTIONS;
+            CharSequence[] labels = new CharSequence[opts.length];
+            int cur = PausePointPolicy.normalizeCooldownMinutes(
+                    prefs().getInt(KEY_PAUSE_POINT_COOLDOWN_MINUTES, PausePointPolicy.DEFAULT_COOLDOWN_MINUTES));
+            int sel = 0;
+            for (int i = 0; i < opts.length; i++) {
+                labels[i] = opts[i] == 0
+                        ? getString(R.string.pause_point_cooldown_once)
+                        : getString(R.string.pause_point_cooldown_min, opts[i]);
+                if (opts[i] == cur) sel = i;
+            }
+            OneUiDialog.showSingleChoice(host(), getString(R.string.row_pause_point_cooldown),
+                    labels, sel, idx -> {
+                        if (!saveIntPref(KEY_PAUSE_POINT_COOLDOWN_MINUTES, opts[idx])) return;
+                        syncPausePointSummaries();
+                        toast(getString(R.string.toast_saved));
+                    });
+        }
+
+        private void onPausePointUsagePermClicked() {
+            MainActivity activity = host();
+            Context appCtx = activity.getApplicationContext();
+            if (PausePointUsage.hasUsageAccess(appCtx)) {
+                toast(getString(R.string.pause_point_usage_perm_ok));
+                return;
+            }
+            sRootExecutor.execute(() -> {
+                boolean granted = PausePointUsage.grantUsageAccessViaRoot(appCtx);
+                if (!granted && activity.shizukuReady()) {
+                    activity.runWithGrantService(remote -> {
+                        try {
+                            remote.grantPermissions();
+                        } catch (Throwable ignored) {
+                        }
+                        boolean ok = PausePointUsage.hasUsageAccess(appCtx);
+                        activity.runOnUiThread(() -> {
+                            if (!isAdded() || activity.isUiDead()) return;
+                            syncPausePointSummaries();
+                            if (ok) {
+                                toast(getString(R.string.pause_point_usage_perm_ok));
+                            } else {
+                                openUsageAccessSettings();
+                            }
+                        });
+                    }, () -> activity.runOnUiThread(() -> {
+                        if (!isAdded() || activity.isUiDead()) return;
+                        openUsageAccessSettings();
+                    }));
+                    return;
+                }
+                activity.runOnUiThread(() -> {
+                    if (!isAdded() || activity.isUiDead()) return;
+                    syncPausePointSummaries();
+                    if (granted) {
+                        toast(getString(R.string.pause_point_usage_perm_ok));
+                    } else {
+                        openUsageAccessSettings();
+                    }
+                });
+            });
+        }
+
+        private void openUsageAccessSettings() {
+            try {
+                startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS));
+            } catch (Throwable ignored) {
+            }
+        }
+
+        private void pickPausePointPhotoMode() {
+            CharSequence[] labels = {
+                    getString(R.string.pause_point_photo_none),
+                    getString(R.string.pause_point_photo_album),
+                    getString(R.string.pause_point_photo_picked),
+                    getString(R.string.pause_point_photo_person_pet),
+            };
+            int cur = PausePointPolicy.normalizePhotoMode(
+                    prefs().getInt(KEY_PAUSE_POINT_PHOTO_MODE, PausePointPolicy.PHOTO_MODE_NONE));
+            OneUiDialog.showSingleChoice(host(), getString(R.string.row_pause_point_photo_mode),
+                    labels, cur, idx -> {
+                        prefs().edit().putInt(KEY_PAUSE_POINT_PHOTO_MODE, idx).apply();
+                        syncPausePointSummaries();
+                        if (idx == PausePointPolicy.PHOTO_MODE_ALBUM) {
+                            openPausePointAlbumPickerWithPerm();
+                        } else if (idx == PausePointPolicy.PHOTO_MODE_PICKED
+                                && PausePointPhotos.countPickedPhotos(host()) == 0) {
+                            launchPausePhotosPicker();
+                        } else if (idx == PausePointPolicy.PHOTO_MODE_PERSON_PET) {
+                            openPausePointPersonPickerWithPerm();
+                        } else {
+                            toast(getString(R.string.toast_saved));
+                        }
+                    });
+        }
+
+        private boolean hasMediaReadAccess() {
+            if (Build.VERSION.SDK_INT >= 34) {
+                return host().checkSelfPermission(android.Manifest.permission.READ_MEDIA_IMAGES)
+                        == PackageManager.PERMISSION_GRANTED
+                        || host().checkSelfPermission(android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+                        == PackageManager.PERMISSION_GRANTED;
+            }
+            String perm = Build.VERSION.SDK_INT >= 33
+                    ? android.Manifest.permission.READ_MEDIA_IMAGES
+                    : android.Manifest.permission.READ_EXTERNAL_STORAGE;
+            return host().checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED;
+        }
+
+        private String[] mediaReadPermissions() {
+            if (Build.VERSION.SDK_INT >= 34) {
+                return new String[]{
+                        android.Manifest.permission.READ_MEDIA_IMAGES,
+                        android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+                };
+            }
+            if (Build.VERSION.SDK_INT >= 33) {
+                return new String[]{android.Manifest.permission.READ_MEDIA_IMAGES};
+            }
+            return new String[]{android.Manifest.permission.READ_EXTERNAL_STORAGE};
+        }
+
+        private void openPausePointAlbumPickerWithPerm() {
+            if (hasMediaReadAccess()) {
+                showPausePointAlbumPicker();
+            } else {
+                mPendingMediaPermAction = 0;
+                mMediaPermLauncher.launch(mediaReadPermissions());
+            }
+        }
+
+        private void openPausePointPersonPickerWithPerm() {
+            String curId = prefs().getString(KEY_PAUSE_POINT_PERSON_ID, "");
+            if (curId != null && !curId.isEmpty()) {
+                CharSequence[] opts = {
+                        getString(R.string.row_pause_point_person),
+                        getString(R.string.pause_point_clear_photos),
+                };
+                OneUiDialog.showSingleChoice(host(), getString(R.string.row_pause_point_person),
+                        opts, 0, idx -> {
+                            if (idx == 0) {
+                                launchPersonPickerWithPerm();
+                            } else {
+                                prefs().edit()
+                                        .putString(KEY_PAUSE_POINT_PERSON_ID, "")
+                                        .putString(KEY_PAUSE_POINT_PERSON_NAME, "")
+                                        .apply();
+                                PausePointPhotos.clearPersonCache(host());
+                                if (prefs().getInt(KEY_PAUSE_POINT_PHOTO_MODE, 0)
+                                        == PausePointPolicy.PHOTO_MODE_PERSON_PET) {
+                                    prefs().edit().putInt(KEY_PAUSE_POINT_PHOTO_MODE,
+                                            PausePointPolicy.PHOTO_MODE_NONE).apply();
+                                }
+                                syncPausePointSummaries();
+                                toast(getString(R.string.pause_point_person_cleared));
+                            }
+                        });
+                return;
+            }
+            launchPersonPickerWithPerm();
+        }
+
+        private void launchPersonPickerWithPerm() {
+            if (hasMediaReadAccess()) {
+                showPausePointPersonPicker();
+            } else {
+                mPendingMediaPermAction = 1;
+                mMediaPermLauncher.launch(mediaReadPermissions());
+            }
+        }
+
+        private void showPausePointPersonPicker() {
+            MainActivity activity = host();
+            Context appCtx = activity.getApplicationContext();
+            String unnamedPersonFmt = getString(R.string.pause_point_person_unnamed);
+            String unnamedPetFmt = getString(R.string.pause_point_pet_unnamed);
+            toast(getString(R.string.pause_point_person_loading));
+            sBgExecutor.execute(() -> {
+                List<PausePointPhotos.PersonEntry> people = PausePointPhotos.listGalleryPeopleAndPets(
+                        appCtx, unnamedPersonFmt, unnamedPetFmt);
+                activity.runOnUiThread(() -> {
+                    if (!isAdded() || activity.isUiDead()) return;
+                    if (people.isEmpty()) {
+                        toast(getString(R.string.pause_point_person_empty));
+                        return;
+                    }
+                    String curId = prefs().getString(KEY_PAUSE_POINT_PERSON_ID, "");
+                    CharSequence[] labels = new CharSequence[people.size()];
+                    int sel = 0;
+                    for (int i = 0; i < people.size(); i++) {
+                        PausePointPhotos.PersonEntry entry = people.get(i);
+                        String kindLabel = getString(entry.isPet
+                                ? R.string.pause_point_kind_pet
+                                : R.string.pause_point_kind_person);
+                        labels[i] = getString(R.string.pause_point_person_entry,
+                                entry.name, kindLabel, entry.count);
+                        if (entry.id.equals(curId)) sel = i;
+                    }
+                    OneUiDialog.showSingleChoice(host(), getString(R.string.row_pause_point_person),
+                            labels, sel, idx -> {
+                                PausePointPhotos.PersonEntry chosen = people.get(idx);
+                                prefs().edit()
+                                        .putString(KEY_PAUSE_POINT_PERSON_ID, chosen.id)
+                                        .putString(KEY_PAUSE_POINT_PERSON_NAME, chosen.name)
+                                        .putInt(KEY_PAUSE_POINT_PHOTO_MODE,
+                                                PausePointPolicy.PHOTO_MODE_PERSON_PET)
+                                        .apply();
+                                sBgExecutor.execute(() ->
+                                        PausePointPhotos.refreshPersonCache(appCtx, chosen.id));
+                                syncPausePointSummaries();
+                                toast(getString(R.string.toast_saved));
+                            });
+                });
+            });
+        }
+
+        private void showPausePointAlbumPicker() {
+            MainActivity activity = host();
+            Context appCtx = activity.getApplicationContext();
+            String favLabel = getString(R.string.pause_point_album_favorites);
+            sBgExecutor.execute(() -> {
+                List<PausePointPhotos.AlbumEntry> albums = PausePointPhotos.listAlbums(appCtx, favLabel);
+                activity.runOnUiThread(() -> {
+                    if (!isAdded() || activity.isUiDead()) return;
+                    if (albums.isEmpty()) {
+                        toast(getString(R.string.pause_point_album_empty));
+                        return;
+                    }
+                    String curId = prefs().getString(KEY_PAUSE_POINT_ALBUM_ID, "");
+                    CharSequence[] labels = new CharSequence[albums.size()];
+                    int sel = 0;
+                    for (int i = 0; i < albums.size(); i++) {
+                        PausePointPhotos.AlbumEntry a = albums.get(i);
+                        labels[i] = getString(R.string.pause_point_album_entry, a.name, a.count);
+                        if (a.id.equals(curId)) sel = i;
+                    }
+                    OneUiDialog.showSingleChoice(host(), getString(R.string.row_pause_point_album),
+                            labels, sel, idx -> {
+                                PausePointPhotos.AlbumEntry chosen = albums.get(idx);
+                                prefs().edit()
+                                        .putString(KEY_PAUSE_POINT_ALBUM_ID, chosen.id)
+                                        .putString(KEY_PAUSE_POINT_ALBUM_NAME, chosen.name)
+                                        .putInt(KEY_PAUSE_POINT_PHOTO_MODE,
+                                                PausePointPolicy.PHOTO_MODE_ALBUM)
+                                        .apply();
+                                syncPausePointSummaries();
+                                toast(getString(R.string.toast_saved));
+                            });
+                });
+            });
+        }
+
+        private void onPausePointPickPhotosClicked() {
+            int count = PausePointPhotos.countPickedPhotos(host());
+            if (count > 0) {
+                CharSequence[] opts = {
+                        getString(R.string.row_pause_point_pick_photos),
+                        getString(R.string.pause_point_clear_photos),
+                };
+                OneUiDialog.showSingleChoice(host(), getString(R.string.row_pause_point_pick_photos),
+                        opts, 0, idx -> {
+                            if (idx == 0) {
+                                launchPausePhotosPicker();
+                            } else {
+                                PausePointPhotos.clearPickedPhotos(host());
+                                if (prefs().getInt(KEY_PAUSE_POINT_PHOTO_MODE, 0) == PausePointPolicy.PHOTO_MODE_PICKED) {
+                                    prefs().edit().putInt(KEY_PAUSE_POINT_PHOTO_MODE,
+                                            PausePointPolicy.PHOTO_MODE_NONE).apply();
+                                }
+                                syncPausePointSummaries();
+                                toast(getString(R.string.pause_point_picked_cleared));
+                            }
+                        });
+            } else {
+                launchPausePhotosPicker();
+            }
+        }
+
+        private void launchPausePhotosPicker() {
+            try {
+                if (Build.VERSION.SDK_INT >= 33) {
+                    Intent pick = new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES);
+                    pick.setType("image/*");
+                    pick.putExtra(android.provider.MediaStore.EXTRA_PICK_IMAGES_MAX, 30);
+                    mPausePhotosPickerLauncher.launch(pick);
+                    return;
+                }
+            } catch (Throwable ignored) {
+            }
+            Intent fallback = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            fallback.addCategory(Intent.CATEGORY_OPENABLE);
+            fallback.setType("image/*");
+            fallback.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            mPausePhotosPickerLauncher.launch(fallback);
+        }
+
+        private List<Uri> extractPickedImageUris(Intent data) {
+            List<Uri> out = new ArrayList<>();
+            if (data.getClipData() != null) {
+                android.content.ClipData clip = data.getClipData();
+                for (int i = 0; i < clip.getItemCount(); i++) {
+                    Uri u = clip.getItemAt(i).getUri();
+                    if (u != null) out.add(u);
+                }
+            } else if (data.getData() != null) {
+                out.add(data.getData());
+            }
+            return out;
+        }
+
+        private void editPausePointMessage() {
+            String cur = prefs().getString(KEY_PAUSE_POINT_MESSAGE, "");
+            OneUiDialog.showInput(
+                    host(),
+                    getString(R.string.row_pause_point_message),
+                    getString(R.string.pause_point_message_hint),
+                    cur,
+                    getString(R.string.sb_save),
+                    text -> {
+                        String trimmed = text == null ? "" : text.trim();
+                        prefs().edit().putString(KEY_PAUSE_POINT_MESSAGE, trimmed).apply();
+                        syncPausePointSummaries();
+                        toast(getString(R.string.toast_saved));
+                    });
         }
 
         private void addAppLockSection(PreferenceScreen screen, Context ctx) {

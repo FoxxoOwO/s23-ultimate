@@ -42,6 +42,7 @@ public class GrantService extends IGrantService.Stub {
         String pkg = "com.s23.enhancements";
         int a = run(new String[]{"pm", "grant", pkg, "android.permission.WRITE_SECURE_SETTINGS"});
         int b = run(new String[]{"appops", "set", pkg, "WRITE_SETTINGS", "allow"});
+        run(new String[]{"appops", "set", pkg, "GET_USAGE_STATS", "allow"});
         return a == 0 && b == 0 ? 0 : (a != 0 ? a : b);
     }
 

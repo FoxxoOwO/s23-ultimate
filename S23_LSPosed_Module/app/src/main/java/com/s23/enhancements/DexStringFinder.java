@@ -82,6 +82,15 @@ public final class DexStringFinder {
         public String minModeCtlClass;          // Laemz
         public String minModeVersionMethod;     // Laemz.B()I
         public String minModeToggleMethod;      // Laemz.C(Z)V
+        // Speeding chime
+        public String chimeSpeedMethod;         // Lavnw.t(F)V
+        public String chimeLimitMethod;         // Lavnw.u(ILciex;)V
+        public String chimeWrapperField;        // Lavnw.a (Ljava/lang/Object;)
+        public String chimeSpeedField;          // Lahzw.n:I
+        public String chimeLimitField;          // Lahzw.m:I
+        public String chimeUnitsField;          // Lahzw.k:Lciex;
+        public String chimeKmhClass;            // ciex
+        public String chimeKmhField;            // a
 
         public String serialize() {
             return join(
@@ -95,13 +104,16 @@ public final class DexStringFinder {
                     mapButtonsUpdateMethod, mapButtonsVmField,
                     zoomVmClass, zoomVmVisibleMethod, zoomVmShowField, zoomVmEnabledField,
                     minModeEnabledClass, minModeEnabledMethod,
-                    minModeCtlClass, minModeVersionMethod, minModeToggleMethod);
+                    minModeCtlClass, minModeVersionMethod, minModeToggleMethod,
+                    chimeSpeedMethod, chimeLimitMethod, chimeWrapperField,
+                    chimeSpeedField, chimeLimitField, chimeUnitsField,
+                    chimeKmhClass, chimeKmhField);
         }
 
         public static MapsTargets deserialize(String s) {
             if (s == null || s.isEmpty()) return null;
             String[] p = s.split("\n", -1);
-            if (p.length != 28) return null;
+            if (p.length != 36) return null;
             MapsTargets t = new MapsTargets();
             int i = 0;
             t.navAdsClass = emptyToNull(p[i++]);
@@ -132,6 +144,14 @@ public final class DexStringFinder {
             t.minModeCtlClass = emptyToNull(p[i++]);
             t.minModeVersionMethod = emptyToNull(p[i++]);
             t.minModeToggleMethod = emptyToNull(p[i++]);
+            t.chimeSpeedMethod = emptyToNull(p[i++]);
+            t.chimeLimitMethod = emptyToNull(p[i++]);
+            t.chimeWrapperField = emptyToNull(p[i++]);
+            t.chimeSpeedField = emptyToNull(p[i++]);
+            t.chimeLimitField = emptyToNull(p[i++]);
+            t.chimeUnitsField = emptyToNull(p[i++]);
+            t.chimeKmhClass = emptyToNull(p[i++]);
+            t.chimeKmhField = emptyToNull(p[i++]);
             return t;
         }
 
@@ -459,6 +479,221 @@ public final class DexStringFinder {
                 }
             }
         }
+        if (out.speedWrapperClass != null) {
+            resolveSpeedingChimeTargets(buf, dex, h, stateDesc, out);
+        }
+    }
+
+    /**
+     * Locates the navigation speedometer's {@code (F)V} speed setter (identified uniquely by
+     * float constants {@code 3.6f} and {@code 2.2369363f}) and sibling {@code (I, units)V} limit
+     * setter inside {@code out.speedWrapperClass}, recording the field names needed to read speed,
+     * speed limit, and km/h unit at runtime.
+     */
+    private static void resolveSpeedingChimeTargets(
+            ByteBuffer buf, byte[] dex, DexHeader h, String stateDesc, MapsTargets out) {
+        final int litKmh = Float.floatToRawIntBits(3.6f);       // 0x40666666
+        final int litMph = Float.floatToRawIntBits(2.2369363f); // 0x400f29f7
+        String wrapperDesc = "L" + out.speedWrapperClass.replace('.', '/') + ";";
+        for (int ci = 0; ci < h.classDefsSize; ci++) {
+            int cdOff = h.classDefsOff + ci * 32;
+            if (cdOff + 32 > dex.length) break;
+            int classIdx = buf.getInt(cdOff);
+            String clsDesc = readTypeDescriptor(
+                    buf, dex, classIdx, h.typeIdsSize, h.typeIdsOff, h.stringIdsSize, h.stringIdsOff);
+            if (!wrapperDesc.equals(clsDesc)) continue;
+            int classDataOff = buf.getInt(cdOff + 24);
+            if (classDataOff == 0 || classDataOff >= dex.length) return;
+            int[] pos = {classDataOff};
+            int sf = readUleb128(dex, pos);
+            int inf = readUleb128(dex, pos);
+            int dm = readUleb128(dex, pos);
+            int vm = readUleb128(dex, pos);
+            for (int f = 0; f < sf + inf; f++) {
+                readUleb128(dex, pos);
+                readUleb128(dex, pos);
+            }
+            String unitsDesc = null;
+            int savedLimitCodeOff = -1;
+            java.util.List<Object[]> twoArgIntMethods = new java.util.ArrayList<>();
+            for (int pass = 0; pass < 2; pass++) {
+                int count = (pass == 0) ? dm : vm;
+                int methodIdx = 0;
+                for (int m = 0; m < count; m++) {
+                    methodIdx += readUleb128(dex, pos);
+                    readUleb128(dex, pos);
+                    int codeOff = readUleb128(dex, pos);
+                    if (codeOff == 0 || codeOff + 16 > dex.length) continue;
+                    String[] md = readMethodNameAndDesc(buf, dex, methodIdx,
+                            h.methodIdsSize, h.methodIdsOff, h.protoIdsSize, h.protoIdsOff,
+                            h.typeIdsSize, h.typeIdsOff, h.stringIdsSize, h.stringIdsOff);
+                    if (md == null) continue;
+                    if (md[1].startsWith("(IL") && md[1].endsWith(";)V")) {
+                        twoArgIntMethods.add(new Object[]{md[0], md[1], codeOff});
+                        continue;
+                    }
+                    if (!"(F)V".equals(md[1])) continue;
+                    int insnsSize = buf.getInt(codeOff + 12);
+                    int insnsStart = codeOff + 16;
+                    if (insnsSize <= 0 || insnsStart + insnsSize * 2 > dex.length) continue;
+                    List<Integer> kmhPcs = new ArrayList<>();
+                    List<Integer> mphPcs = new ArrayList<>();
+                    String wrapperField = null;
+                    List<String[]> stateObjFields = new ArrayList<>();
+                    List<Object[]> sgetEntries = new ArrayList<>();
+                    List<int[]> branches = new ArrayList<>(); // {pc, op, targetPc}
+                    String speedField = null;
+                    int pc = 0;
+                    while (pc < insnsSize) {
+                        int off = insnsStart + pc * 2;
+                        int unit = buf.getShort(off) & 0xFFFF;
+                        int op = unit & 0xFF;
+                        if (op == 0x14 && pc + 2 < insnsSize) { // const vAA, #+BBBBBBBB
+                            int val = buf.getInt(off + 2);
+                            if (val == litKmh) kmhPcs.add(pc);
+                            else if (val == litMph) mphPcs.add(pc);
+                        } else if (op == 0x54 && pc + 1 < insnsSize) { // iget-object
+                            int fIdx = buf.getShort(off + 2) & 0xFFFF;
+                            String[] fInfo = readFieldTriple(buf, dex, h, fIdx);
+                            if (fInfo != null) {
+                                if (wrapperDesc.equals(fInfo[0]) && wrapperField == null
+                                        && ("Ljava/lang/Object;".equals(fInfo[2]) || stateDesc.equals(fInfo[2]))) {
+                                    wrapperField = fInfo[1];
+                                } else if (stateDesc.equals(fInfo[0]) && fInfo[2].startsWith("L")) {
+                                    stateObjFields.add(fInfo);
+                                }
+                            }
+                        } else if (op == 0x62 && pc + 1 < insnsSize) { // sget-object
+                            int fIdx = buf.getShort(off + 2) & 0xFFFF;
+                            String[] fInfo = readFieldTriple(buf, dex, h, fIdx);
+                            if (fInfo != null && fInfo[2].startsWith("L")) {
+                                sgetEntries.add(new Object[]{pc, fInfo[0], fInfo[1], fInfo[2]});
+                            }
+                        } else if ((op == 0x32 || op == 0x33) && pc + 1 < insnsSize) { // if-eq / if-ne
+                            short rel = buf.getShort(off + 2);
+                            branches.add(new int[]{pc, op, pc + rel});
+                        } else if (op == 0x59 && pc + 1 < insnsSize) { // iput
+                            int fIdx = buf.getShort(off + 2) & 0xFFFF;
+                            String[] fInfo = readFieldTriple(buf, dex, h, fIdx);
+                            if (fInfo != null && stateDesc.equals(fInfo[0]) && "I".equals(fInfo[2])) {
+                                speedField = fInfo[1];
+                            }
+                        }
+                        int w = dalvikInstructionWidth(buf, off, unit, op, insnsSize - pc);
+                        if (w <= 0) break;
+                        pc += w;
+                    }
+                    if (!kmhPcs.isEmpty() && !mphPcs.isEmpty() && speedField != null && wrapperField != null) {
+                        String unitsField = null;
+                        String unitsType = null;
+                        for (String[] stateField : stateObjFields) {
+                            for (Object[] sg : sgetEntries) {
+                                if (stateField[2].equals(sg[3])) {
+                                    unitsField = stateField[1];
+                                    unitsType = stateField[2];
+                                    break;
+                                }
+                            }
+                            if (unitsField != null) break;
+                        }
+                        if (unitsField != null && unitsType != null) {
+                            String kmhCls = null;
+                            String kmhField = null;
+                            for (Object[] sg : sgetEntries) {
+                                if (!unitsType.equals(sg[3])) continue;
+                                int sgetPc = (Integer) sg[0];
+                                boolean matchesKmh = false;
+                                boolean matchesMph = false;
+                                for (int[] br : branches) {
+                                    int brPc = br[0];
+                                    if (brPc > sgetPc && brPc - sgetPc <= 10) {
+                                        int eqTarget = (br[1] == 0x32) ? br[2] : (brPc + 2);
+                                        int neTarget = (br[1] == 0x32) ? (brPc + 2) : br[2];
+                                        for (int kp : kmhPcs) {
+                                            if (kp >= eqTarget && kp < eqTarget + 10) matchesKmh = true;
+                                            if (br[1] == 0x32 && kp >= neTarget && kp < neTarget + 10) matchesMph = true;
+                                        }
+                                        for (int mp : mphPcs) {
+                                            if (mp >= eqTarget && mp < eqTarget + 10) matchesMph = true;
+                                            if (br[1] == 0x32 && mp >= neTarget && mp < neTarget + 10) matchesKmh = true;
+                                        }
+                                        break;
+                                    }
+                                }
+                                if (matchesKmh && !matchesMph) {
+                                    kmhCls = descriptorToClassName((String) sg[1]);
+                                    kmhField = (String) sg[2];
+                                    break;
+                                }
+                            }
+                            if (kmhCls == null) {
+                                for (Object[] sg : sgetEntries) {
+                                    if (unitsType.equals(sg[3])) {
+                                        kmhCls = descriptorToClassName((String) sg[1]);
+                                        kmhField = (String) sg[2];
+                                        break;
+                                    }
+                                }
+                            }
+                            if (kmhCls != null && kmhField != null) {
+                                out.chimeSpeedMethod = md[0];
+                                out.chimeWrapperField = wrapperField;
+                                out.chimeUnitsField = unitsField;
+                                out.chimeKmhClass = kmhCls;
+                                out.chimeKmhField = kmhField;
+                                out.chimeSpeedField = speedField;
+                                unitsDesc = unitsType;
+                            }
+                        }
+                    }
+                }
+            }
+            if (unitsDesc != null && out.chimeSpeedField != null) {
+                String expectedDesc = "(I" + unitsDesc + ")V";
+                for (Object[] cand : twoArgIntMethods) {
+                    if (!expectedDesc.equals(cand[1])) continue;
+                    int codeOff = (Integer) cand[2];
+                    int insnsSize = buf.getInt(codeOff + 12);
+                    int insnsStart = codeOff + 16;
+                    if (insnsSize <= 0 || insnsStart + insnsSize * 2 > dex.length) continue;
+                    int pc = 0;
+                    while (pc < insnsSize) {
+                        int off = insnsStart + pc * 2;
+                        int unit = buf.getShort(off) & 0xFFFF;
+                        int op = unit & 0xFF;
+                        if (op == 0x59 && pc + 1 < insnsSize) { // iput
+                            int fIdx = buf.getShort(off + 2) & 0xFFFF;
+                            String[] fInfo = readFieldTriple(buf, dex, h, fIdx);
+                            if (fInfo != null && stateDesc.equals(fInfo[0]) && "I".equals(fInfo[2])
+                                    && !out.chimeSpeedField.equals(fInfo[1])) {
+                                out.chimeLimitMethod = (String) cand[0];
+                                out.chimeLimitField = fInfo[1];
+                                return;
+                            }
+                        }
+                        int w = dalvikInstructionWidth(buf, off, unit, op, insnsSize - pc);
+                        if (w <= 0) break;
+                        pc += w;
+                    }
+                }
+            }
+            return;
+        }
+    }
+
+    private static String[] readFieldTriple(ByteBuffer buf, byte[] dex, DexHeader h, int fieldIdx) {
+        if (fieldIdx < 0 || fieldIdx >= h.fieldIdsSize) return null;
+        int fOff = h.fieldIdsOff + fieldIdx * 8;
+        if (fOff + 8 > dex.length) return null;
+        int clsIdx = buf.getShort(fOff) & 0xFFFF;
+        int typeIdx = buf.getShort(fOff + 2) & 0xFFFF;
+        int nameIdx = buf.getInt(fOff + 4);
+        if (nameIdx < 0 || nameIdx >= h.stringIdsSize) return null;
+        String cls = readTypeDescriptor(buf, dex, clsIdx, h.typeIdsSize, h.typeIdsOff, h.stringIdsSize, h.stringIdsOff);
+        String type = readTypeDescriptor(buf, dex, typeIdx, h.typeIdsSize, h.typeIdsOff, h.stringIdsSize, h.stringIdsOff);
+        String name = readMutf8String(dex, buf.getInt(h.stringIdsOff + nameIdx * 4));
+        if (cls == null || type == null || name == null) return null;
+        return new String[]{cls, name, type};
     }
 
     /**
