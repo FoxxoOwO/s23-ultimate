@@ -81,6 +81,9 @@ public final class PrefKeys {
     public static final String CAMERA_PROP_AI_STRENGTH_ZERO = "pref_camera_prop_ai_strength_zero";
     public static final String CAMERA_GAMMA_SCALE = "pref_camera_gamma_scale";
     public static final String CAMERA_ASF_SCALE = "pref_camera_asf_scale";
+    public static final String CAMERA_ANR_OFF = "pref_camera_anr_off";
+    public static final String CAMERA_TF_OFF = "pref_camera_tf_off";
+    public static final String CAMERA_ANR_SCALE = "pref_camera_anr_scale";
     public static final String CSC_ALL_COUNTRY_ISO = "pref_csc_all_country_iso";
     public static final String WIFI_HOTSPOT_6GHZ = "pref_wifi_hotspot_6ghz";
     public static final String NETWORK_MODE_UNLOCK = "pref_network_mode_unlock";

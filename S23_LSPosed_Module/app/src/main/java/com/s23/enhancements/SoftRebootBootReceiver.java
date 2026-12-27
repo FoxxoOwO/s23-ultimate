@@ -23,7 +23,15 @@ public class SoftRebootBootReceiver extends BroadcastReceiver {
         SharedPreferences prefs = context.getSharedPreferences(MainActivity.PREF_NAME, Context.MODE_PRIVATE);
         final boolean healPerf = prefs.getBoolean(PrefKeys.SYSTEM_SOFT_REBOOT_PERF_FIX, true);
         final boolean mountCcf = prefs.getBoolean(PrefKeys.NETWORK_MODE_UNLOCK, false);
-        if (!healPerf && !mountCcf) {
+        final int gamma = prefs.getInt(PrefKeys.CAMERA_GAMMA_SCALE, ChromatixGamma.DEFAULT_PERCENT);
+        final int asf = prefs.getInt(PrefKeys.CAMERA_ASF_SCALE, ChromatixGamma.DEFAULT_PERCENT);
+        final boolean anrOff = prefs.getBoolean(PrefKeys.CAMERA_ANR_OFF, false);
+        final boolean tfOff = prefs.getBoolean(PrefKeys.CAMERA_TF_OFF, false);
+        final int anrScale = prefs.getInt(PrefKeys.CAMERA_ANR_SCALE, ChromatixGamma.DEFAULT_PERCENT);
+        final boolean chromatix = gamma != ChromatixGamma.DEFAULT_PERCENT
+                || asf != ChromatixGamma.DEFAULT_PERCENT || anrOff || tfOff
+                || anrScale != ChromatixGamma.DEFAULT_PERCENT;
+        if (!healPerf && !mountCcf && !chromatix) {
             return;
         }
         final PendingResult pending = goAsync();
@@ -34,6 +42,12 @@ public class SoftRebootBootReceiver extends BroadcastReceiver {
                 }
                 if (mountCcf && new File(CcFeatureUnlock.PATCH_FILE).exists()) {
                     CcFeatureUnlock.ensureMounted();
+                }
+                if (chromatix) {
+                    // Bind mount does not survive reboot; reapply and restart
+                    // the camera provider so the HAL reads the patched blob.
+                    ChromatixGamma.apply(context.getApplicationContext(),
+                            gamma, asf, anrOff, tfOff, anrScale);
                 }
             } finally {
                 pending.finish();

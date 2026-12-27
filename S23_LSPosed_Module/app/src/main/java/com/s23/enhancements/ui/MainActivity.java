@@ -192,6 +192,9 @@ public class MainActivity extends AppCompatActivity {
     public static final String KEY_CAMERA_PROP_AI_STRENGTH_ZERO = PrefKeys.CAMERA_PROP_AI_STRENGTH_ZERO;
     public static final String KEY_CAMERA_GAMMA_SCALE = PrefKeys.CAMERA_GAMMA_SCALE;
     public static final String KEY_CAMERA_ASF_SCALE = PrefKeys.CAMERA_ASF_SCALE;
+    public static final String KEY_CAMERA_ANR_OFF = PrefKeys.CAMERA_ANR_OFF;
+    public static final String KEY_CAMERA_TF_OFF = PrefKeys.CAMERA_TF_OFF;
+    public static final String KEY_CAMERA_ANR_SCALE = PrefKeys.CAMERA_ANR_SCALE;
     private static final String[] CAMERA_PROP_KEYS = {
             KEY_CAMERA_PROP_AI_DENOISER_BYPASS, KEY_CAMERA_PROP_ATC_BYPASS,
             KEY_CAMERA_PROP_DATC_BYPASS, KEY_CAMERA_PROP_TONE_BYPASS,
@@ -423,6 +426,7 @@ public class MainActivity extends AppCompatActivity {
             KEY_CAMERA_PROP_DATC_BYPASS, KEY_CAMERA_PROP_TONE_BYPASS,
             KEY_CAMERA_PROP_LOCALTM_AI_OFF, KEY_CAMERA_PROP_PERSONAL_AIS_OFF,
             KEY_CAMERA_PROP_AI_STRENGTH_ZERO,
+            KEY_CAMERA_ANR_OFF, KEY_CAMERA_TF_OFF,
             KEY_MYFILES_CLOUD_SUMMARY,
             KEY_NOTI_HIGHLIGHTS_SUMMARY, KEY_NOTI_PRIORITY,
             KEY_DISPLAY_OUTDOOR, KEY_DISPLAY_SCREEN_MODE, KEY_DISPLAY_SCREEN_TIMEOUT,
@@ -487,7 +491,7 @@ public class MainActivity extends AppCompatActivity {
             KEY_CAMERA_COLOR_CONTRAST, KEY_CAMERA_COLOR_SATURATION,
             KEY_CAMERA_COLOR_HIGHLIGHT, KEY_CAMERA_COLOR_SHADOWS,
             KEY_CAMERA_COLOR_TEMPERATURE, KEY_CAMERA_COLOR_TINT, KEY_CAMERA_COLOR_GRAIN,
-            KEY_CAMERA_GAMMA_SCALE, KEY_CAMERA_ASF_SCALE
+            KEY_CAMERA_GAMMA_SCALE, KEY_CAMERA_ASF_SCALE, KEY_CAMERA_ANR_SCALE
     };
 
     /** Companion-app-only integer preferences. Exportable, never mirrored to Settings.Global. */
@@ -607,10 +611,14 @@ public class MainActivity extends AppCompatActivity {
         // open if either slider is non-stock. This restarts the provider.
         int gammaScale = startupPrefs.getInt(KEY_CAMERA_GAMMA_SCALE, ChromatixGamma.DEFAULT_PERCENT);
         int asfScale = startupPrefs.getInt(KEY_CAMERA_ASF_SCALE, ChromatixGamma.DEFAULT_PERCENT);
+        boolean anrOff = startupPrefs.getBoolean(KEY_CAMERA_ANR_OFF, false);
+        boolean tfOff = startupPrefs.getBoolean(KEY_CAMERA_TF_OFF, false);
+        int anrScale = startupPrefs.getInt(KEY_CAMERA_ANR_SCALE, ChromatixGamma.DEFAULT_PERCENT);
         if (gammaScale != ChromatixGamma.DEFAULT_PERCENT
-                || asfScale != ChromatixGamma.DEFAULT_PERCENT) {
+                || asfScale != ChromatixGamma.DEFAULT_PERCENT || anrOff || tfOff
+                || anrScale != ChromatixGamma.DEFAULT_PERCENT) {
             Context app = getApplicationContext();
-            sRootExecutor.execute(() -> ChromatixGamma.apply(app, gammaScale, asfScale));
+            sRootExecutor.execute(() -> ChromatixGamma.apply(app, gammaScale, asfScale, anrOff, tfOff, anrScale));
         }
 
         Toolbar toolbar = findViewById(R.id.toolbar);
@@ -2027,7 +2035,7 @@ public class MainActivity extends AppCompatActivity {
             return CameraImageTuning.DEFAULT_PERCENT;
         }
         if (KEY_CAMERA_COLOR_INTENSITY.equals(key)) return CameraImageTuning.DEFAULT_INTENSITY;
-        if (KEY_CAMERA_GAMMA_SCALE.equals(key) || KEY_CAMERA_ASF_SCALE.equals(key)) return ChromatixGamma.DEFAULT_PERCENT;
+        if (KEY_CAMERA_GAMMA_SCALE.equals(key) || KEY_CAMERA_ASF_SCALE.equals(key) || KEY_CAMERA_ANR_SCALE.equals(key)) return ChromatixGamma.DEFAULT_PERCENT;
         return 0;
     }
 
@@ -3674,13 +3682,27 @@ public class MainActivity extends AppCompatActivity {
                     ChromatixGamma.DEFAULT_PERCENT,
                     v -> getString(R.string.camera_tuning_percent, v),
                     v -> applyCameraChromatix());
+            java.util.function.Consumer<Boolean> applyChromatix = checked -> applyCameraChromatix();
+            switchPref(cat, ctx, KEY_CAMERA_ANR_OFF, R.string.title_camera_anr_off,
+                    R.string.desc_camera_anr_off, false, applyChromatix);
+            addCameraTuningSlider(cat, ctx, KEY_CAMERA_ANR_SCALE,
+                    R.string.title_camera_anr_scale, R.string.desc_camera_anr_scale,
+                    ChromatixGamma.ANR_MIN_PERCENT, ChromatixGamma.ANR_MAX_PERCENT,
+                    ChromatixGamma.DEFAULT_PERCENT,
+                    v -> getString(R.string.camera_tuning_percent, v),
+                    v -> applyCameraChromatix());
+            switchPref(cat, ctx, KEY_CAMERA_TF_OFF, R.string.title_camera_tf_off,
+                    R.string.desc_camera_tf_off, false, applyChromatix);
         }
 
         private void applyCameraChromatix() {
             Context app = requireContext().getApplicationContext();
             int gamma = prefs().getInt(KEY_CAMERA_GAMMA_SCALE, ChromatixGamma.DEFAULT_PERCENT);
             int asf = prefs().getInt(KEY_CAMERA_ASF_SCALE, ChromatixGamma.DEFAULT_PERCENT);
-            sRootExecutor.execute(() -> ChromatixGamma.apply(app, gamma, asf));
+            boolean anrOff = prefs().getBoolean(KEY_CAMERA_ANR_OFF, false);
+            boolean tfOff = prefs().getBoolean(KEY_CAMERA_TF_OFF, false);
+            int anrScale = prefs().getInt(KEY_CAMERA_ANR_SCALE, ChromatixGamma.DEFAULT_PERCENT);
+            sRootExecutor.execute(() -> ChromatixGamma.apply(app, gamma, asf, anrOff, tfOff, anrScale));
             toast(getString(R.string.toast_camera_gamma_applying));
         }
 

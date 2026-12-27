@@ -377,3 +377,13 @@ Stejné podmínky jako §13 (Photo 1x 12 MP, statická scéna, warm-up + měřen
 ### Stav
 - Telefon stock: gamma 100%, ASF 100%, no mount, stock SHA-256
   91dee531...67240, override absent, Camera foreground. Nic necommitováno.
+
+## 16. Fáze 6 - ANR/TF toggles, boot reapply, ANR denoise slider (2026-12-27)
+
+- Commit fází 1-5: `2c0083e feat(camera): image tuning, vendor props, Chromatix gamma/ASF sliders` (11 souborů). Untracked `docs/` (cizí OTA plán) záměrně necommitnut.
+- ANR/TF off toggles: nulují operativní první poloviny (ANR 51..1093, TF 51..709) ve všech unikátních regionech, kombinují se s gamma/ASF do jednoho blobu; restore jen když vše stock. UI ověřeno: ANR off capture 5,42 MB, TF off 1,50 MB (stock ~3,3-4 MB dle scény). Java nuluje přesnou nulou, Python generátor nechával denormální rezidua v packed-int polích (107 B rozdíl), Java blob je čistší.
+- Boot reapply: rozšířen existující `SoftRebootBootReceiver` (BOOT_COMPLETED už registrovaný). Ověřeno simulovaným broadcastem jako root: po umountu receiver znovu namountoval TF-off blob (hash `5bb9bdf1...`). Skutečný reboot netestován.
+- Threshold dekódování: ANR region = 2 sub-bloky po 534 floatech (51..584, 585..1093), TF podobně. Operativní pole jsou celočíselné prahy/váhy; hlavička (51..114) a 1.0 gain pole se škálovat nesmí (celá první polovina: nemonotónní, TF x2 rozbilo capture).
+- Škálování jen celočíselných polí 2..4096 v ANR 115..464 + 649..998: monotónní (50 % 5,54 MB, stock 3,34 MB, 200 % 3,14 MB). TF ekvivalent (134..312 + 395..654): 50 % ~stock 3,41 MB, 200 % rozbilo capture (Kamera v popředí, žádná fotka; po restore capture zase fungoval). TF slider se proto nedělá, zůstává toggle.
+- ANR denoise slider 25-200 % (`pref_camera_anr_scale`) implementován vč. boot/open reapply; UI ověřeno na 25 %: capture 5,69 MB, hash `bcbb800e...`, reset na 100 % vrátil stock hash bez mountu.
+- Finální stav: všechny Chromatix pref stock (gamma/ASF/ANR 100 %, toggles off), žádný mount, stock SHA-256 `91dee531...67240`, Kamera funkční. Netestováno: kombinace všeho najednou, skutečný reboot, jiné režimy než 12 MP Photo.

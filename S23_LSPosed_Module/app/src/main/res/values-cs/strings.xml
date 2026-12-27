@@ -109,9 +109,15 @@
     <string name="desc_camera_prop_experimental">Experimentální root property; v denním režimu Foto bez měřitelného efektu, může hrát roli za šera. Přepnutí restartuje camera provider a zavře Fotoaparát.</string>
     <string name="toast_camera_prop_applying">Aplikuji camera properties, restartuji camera provider…</string>
     <string name="title_camera_gamma_scale">Škálování gamma LUT (Chromatix)</string>
-    <string name="desc_camera_gamma_scale" formatted="false">Škáluje RGB LUT gamma15 hlavního fotoaparátu v Chromatix tuning blobu přes root bind mount (změřeno: 50% silně ztmaví). 100% vrátí stock. Uložení restartuje camera provider a zavře Fotoaparát; nepřežije reboot.</string>
+    <string name="desc_camera_gamma_scale" formatted="false">Škáluje RGB LUT gamma15 hlavního fotoaparátu v Chromatix tuning blobu přes root bind mount (změřeno: 50% silně ztmaví). 100% vrátí stock. Uložení restartuje camera provider a zavře Fotoaparát; znovu se aplikuje po bootu a při otevření aplikace.</string>
     <string name="title_camera_asf_scale">Škálování doostření (Chromatix ASF)</string>
-    <string name="desc_camera_asf_scale" formatted="false">Škáluje strength skaláry ASF35 hlavní kamery přes root bind-mount Chromatix tuning blobu (změřeno: 0% silně snižuje entropii doostření, 200% ji zvyšuje). 100% je stock. Uložení restartuje camera provider a zavře Fotoaparát; znovu se aplikuje při otevření této aplikace, ne při bootu.</string>
+    <string name="desc_camera_asf_scale" formatted="false">Škáluje strength skaláry ASF35 hlavní kamery přes root bind-mount Chromatix tuning blobu (změřeno: 0% silně snižuje entropii doostření, 200% ji zvyšuje). 100% je stock. Uložení restartuje camera provider a zavře Fotoaparát; znovu se aplikuje po bootu a při otevření aplikace.</string>
+    <string name="title_camera_anr_off">Vypnout ANR denoise (Chromatix)</string>
+    <string name="desc_camera_anr_off">Vynuluje operativní první polovinu každé ANR14 region v Chromatix tuning blobu přes root bind-mount (změřeno: JPEG 5,09 MB vs. stock ~4 MB, méně odšumění). Přepnutí restartuje camera provider a zavře Fotoaparát; znovu se aplikuje při bootu a otevření aplikace. Netestováno mimo 12 MP Photo.</string>
+    <string name="title_camera_tf_off">Vypnout TF temporální filtr (Chromatix)</string>
+    <string name="desc_camera_tf_off">Vynuluje operativní první polovinu každé TF22 region v Chromatix tuning blobu přes root bind-mount (změřeno: JPEG 1,67 MB vs. stock ~4 MB, hladší výstup). Přepnutí restartuje camera provider a zavře Fotoaparát; znovu se aplikuje při bootu a otevření aplikace. Netestováno mimo 12 MP Photo.</string>
+    <string name="title_camera_anr_scale">Síla denoise (Chromatix ANR)</string>
+    <string name="desc_camera_anr_scale" formatted="false">Škáluje prahové/váhové hodnoty ANR14 přes root bind mount (naměřeno JPEG: 50 % 5,54 MB, stock 3,34 MB, 200 % 3,14 MB; nižší = méně denoise, víc zrna). 100 % je stock. Uložení restartuje camera provider a zavře Kameru; znovu se aplikuje po bootu a při otevření aplikace. Netestováno mimo 12 MP Photo.</string>
     <string name="toast_camera_gamma_applying">Aplikuji škálování gamma LUT, restartuji camera provider…</string>
     <string name="desc_camera_color_tune">Samsung filtr COLOR_TUNE. Platí jen bez vybraného stock filtru nebo ručního ladění barev v Pro režimu.</string>
     <string name="sec_ai_summaries">Shrnutí</string>

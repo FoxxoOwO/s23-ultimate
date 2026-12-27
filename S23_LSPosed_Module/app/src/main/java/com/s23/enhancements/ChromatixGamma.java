@@ -42,6 +42,20 @@ public final class ChromatixGamma {
     public static final int MAX_PERCENT = 150;
     public static final int ASF_MIN_PERCENT = 0;
     public static final int ASF_MAX_PERCENT = 200;
+    private static final int ANR_REGION_SIZE = 8544;
+    private static final int TF_REGION_SIZE = 5472;
+    // First halves are operative in 12 MP Photo (zeroing: ANR 5.09 MB,
+    // TF 1.67 MB vs stock ~4 MB); second halves were inert.
+    private static final int ANR_ZERO_START = 51;
+    private static final int ANR_ZERO_END = 1093;
+    private static final int TF_ZERO_START = 51;
+    private static final int TF_ZERO_END = 709;
+    public static final int ANR_MIN_PERCENT = 25;
+    public static final int ANR_MAX_PERCENT = 200;
+    // Integer threshold/weight fields only (2..4096), header and 1.0 gain
+    // arrays excluded; scaling measured monotonic (50%: 5.54 MB, stock
+    // 3.34 MB, 200%: 3.14 MB). TF equivalent broke capture at 200%.
+    private static final int[][] ANR_THRESH_RANGES = {{115, 464}, {649, 998}};
 
     static String lastReject;
 
@@ -60,6 +74,11 @@ public final class ChromatixGamma {
     }
 
     static byte[] patch(byte[] stock, int percent, int asfPercent) {
+        return patch(stock, percent, asfPercent, false, false, DEFAULT_PERCENT);
+    }
+
+    static byte[] patch(byte[] stock, int percent, int asfPercent,
+                        boolean anrOff, boolean tfOff, int anrPercent) {
         if (stock == null || stock.length < DATA_BASE + 4) return reject("length");
         ByteBuffer buf = ByteBuffer.wrap(stock).order(ByteOrder.LITTLE_ENDIAN);
         String magic = new String(stock, 0, 20, StandardCharsets.US_ASCII);
@@ -106,10 +125,47 @@ public final class ChromatixGamma {
                 }
             }
         }
+        if (!anrOff && anrPercent != DEFAULT_PERCENT
+                && !scaleAnrThresholds(stock, out, ob, anrPercent / 100f)) return null;
+        if (anrOff && !zeroRange(stock, out, ob, "anr14", ANR_REGION_SIZE,
+                ANR_ZERO_START, ANR_ZERO_END)) return null;
+        if (tfOff && !zeroRange(stock, out, ob, "tf22", TF_REGION_SIZE,
+                TF_ZERO_START, TF_ZERO_END)) return null;
         CRC32 outCrc = new CRC32();
         outCrc.update(out, 0, out.length - 4);
         ob.putInt(out.length - 4, (int) outCrc.getValue());
         return out;
+    }
+
+    private static boolean scaleAnrThresholds(byte[] stock, byte[] out,
+                                              ByteBuffer ob, float factor) {
+        Set<Integer> offsets = moduleOffsets(stock, "anr14", ANR_REGION_SIZE);
+        if (offsets.isEmpty()) { reject("no anr14 offsets"); return false; }
+        ByteBuffer buf = ByteBuffer.wrap(stock).order(ByteOrder.LITTLE_ENDIAN);
+        for (int offset : offsets) {
+            for (int[] range : ANR_THRESH_RANGES) {
+                for (int i = range[0]; i <= range[1]; i++) {
+                    int pos = DATA_BASE + offset + i * 4;
+                    if (pos + 4 > out.length - 4) { reject("anr bounds " + offset); return false; }
+                    float v = buf.getFloat(pos);
+                    if (v == (int) v && v >= 2f && v <= 4096f) ob.putFloat(pos, v * factor);
+                }
+            }
+        }
+        return true;
+    }
+
+    private static boolean zeroRange(byte[] stock, byte[] out, ByteBuffer ob,
+                                     String module, int regionSize, int start, int end) {
+        Set<Integer> offsets = moduleOffsets(stock, module, regionSize);
+        if (offsets.isEmpty()) { reject("no " + module + " offsets"); return false; }
+        for (int offset : offsets) {
+            int pos = DATA_BASE + offset + start * 4;
+            int len = (end - start + 1) * 4;
+            if (pos + len > out.length - 4) { reject(module + " bounds " + offset); return false; }
+            for (int i = 0; i < len; i += 4) ob.putFloat(pos + i, 0f);
+        }
+        return true;
     }
 
     /**
@@ -175,10 +231,17 @@ public final class ChromatixGamma {
     }
 
     public static boolean apply(Context context, int percent, int asfPercent) {
+        return apply(context, percent, asfPercent, false, false, DEFAULT_PERCENT);
+    }
+
+    public static boolean apply(Context context, int percent, int asfPercent,
+                                boolean anrOff, boolean tfOff, int anrPercent) {
         try {
             int clamped = Math.max(MIN_PERCENT, Math.min(MAX_PERCENT, percent));
             int asfClamped = Math.max(ASF_MIN_PERCENT, Math.min(ASF_MAX_PERCENT, asfPercent));
-            if (clamped == DEFAULT_PERCENT && asfClamped == DEFAULT_PERCENT) {
+            int anrClamped = Math.max(ANR_MIN_PERCENT, Math.min(ANR_MAX_PERCENT, anrPercent));
+            if (clamped == DEFAULT_PERCENT && asfClamped == DEFAULT_PERCENT && !anrOff && !tfOff
+                    && anrClamped == DEFAULT_PERCENT) {
                 int rc = ShellExec.runSuM(buildRestoreScript(), ShellExec.DEFAULT_TIMEOUT_MS);
                 Log.i(TAG, "Gamma restore rc=" + rc);
                 return rc == 0;
@@ -199,7 +262,7 @@ public final class ChromatixGamma {
                 return false;
             }
             byte[] stock = Files.readAllBytes(stockCopy.toPath());
-            byte[] patched = patch(stock, clamped, asfClamped);
+            byte[] patched = patch(stock, clamped, asfClamped, anrOff, tfOff, anrClamped);
             if (patched == null) {
                 Log.w(TAG, "Gamma patch rejected blob layout: " + lastReject);
                 return false;
@@ -210,7 +273,8 @@ public final class ChromatixGamma {
             }
             int rc = ShellExec.runSuM(buildApplyScript(copy.getAbsolutePath()),
                     ShellExec.DEFAULT_TIMEOUT_MS);
-            Log.i(TAG, "Gamma apply percent=" + clamped + " rc=" + rc);
+            Log.i(TAG, "Chromatix apply gamma=" + clamped + " asf=" + asfClamped
+                    + " anrOff=" + anrOff + " tfOff=" + tfOff + " anr=" + anrClamped + " rc=" + rc);
             return rc == 0;
         } catch (Throwable t) {
             Log.w(TAG, "Gamma apply failed: " + t.getMessage());

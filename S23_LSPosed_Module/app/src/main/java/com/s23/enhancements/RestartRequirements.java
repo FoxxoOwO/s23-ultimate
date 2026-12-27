@@ -159,7 +159,8 @@ public final class RestartRequirements {
                 PrefKeys.CAMERA_PROP_AI_STRENGTH_ZERO,
                 // Gamma LUT scale: applied via root bind mount on save, which
                 // restarts the camera provider itself.
-                PrefKeys.CAMERA_GAMMA_SCALE, PrefKeys.CAMERA_ASF_SCALE);
+                PrefKeys.CAMERA_GAMMA_SCALE, PrefKeys.CAMERA_ASF_SCALE,
+            PrefKeys.CAMERA_ANR_OFF, PrefKeys.CAMERA_TF_OFF, PrefKeys.CAMERA_ANR_SCALE);
 
         // Process-start reads.
         appsFor(camera,

@@ -111,9 +111,15 @@
     <string name="desc_camera_prop_experimental">Experimental root property; no measurable effect in daylight Photo mode, may matter in low light. Toggling restarts the camera provider and closes Camera.</string>
     <string name="toast_camera_prop_applying">Applying camera properties, restarting camera provider…</string>
     <string name="title_camera_gamma_scale">Gamma LUT scale (Chromatix)</string>
-    <string name="desc_camera_gamma_scale" formatted="false">Scales the main camera gamma15 RGB LUTs in the Chromatix tuning blob via root bind mount (measured: 50% darkens strongly). 100% restores stock. Saving restarts the camera provider and closes Camera; does not survive reboot.</string>
+    <string name="desc_camera_gamma_scale" formatted="false">Scales the main camera gamma15 RGB LUTs in the Chromatix tuning blob via root bind mount (measured: 50% darkens strongly). 100% restores stock. Saving restarts the camera provider and closes Camera; reapplied at boot and when this app opens.</string>
     <string name="title_camera_asf_scale">Sharpening scale (Chromatix ASF)</string>
-    <string name="desc_camera_asf_scale" formatted="false">Scales the main camera ASF35 strength scalars via a root bind mount of the Chromatix tuning blob (measured: 0% strongly reduces sharpening entropy, 200% increases it). 100% is stock. Saving restarts the camera provider and closes Camera; reapplied when this app opens, not at boot.</string>
+    <string name="desc_camera_asf_scale" formatted="false">Scales the main camera ASF35 strength scalars via a root bind mount of the Chromatix tuning blob (measured: 0% strongly reduces sharpening entropy, 200% increases it). 100% is stock. Saving restarts the camera provider and closes Camera; reapplied at boot and when this app opens.</string>
+    <string name="title_camera_anr_off">Disable ANR denoise (Chromatix)</string>
+    <string name="desc_camera_anr_off">Zeroes the operative first half of every ANR14 region in the Chromatix tuning blob via root bind mount (measured: JPEG 5.09 MB vs stock ~4 MB, less denoising). Toggling restarts the camera provider and closes Camera; reapplied at boot and when this app opens. Untested outside 12 MP Photo.</string>
+    <string name="title_camera_tf_off">Disable TF temporal filter (Chromatix)</string>
+    <string name="desc_camera_tf_off">Zeroes the operative first half of every TF22 region in the Chromatix tuning blob via root bind mount (measured: JPEG 1.67 MB vs stock ~4 MB, smoother output). Toggling restarts the camera provider and closes Camera; reapplied at boot and when this app opens. Untested outside 12 MP Photo.</string>
+    <string name="title_camera_anr_scale">Denoise strength (Chromatix ANR)</string>
+    <string name="desc_camera_anr_scale" formatted="false">Scales ANR14 threshold/weight fields via root bind mount (measured JPEG: 50% 5.54 MB, stock 3.34 MB, 200% 3.14 MB; lower = less denoising, more grain). 100% is stock. Saving restarts the camera provider and closes Camera; reapplied at boot and when this app opens. Untested outside 12 MP Photo.</string>
     <string name="toast_camera_gamma_applying">Applying gamma LUT scale, restarting camera provider…</string>
     <string name="desc_camera_color_tune">Samsung COLOR_TUNE filter. Applies only when no stock filter or Pro manual colour tune is selected.</string>
     <string name="sec_ai_summaries">Summaries</string>
