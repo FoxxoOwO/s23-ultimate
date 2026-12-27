@@ -62,7 +62,60 @@
     <string name="sub_camera_video">Video &amp; lenses</string>
     <string name="sub_camera_video_sum">Log profile, 4K60 lenses, 4K120, 24 fps, zoom rocker and flash</string>
     <string name="sub_camera_photo">Photo &amp; processing</string>
-    <string name="sub_camera_photo_sum" formatted="false">100% JPEG quality, shutter sound mute and post-processing</string>
+    <string name="sub_camera_photo_sum" formatted="false">100% JPEG quality, shutter sound mute, post-processing and image tuning</string>
+    <string name="title_camera_image_tuning">Image tuning (Phase 1)</string>
+    <string name="desc_camera_image_tuning">Master switch for sharpening, denoise, tone and colour controls below. Stock defaults change nothing.</string>
+    <string name="camera_tuning_stock">Stock</string>
+    <string name="camera_tuning_off">Off</string>
+    <string name="camera_tuning_on">On</string>
+    <string name="camera_tuning_custom">Custom strength</string>
+    <string name="camera_tuning_percent">%1$d%%</string>
+    <string name="camera_tuning_signed">%1$+d</string>
+    <string name="camera_tuning_value">%1$d</string>
+    <string name="title_camera_sharpness_mode">Sharpening</string>
+    <string name="desc_camera_sharpness_mode">Discrete ASF levels: off, 10%%, 55%%, 100%% or 130%%. Custom uses the Qualcomm strength tag (experimental).</string>
+    <string name="title_camera_sharpness_strength">Custom sharpening strength</string>
+    <string name="desc_camera_sharpness_strength">Only for Custom sharpening. 100%% is neutral; forwarding by UniHAL still needs A/B proof.</string>
+    <string name="title_camera_noise_reduction">Noise reduction mode</string>
+    <string name="desc_camera_noise_reduction">Android noise-reduction mode for still captures.</string>
+    <string name="camera_nr_minimal">Minimal</string>
+    <string name="camera_nr_fast">Fast</string>
+    <string name="camera_nr_high_quality">High quality</string>
+    <string name="camera_nr_zsl">ZSL</string>
+    <string name="title_camera_ai_denoiser">AI denoiser</string>
+    <string name="desc_camera_ai_denoiser">Samsung enableAIDenoiser tag for still captures.</string>
+    <string name="title_camera_ltm_dynamic">LTM dynamic contrast</string>
+    <string name="desc_camera_ltm_dynamic">Qualcomm LTM strength. 100%% leaves the tag unset; forwarding needs A/B proof.</string>
+    <string name="title_camera_ltm_dark">LTM dark boost</string>
+    <string name="desc_camera_ltm_dark">Qualcomm LTM dark-boost strength. 100%% leaves the tag unset.</string>
+    <string name="title_camera_ltm_bright">LTM bright suppression</string>
+    <string name="desc_camera_ltm_bright">Qualcomm LTM bright-suppress strength. 100%% leaves the tag unset.</string>
+    <string name="title_camera_color_intensity">Colour-tune intensity</string>
+    <string name="desc_camera_color_intensity">Overall strength of the colour sliders below.</string>
+    <string name="title_camera_color_contrast">Contrast</string>
+    <string name="title_camera_color_saturation">Saturation</string>
+    <string name="title_camera_color_highlight">Highlights</string>
+    <string name="title_camera_color_shadows">Shadows</string>
+    <string name="title_camera_color_temperature">Temperature</string>
+    <string name="title_camera_color_tint">Tint</string>
+    <string name="title_camera_color_grain">Grain</string>
+    <string name="title_camera_prop_atc">Bypass ATC tone curve</string>
+    <string name="desc_camera_prop_atc">Root property; flattens Samsung adaptive tone curve slightly (measured). Toggling restarts the camera provider and closes Camera.</string>
+    <string name="title_camera_prop_tone">Bypass Tone module</string>
+    <string name="desc_camera_prop_tone">Root property; flattens Samsung tone processing slightly (measured). Toggling restarts the camera provider and closes Camera.</string>
+    <string name="title_camera_prop_ai_denoiser">Bypass AI denoiser</string>
+    <string name="title_camera_prop_datc">Bypass DATC</string>
+    <string name="title_camera_prop_localtm_ai">LocalTM AI off</string>
+    <string name="title_camera_prop_personal">Personal AIS off</string>
+    <string name="title_camera_prop_ai_strength">AI strength = 0</string>
+    <string name="desc_camera_prop_experimental">Experimental root property; no measurable effect in daylight Photo mode, may matter in low light. Toggling restarts the camera provider and closes Camera.</string>
+    <string name="toast_camera_prop_applying">Applying camera properties, restarting camera provider…</string>
+    <string name="title_camera_gamma_scale">Gamma LUT scale (Chromatix)</string>
+    <string name="desc_camera_gamma_scale" formatted="false">Scales the main camera gamma15 RGB LUTs in the Chromatix tuning blob via root bind mount (measured: 50% darkens strongly). 100% restores stock. Saving restarts the camera provider and closes Camera; does not survive reboot.</string>
+    <string name="title_camera_asf_scale">Sharpening scale (Chromatix ASF)</string>
+    <string name="desc_camera_asf_scale" formatted="false">Scales the main camera ASF35 strength scalars via a root bind mount of the Chromatix tuning blob (measured: 0% strongly reduces sharpening entropy, 200% increases it). 100% is stock. Saving restarts the camera provider and closes Camera; reapplied when this app opens, not at boot.</string>
+    <string name="toast_camera_gamma_applying">Applying gamma LUT scale, restarting camera provider…</string>
+    <string name="desc_camera_color_tune">Samsung COLOR_TUNE filter. Applies only when no stock filter or Pro manual colour tune is selected.</string>
     <string name="sec_ai_summaries">Summaries</string>
     <string name="sec_battery_status">Battery status</string>
     <string name="sub_system_connectivity">Calls, Wi-Fi &amp; CSC</string>

@@ -60,7 +60,60 @@
     <string name="sub_camera_video">Video a objektivy</string>
     <string name="sub_camera_video_sum">Log profil, objektivy ve 4K60, 4K120, 24 fps, zoom a blesk</string>
     <string name="sub_camera_photo">Fotky a zpracování</string>
-    <string name="sub_camera_photo_sum" formatted="false">100% kvalita JPEG, zvuk závěrky a post-processing</string>
+    <string name="sub_camera_photo_sum" formatted="false">100% kvalita JPEG, zvuk závěrky, post-processing a ladění obrazu</string>
+    <string name="title_camera_image_tuning">Ladění obrazu (1. fáze)</string>
+    <string name="desc_camera_image_tuning">Hlavní přepínač pro ostření, odšumění, tón a barvy níže. Výchozí stock hodnoty nic nemění.</string>
+    <string name="camera_tuning_stock">Stock</string>
+    <string name="camera_tuning_off">Vypnuto</string>
+    <string name="camera_tuning_on">Zapnuto</string>
+    <string name="camera_tuning_custom">Vlastní síla</string>
+    <string name="camera_tuning_percent">%1$d%%</string>
+    <string name="camera_tuning_signed">%1$+d</string>
+    <string name="camera_tuning_value">%1$d</string>
+    <string name="title_camera_sharpness_mode">Doostření</string>
+    <string name="desc_camera_sharpness_mode">Diskrétní ASF úrovně: vypnuto, 10%%, 55%%, 100%% nebo 130%%. Vlastní používá Qualcomm strength tag (experimentální).</string>
+    <string name="title_camera_sharpness_strength">Vlastní síla doostření</string>
+    <string name="desc_camera_sharpness_strength">Pouze pro vlastní doostření. 100%% je neutrální; forwarding přes UniHAL je třeba ověřit A/B testem.</string>
+    <string name="title_camera_noise_reduction">Režim redukce šumu</string>
+    <string name="desc_camera_noise_reduction">Android režim redukce šumu pro snímky.</string>
+    <string name="camera_nr_minimal">Minimální</string>
+    <string name="camera_nr_fast">Rychlý</string>
+    <string name="camera_nr_high_quality">Vysoká kvalita</string>
+    <string name="camera_nr_zsl">ZSL</string>
+    <string name="title_camera_ai_denoiser">AI odšumění</string>
+    <string name="desc_camera_ai_denoiser">Samsung tag enableAIDenoiser pro snímky.</string>
+    <string name="title_camera_ltm_dynamic">LTM dynamický kontrast</string>
+    <string name="desc_camera_ltm_dynamic">Síla Qualcomm LTM. 100%% tag nenastavuje; forwarding je třeba ověřit A/B testem.</string>
+    <string name="title_camera_ltm_dark">LTM zesílení stínů</string>
+    <string name="desc_camera_ltm_dark">Síla Qualcomm LTM dark boost. 100%% tag nenastavuje.</string>
+    <string name="title_camera_ltm_bright">LTM potlačení jasů</string>
+    <string name="desc_camera_ltm_bright">Síla Qualcomm LTM bright suppress. 100%% tag nenastavuje.</string>
+    <string name="title_camera_color_intensity">Intenzita ladění barev</string>
+    <string name="desc_camera_color_intensity">Celková síla barevných posuvníků níže.</string>
+    <string name="title_camera_color_contrast">Kontrast</string>
+    <string name="title_camera_color_saturation">Sytost</string>
+    <string name="title_camera_color_highlight">Světla</string>
+    <string name="title_camera_color_shadows">Stíny</string>
+    <string name="title_camera_color_temperature">Teplota</string>
+    <string name="title_camera_color_tint">Odstín</string>
+    <string name="title_camera_color_grain">Zrno</string>
+    <string name="title_camera_prop_atc">Bypass ATC tónové křivky</string>
+    <string name="desc_camera_prop_atc">Root property; mírně zploští adaptivní tónovou křivku Samsungu (změřeno). Přepnutí restartuje camera provider a zavře Fotoaparát.</string>
+    <string name="title_camera_prop_tone">Bypass Tone modulu</string>
+    <string name="desc_camera_prop_tone">Root property; mírně zploští tónové zpracování Samsungu (změřeno). Přepnutí restartuje camera provider a zavře Fotoaparát.</string>
+    <string name="title_camera_prop_ai_denoiser">Bypass AI odšumovače</string>
+    <string name="title_camera_prop_datc">Bypass DATC</string>
+    <string name="title_camera_prop_localtm_ai">LocalTM AI vypnout</string>
+    <string name="title_camera_prop_personal">Personal AIS vypnout</string>
+    <string name="title_camera_prop_ai_strength">AI strength = 0</string>
+    <string name="desc_camera_prop_experimental">Experimentální root property; v denním režimu Foto bez měřitelného efektu, může hrát roli za šera. Přepnutí restartuje camera provider a zavře Fotoaparát.</string>
+    <string name="toast_camera_prop_applying">Aplikuji camera properties, restartuji camera provider…</string>
+    <string name="title_camera_gamma_scale">Škálování gamma LUT (Chromatix)</string>
+    <string name="desc_camera_gamma_scale" formatted="false">Škáluje RGB LUT gamma15 hlavního fotoaparátu v Chromatix tuning blobu přes root bind mount (změřeno: 50% silně ztmaví). 100% vrátí stock. Uložení restartuje camera provider a zavře Fotoaparát; nepřežije reboot.</string>
+    <string name="title_camera_asf_scale">Škálování doostření (Chromatix ASF)</string>
+    <string name="desc_camera_asf_scale" formatted="false">Škáluje strength skaláry ASF35 hlavní kamery přes root bind-mount Chromatix tuning blobu (změřeno: 0% silně snižuje entropii doostření, 200% ji zvyšuje). 100% je stock. Uložení restartuje camera provider a zavře Fotoaparát; znovu se aplikuje při otevření této aplikace, ne při bootu.</string>
+    <string name="toast_camera_gamma_applying">Aplikuji škálování gamma LUT, restartuji camera provider…</string>
+    <string name="desc_camera_color_tune">Samsung filtr COLOR_TUNE. Platí jen bez vybraného stock filtru nebo ručního ladění barev v Pro režimu.</string>
     <string name="sec_ai_summaries">Shrnutí</string>
     <string name="sec_battery_status">Stav baterie</string>
     <string name="sub_system_connectivity">Hovory, Wi-Fi a CSC</string>

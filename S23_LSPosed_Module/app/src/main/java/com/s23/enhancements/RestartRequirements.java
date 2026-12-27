@@ -140,7 +140,26 @@ public final class RestartRequirements {
                 PrefKeys.SYSTEM_SHARE_APK,
                 PrefKeys.SYSTEM_VOLUME_STEPS,
                 PrefKeys.SYSTEM_DISABLE_AUTO_MEMORY_CLEANING,
-                PrefKeys.TELEPHONY_THIRD_PARTY_CALL_LOGS);
+                PrefKeys.TELEPHONY_THIRD_PARTY_CALL_LOGS,
+                // Camera image tuning is read on every CaptureRequest build / setFilterInfo;
+                // the Settings observer invalidates the cached camera prefs.
+                PrefKeys.CAMERA_IMAGE_TUNING, PrefKeys.CAMERA_SHARPNESS_MODE,
+                PrefKeys.CAMERA_SHARPNESS_STRENGTH, PrefKeys.CAMERA_NOISE_REDUCTION_MODE,
+                PrefKeys.CAMERA_AI_DENOISER, PrefKeys.CAMERA_LTM_DYNAMIC_CONTRAST,
+                PrefKeys.CAMERA_LTM_DARK_BOOST, PrefKeys.CAMERA_LTM_BRIGHT_SUPPRESS,
+                PrefKeys.CAMERA_COLOR_INTENSITY, PrefKeys.CAMERA_COLOR_CONTRAST,
+                PrefKeys.CAMERA_COLOR_SATURATION, PrefKeys.CAMERA_COLOR_HIGHLIGHT,
+                PrefKeys.CAMERA_COLOR_SHADOWS, PrefKeys.CAMERA_COLOR_TEMPERATURE,
+                PrefKeys.CAMERA_COLOR_TINT, PrefKeys.CAMERA_COLOR_GRAIN,
+                // Phase 2 vendor properties: applied via root on toggle, which
+                // restarts the camera provider itself.
+                PrefKeys.CAMERA_PROP_AI_DENOISER_BYPASS, PrefKeys.CAMERA_PROP_ATC_BYPASS,
+                PrefKeys.CAMERA_PROP_DATC_BYPASS, PrefKeys.CAMERA_PROP_TONE_BYPASS,
+                PrefKeys.CAMERA_PROP_LOCALTM_AI_OFF, PrefKeys.CAMERA_PROP_PERSONAL_AIS_OFF,
+                PrefKeys.CAMERA_PROP_AI_STRENGTH_ZERO,
+                // Gamma LUT scale: applied via root bind mount on save, which
+                // restarts the camera provider itself.
+                PrefKeys.CAMERA_GAMMA_SCALE, PrefKeys.CAMERA_ASF_SCALE);
 
         // Process-start reads.
         appsFor(camera,

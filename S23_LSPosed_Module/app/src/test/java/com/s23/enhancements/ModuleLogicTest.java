@@ -1942,6 +1942,47 @@ public class ModuleLogicTest {
         assertFalse(dt.packages.contains("com.google.android.gms"));
     }
 
+    @Test
+    public void testCameraImageTuningMappingAndDefaults() {
+        assertFalse(MainActivity.defaultFor(MainActivity.KEY_CAMERA_IMAGE_TUNING));
+        assertEquals(CameraImageTuning.LEAVE_TAG,
+                CameraImageTuning.edgeModes(CameraImageTuning.SHARPNESS_STOCK)[0]);
+        assertEquals(0, CameraImageTuning.edgeModes(CameraImageTuning.SHARPNESS_OFF)[0]);
+        assertEquals(1, CameraImageTuning.edgeModes(CameraImageTuning.SHARPNESS_10)[1]);
+        assertEquals(2, CameraImageTuning.edgeModes(CameraImageTuning.SHARPNESS_55)[1]);
+        assertEquals(0, CameraImageTuning.edgeModes(CameraImageTuning.SHARPNESS_100)[1]);
+        assertEquals(2, CameraImageTuning.edgeModes(CameraImageTuning.SHARPNESS_130)[0]);
+        assertEquals(CameraImageTuning.LEAVE_TAG,
+                CameraImageTuning.edgeModes(CameraImageTuning.SHARPNESS_CUSTOM)[1]);
+        assertEquals(CameraImageTuning.STOCK, CameraImageTuning.normalizeNoiseReductionMode(99));
+        assertEquals(3, CameraImageTuning.normalizeNoiseReductionMode(3));
+        assertEquals(CameraImageTuning.STOCK, CameraImageTuning.normalizeAiDenoiser(2));
+        assertEquals(0, CameraImageTuning.normalizePercent(-5));
+        assertEquals(200, CameraImageTuning.normalizePercent(500));
+        assertEquals(0.5f, CameraImageTuning.percentToFloat(50), 0.0001f);
+        assertFalse(CameraImageTuning.isColorTuneActive(0, 0, 0, 0, 0, 0, 0));
+        assertTrue(CameraImageTuning.isColorTuneActive(0, -1, 0, 0, 0, 0, 0));
+        assertEquals(RestartRequirements.Kind.LIVE,
+                RestartRequirements.forKey(PrefKeys.CAMERA_IMAGE_TUNING).kind);
+    }
+
+    @Test
+    public void testCameraPropTuningScript() {
+        assertFalse(MainActivity.defaultFor(MainActivity.KEY_CAMERA_PROP_ATC_BYPASS));
+        String off = CameraPropTuning.buildScript(new boolean[7], false);
+        assertTrue(off.contains("resetprop -d persist.vendor.camera.camx.atc.bypass"));
+        assertFalse(off.contains("ctl.restart"));
+        boolean[] on = new boolean[7];
+        on[1] = true;
+        on[4] = true;
+        String script = CameraPropTuning.buildScript(on, true);
+        assertTrue(script.contains("setprop persist.vendor.camera.camx.atc.bypass 1"));
+        assertTrue(script.contains("setprop persist.log.tag.CAMERA_LTM_AI_OPMODE 0"));
+        assertTrue(script.contains("setprop ctl.restart sec-camera-provider"));
+        assertEquals(RestartRequirements.Kind.LIVE,
+                RestartRequirements.forKey(PrefKeys.CAMERA_PROP_ATC_BYPASS).kind);
+    }
+
     /** Walks up from the Gradle test working directory to the {@code src/main/java} tree. */
     private static File locateSourceRoot() {
         File dir = new File(System.getProperty("user.dir"));

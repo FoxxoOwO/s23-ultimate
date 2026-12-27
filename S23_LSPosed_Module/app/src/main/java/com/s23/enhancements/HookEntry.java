@@ -108,6 +108,20 @@ public class HookEntry extends XposedModule {
             new CaptureRequest.Key<>("samsung.android.control.dualCameraDisable", Boolean.class);
     private static final CaptureRequest.Key<Long> KEY_SPECIAL_IMAGE_QUALITY_POLICY =
             new CaptureRequest.Key<>("samsung.android.control.specialImageQualityPolicy", Long.class);
+    private static final CaptureRequest.Key<Integer> KEY_SAMSUNG_EDGE_MODE =
+            new CaptureRequest.Key<>("samsung.android.edge.mode", Integer.class);
+    private static final CaptureRequest.Key<Integer> KEY_SHARPNESS_STRENGTH =
+            new CaptureRequest.Key<>("org.codeaurora.qcamera3.sharpness.strength", Integer.class);
+    private static final CaptureRequest.Key<Integer> KEY_SHARPNESS_RANGE =
+            new CaptureRequest.Key<>("org.codeaurora.qcamera3.sharpness.range", Integer.class);
+    private static final CaptureRequest.Key<Integer> KEY_AI_DENOISER =
+            new CaptureRequest.Key<>("samsung.android.control.enableAIDenoiser", Integer.class);
+    private static final CaptureRequest.Key<Float> KEY_LTM_DYNAMIC_CONTRAST =
+            new CaptureRequest.Key<>("org.quic.camera.ltmDynamicContrast.ltmDynamicContrastStrength", Float.class);
+    private static final CaptureRequest.Key<Float> KEY_LTM_DARK_BOOST =
+            new CaptureRequest.Key<>("org.quic.camera.ltmDynamicContrast.ltmDarkBoostStrength", Float.class);
+    private static final CaptureRequest.Key<Float> KEY_LTM_BRIGHT_SUPPRESS =
+            new CaptureRequest.Key<>("org.quic.camera.ltmDynamicContrast.ltmBrightSupressStrength", Float.class);
 
     /** Cached camera toggles (read once per hooked camera process, hot path). */
     private volatile boolean mCamLogVideo = true;
@@ -121,6 +135,25 @@ public class HookEntry extends XposedModule {
     private volatile boolean mCamZoomRocker = false;
     private volatile boolean mCamPro200Mp = false;
     private volatile boolean mCamMotionExtras = false;
+    private volatile boolean mCamImageTuning = false;
+    private volatile int mCamSharpnessMode = CameraImageTuning.SHARPNESS_STOCK;
+    private volatile int mCamSharpnessStrength = CameraImageTuning.DEFAULT_PERCENT;
+    private volatile int mCamNoiseReductionMode = CameraImageTuning.STOCK;
+    private volatile int mCamAiDenoiser = CameraImageTuning.STOCK;
+    private volatile int mCamLtmDynamic = CameraImageTuning.DEFAULT_PERCENT;
+    private volatile int mCamLtmDark = CameraImageTuning.DEFAULT_PERCENT;
+    private volatile int mCamLtmBright = CameraImageTuning.DEFAULT_PERCENT;
+    private volatile int mCamColorIntensity = CameraImageTuning.DEFAULT_INTENSITY;
+    private volatile int mCamColorContrast;
+    private volatile int mCamColorSaturation;
+    private volatile int mCamColorHighlight;
+    private volatile int mCamColorShadows;
+    private volatile int mCamColorTemperature;
+    private volatile int mCamColorTint;
+    private volatile int mCamColorGrain;
+    private volatile String mLastTuningLogSignature;
+    private final java.util.concurrent.atomic.AtomicInteger mFilterInfoLogCount =
+            new java.util.concurrent.atomic.AtomicInteger();
     private final java.util.concurrent.atomic.AtomicBoolean mPro200MpLogged =
             new java.util.concurrent.atomic.AtomicBoolean(false);
     private final java.util.concurrent.atomic.AtomicBoolean mTelecomCallLogsHooked =
@@ -635,6 +668,7 @@ public class HookEntry extends XposedModule {
                     hookCameraJpeg(cl);
                     hookCameraShutterSound(cl);
                     hookCameraPostProcessing(cl);
+                    hookCameraImageTuning(cl);
                     hookCameraSettingsToggle(cl);
                     LowBatteryLimitHook.installInCamera(this, cl);
                     reportHookStatus("camera", true);
@@ -1172,6 +1206,40 @@ public class HookEntry extends XposedModule {
      * process, so the prefs read at install time always fell back to the defaults. Re-read them
      * once a context is available (the map getters run well after that).
      */
+    private void loadCameraImageTuningPrefs() {
+        mCamImageTuning = isPref(PrefKeys.CAMERA_IMAGE_TUNING, false);
+        mCamSharpnessMode = CameraImageTuning.normalizeSharpnessMode(
+                getIntPref(PrefKeys.CAMERA_SHARPNESS_MODE, CameraImageTuning.SHARPNESS_STOCK));
+        mCamSharpnessStrength = CameraImageTuning.normalizePercent(
+                getIntPref(PrefKeys.CAMERA_SHARPNESS_STRENGTH, CameraImageTuning.DEFAULT_PERCENT));
+        mCamNoiseReductionMode = CameraImageTuning.normalizeNoiseReductionMode(
+                getIntPref(PrefKeys.CAMERA_NOISE_REDUCTION_MODE, CameraImageTuning.STOCK));
+        mCamAiDenoiser = CameraImageTuning.normalizeAiDenoiser(
+                getIntPref(PrefKeys.CAMERA_AI_DENOISER, CameraImageTuning.STOCK));
+        mCamLtmDynamic = CameraImageTuning.normalizePercent(
+                getIntPref(PrefKeys.CAMERA_LTM_DYNAMIC_CONTRAST, CameraImageTuning.DEFAULT_PERCENT));
+        mCamLtmDark = CameraImageTuning.normalizePercent(
+                getIntPref(PrefKeys.CAMERA_LTM_DARK_BOOST, CameraImageTuning.DEFAULT_PERCENT));
+        mCamLtmBright = CameraImageTuning.normalizePercent(
+                getIntPref(PrefKeys.CAMERA_LTM_BRIGHT_SUPPRESS, CameraImageTuning.DEFAULT_PERCENT));
+        mCamColorIntensity = CameraImageTuning.normalizeUnsignedColor(
+                getIntPref(PrefKeys.CAMERA_COLOR_INTENSITY, CameraImageTuning.DEFAULT_INTENSITY));
+        mCamColorContrast = CameraImageTuning.normalizeSignedColor(
+                getIntPref(PrefKeys.CAMERA_COLOR_CONTRAST, 0));
+        mCamColorSaturation = CameraImageTuning.normalizeSignedColor(
+                getIntPref(PrefKeys.CAMERA_COLOR_SATURATION, 0));
+        mCamColorHighlight = CameraImageTuning.normalizeSignedColor(
+                getIntPref(PrefKeys.CAMERA_COLOR_HIGHLIGHT, 0));
+        mCamColorShadows = CameraImageTuning.normalizeSignedColor(
+                getIntPref(PrefKeys.CAMERA_COLOR_SHADOWS, 0));
+        mCamColorTemperature = CameraImageTuning.normalizeSignedColor(
+                getIntPref(PrefKeys.CAMERA_COLOR_TEMPERATURE, 0));
+        mCamColorTint = CameraImageTuning.normalizeSignedColor(
+                getIntPref(PrefKeys.CAMERA_COLOR_TINT, 0));
+        mCamColorGrain = CameraImageTuning.normalizeUnsignedColor(
+                getIntPref(PrefKeys.CAMERA_COLOR_GRAIN, 0));
+    }
+
     private void reloadCamPrefs() {
         if (mCamPrefsLoaded) return;
         // systemContext() returns the non-null "android" framework context before the app
@@ -1188,6 +1256,7 @@ public class HookEntry extends XposedModule {
         mCamZoomRocker = isPref(PrefKeys.CAMERA_VIDEO_ZOOM_ROCKER, false);
         mCamPro200Mp = isPref(PrefKeys.CAMERA_PRO_200MP, false);
         mCamMotionExtras = isPref(PrefKeys.CAMERA_MOTION_PHOTO_EXTRAS, false);
+        loadCameraImageTuningPrefs();
         mCamPrefsLoaded = true;
         Log.i(TAG, "Camcorder prefs loaded: logVideo=" + mCamLogVideo
                 + " jpeg100=" + mCamJpeg100 + " shutterMute=" + mCamShutterMute
@@ -1266,14 +1335,18 @@ public class HookEntry extends XposedModule {
             Class<?> crbCls = CaptureRequest.Builder.class;
             hookAllMethods(crbCls, "build", chain -> {
                 reloadCamPrefs();
-                if (mCamLenses) {
+                if (mCamLenses || mCamImageTuning) {
                     sInCameraRequestBuild.set(Boolean.TRUE);
                     try {
                         CaptureRequest.Builder b = (CaptureRequest.Builder) chain.getThisObject();
-                        b.set(KEY_DUAL_CAMERA_DISABLE, Boolean.TRUE);
-                        Long curPolicy = b.get(KEY_SPECIAL_IMAGE_QUALITY_POLICY);
-                        b.set(KEY_SPECIAL_IMAGE_QUALITY_POLICY, (curPolicy != null ? curPolicy : 0L) | 2L);
-                    } catch (Throwable ignored) {
+                        if (mCamLenses) {
+                            b.set(KEY_DUAL_CAMERA_DISABLE, Boolean.TRUE);
+                            Long curPolicy = b.get(KEY_SPECIAL_IMAGE_QUALITY_POLICY);
+                            b.set(KEY_SPECIAL_IMAGE_QUALITY_POLICY, (curPolicy != null ? curPolicy : 0L) | 2L);
+                        }
+                        if (mCamImageTuning) applyCameraImageTuning(b);
+                    } catch (Throwable t) {
+                        Log.w(TAG, "Camera image tuning request apply failed: " + t);
                     } finally {
                         sInCameraRequestBuild.set(Boolean.FALSE);
                     }
@@ -1572,6 +1645,204 @@ public class HookEntry extends XposedModule {
                             return true;
                         }));
     }
+    /** Phase 1 still-capture tags. Preview/video intents are deliberately left alone. */
+    private void applyCameraImageTuning(CaptureRequest.Builder b) {
+        Integer intent = b.get(CaptureRequest.CONTROL_CAPTURE_INTENT);
+        int intentValue = intent == null ? -1 : intent.intValue();
+        // STILL_CAPTURE=2, ZERO_SHUTTER_LAG=5, MANUAL=6. Null is kept for Samsung builders
+        // that do not populate the intent; A/B logs below show which case occurs.
+        if (intent != null && intentValue != 2 && intentValue != 5 && intentValue != 6) return;
+
+        int[] edge = CameraImageTuning.edgeModes(mCamSharpnessMode);
+        if (edge[0] != CameraImageTuning.LEAVE_TAG) {
+            b.set(CaptureRequest.EDGE_MODE, edge[0]);
+        }
+        if (edge[1] != CameraImageTuning.LEAVE_TAG) {
+            b.set(KEY_SAMSUNG_EDGE_MODE, edge[1]);
+        }
+        if (mCamSharpnessMode == CameraImageTuning.SHARPNESS_CUSTOM) {
+            // HAL normalizes strength/range; 0 would be rewritten to 1.0 by camera.qcom.so,
+            // so custom 0% is sent as 1/100 instead of a literal zero.
+            b.set(KEY_SHARPNESS_STRENGTH, Math.max(1, mCamSharpnessStrength));
+            b.set(KEY_SHARPNESS_RANGE, 100);
+        }
+        if (mCamNoiseReductionMode != CameraImageTuning.STOCK) {
+            b.set(CaptureRequest.NOISE_REDUCTION_MODE, mCamNoiseReductionMode);
+        }
+        if (mCamAiDenoiser != CameraImageTuning.STOCK) {
+            b.set(KEY_AI_DENOISER, mCamAiDenoiser);
+        }
+        if (mCamLtmDynamic != CameraImageTuning.DEFAULT_PERCENT) {
+            b.set(KEY_LTM_DYNAMIC_CONTRAST, CameraImageTuning.percentToFloat(mCamLtmDynamic));
+        }
+        if (mCamLtmDark != CameraImageTuning.DEFAULT_PERCENT) {
+            b.set(KEY_LTM_DARK_BOOST, CameraImageTuning.percentToFloat(mCamLtmDark));
+        }
+        if (mCamLtmBright != CameraImageTuning.DEFAULT_PERCENT) {
+            b.set(KEY_LTM_BRIGHT_SUPPRESS, CameraImageTuning.percentToFloat(mCamLtmBright));
+        }
+        String signature = "intent=" + intentValue + " sharpMode=" + mCamSharpnessMode
+                + " sharpStrength=" + mCamSharpnessStrength + " nr=" + mCamNoiseReductionMode
+                + " aiDenoiser=" + mCamAiDenoiser + " ltm=" + mCamLtmDynamic + "/"
+                + mCamLtmDark + "/" + mCamLtmBright;
+        if (!signature.equals(mLastTuningLogSignature)) {
+            mLastTuningLogSignature = signature;
+            Log.i(TAG, "Camera image tuning request: " + signature);
+        }
+    }
+
+    /**
+     * Phase 1 COLOR_TUNE injection. Only replaces a missing/NONE/empty filter, so a stock
+     * filter chosen in Camera or Pro manual colour tune is never overridden.
+     */
+    private void hookCameraImageTuning(ClassLoader cl) {
+        String[] makers = {
+                "AiHighResPhotoMaker", "AutoPhotoMaker", "DualBokehPhotoMaker",
+                "MidHighResPhotoMaker", "PortraitZoomPhotoMaker", "ProLitePhotoMaker",
+                "ProPhotoMaker", "SaliencyFoodPhotoMaker", "SingleBokehPhotoMaker",
+                "SinglePortraitPhotoMaker"
+        };
+        int hooked = 0;
+        for (String maker : makers) {
+            try {
+                Class<?> makerCls = cl.loadClass("com.samsung.android.camera.core2.maker." + maker);
+                hookAllMethods(makerCls, "setFilterInfo", chain -> {
+                    reloadCamPrefs();
+                    Object original = chain.getArgs().isEmpty() ? null : chain.getArg(0);
+                    boolean active = mCamImageTuning && CameraImageTuning.isColorTuneActive(
+                            mCamColorContrast, mCamColorSaturation, mCamColorHighlight,
+                            mCamColorShadows, mCamColorTemperature, mCamColorTint, mCamColorGrain);
+                    Object replacement = null;
+                    String originalDesc = describeFilterInfo(original);
+                    if (active && isReplaceableFilterInfo(original)) {
+                        try {
+                            replacement = buildColorTuneFilterInfo(cl);
+                        } catch (Throwable t) {
+                            Log.w(TAG, "COLOR_TUNE build failed on " + maker + ": " + t);
+                        }
+                    }
+                    if (mFilterInfoLogCount.incrementAndGet() <= 30 || replacement != null) {
+                        Log.i(TAG, "setFilterInfo " + maker + " original=" + originalDesc
+                                + " tuning=" + mCamImageTuning + " active=" + active
+                                + " replaced=" + (replacement != null));
+                    }
+                    return replacement != null
+                            ? chain.proceed(new Object[]{replacement}) : chain.proceed();
+                });
+                hooked++;
+            } catch (Throwable t) {
+                Log.w(TAG, "COLOR_TUNE hook failed for " + maker + ": " + t.getMessage());
+            }
+        }
+        Log.i(TAG, "Hooked setFilterInfo on " + hooked + "/" + makers.length + " photo makers");
+        // setFilterInfo only runs when MakerPrivateKey.P is already present. With no stock
+        // filter it is absent, so inject it at NodeChainConfiguration.getFilterMode(): that
+        // is called while the configuration decides whether a filter chain is required,
+        // and the composer later reads the same makerPrivateKeys map.
+        try {
+            Class<?> configCls = cl.loadClass(
+                    "com.samsung.android.camera.core2.processor.container.NodeChainConfiguration");
+            hookAllMethods(configCls, "getFilterMode", chain -> {
+                Object result = chain.proceed();
+                reloadCamPrefs();
+                boolean active = mCamImageTuning && CameraImageTuning.isColorTuneActive(
+                        mCamColorContrast, mCamColorSaturation, mCamColorHighlight,
+                        mCamColorShadows, mCamColorTemperature, mCamColorTint, mCamColorGrain);
+                String modeName = result instanceof Enum ? ((Enum<?>) result).name() : String.valueOf(result);
+                if (!active || !("NONE".equals(modeName) || "COLOR_TUNE".equals(modeName))) {
+                    return result;
+                }
+                try {
+                    Object config = chain.getThisObject();
+                    java.lang.reflect.Field mapField =
+                            config.getClass().getDeclaredField("makerPrivateKeys");
+                    mapField.setAccessible(true);
+                    @SuppressWarnings("unchecked")
+                    java.util.Map<Object, Object> map =
+                            (java.util.Map<Object, Object>) mapField.get(config);
+                    Class<?> keyCls = cl.loadClass("com.samsung.android.camera.core2.MakerPrivateKey");
+                    Object filterKey = keyCls.getField("P").get(null);
+                    Object existing = map.get(filterKey);
+                    if (!isReplaceableFilterInfo(existing)) return result;
+                    Object replacement = buildColorTuneFilterInfo(cl);
+                    map.put(filterKey, replacement);
+                    if (mFilterInfoLogCount.incrementAndGet() <= 30) {
+                        Log.i(TAG, "COLOR_TUNE injected into NodeChainConfiguration, original="
+                                + describeFilterInfo(existing));
+                    }
+                    Class<?> modeCls = cl.loadClass(
+                            "com.samsung.android.camera.core2.container.FilterMode");
+                    @SuppressWarnings({"unchecked", "rawtypes"})
+                    Object colorTune = Enum.valueOf((Class<Enum>) modeCls, "COLOR_TUNE");
+                    return colorTune;
+                } catch (Throwable t) {
+                    Log.w(TAG, "COLOR_TUNE NodeChain injection failed: " + t);
+                    return result;
+                }
+            });
+            Log.i(TAG, "Hooked NodeChainConfiguration.getFilterMode for COLOR_TUNE injection");
+        } catch (Throwable t) {
+            Log.w(TAG, "COLOR_TUNE NodeChain hook failed: " + t.getMessage());
+        }
+    }
+
+    private static Object readField(Object target, String name) throws Exception {
+        java.lang.reflect.Field f = target.getClass().getField(name);
+        return f.get(target);
+    }
+
+    private static String describeFilterInfo(Object info) {
+        if (info == null) return "null";
+        try {
+            Object mode = readField(info, "a");
+            Object param = readField(info, "f");
+            return String.valueOf(mode) + "/" + String.valueOf(param);
+        } catch (Throwable t) {
+            return info.getClass().getSimpleName() + "(unreadable)";
+        }
+    }
+
+    private static boolean isReplaceableFilterInfo(Object info) {
+        if (info == null) return true;
+        try {
+            Object mode = readField(info, "a");
+            String modeName = mode instanceof Enum ? ((Enum<?>) mode).name() : String.valueOf(mode);
+            if ("NONE".equals(modeName)) return true;
+            if (!"COLOR_TUNE".equals(modeName)) return false;
+            Object param = readField(info, "f");
+            if (param == null) return true;
+            String[] accessors = {"intensity", "temperature", "tint", "contrast", "saturation",
+                    "highlight", "shadows", "grainPower"};
+            for (String accessor : accessors) {
+                Object v = param.getClass().getMethod(accessor).invoke(param);
+                if (v instanceof Number && ((Number) v).intValue() != 0) return false;
+            }
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private Object buildColorTuneFilterInfo(ClassLoader cl) throws Exception {
+        String base = "com.samsung.android.camera.core2.container.";
+        Class<?> modeCls = cl.loadClass(base + "FilterMode");
+        Class<?> paramCls = cl.loadClass(base + "FilterParameter");
+        Class<?> infoCls = cl.loadClass(base + "FilterInfo");
+        Class<?> builderCls = cl.loadClass(base + "FilterInfo$Builder");
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        Object colorTune = Enum.valueOf((Class<Enum>) modeCls, "COLOR_TUNE");
+        // Canonical FilterParameter order verified in classes2.dex:
+        // intensity, temperature, tint, contrast, saturation, highlight, shadows, grainPower.
+        Object param = paramCls.getConstructor(int.class, int.class, int.class, int.class,
+                int.class, int.class, int.class, int.class).newInstance(
+                mCamColorIntensity, mCamColorTemperature, mCamColorTint, mCamColorContrast,
+                mCamColorSaturation, mCamColorHighlight, mCamColorShadows, mCamColorGrain);
+        Object builder = builderCls.getConstructor(modeCls).newInstance(colorTune);
+        builderCls.getField("b").set(builder, "customcolor");
+        builderCls.getField("f").set(builder, param);
+        return infoCls.getConstructor(builderCls).newInstance(builder);
+    }
+
     private void hookCameraPostProcessing(ClassLoader cl) {
         try {
             Class<?> chainCls = cl.loadClass("com.samsung.android.camera.core2.node.NodeChain");
