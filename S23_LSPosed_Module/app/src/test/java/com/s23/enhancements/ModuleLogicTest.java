@@ -12,6 +12,8 @@ import java.io.FileWriter;
 import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -25,6 +27,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -1981,6 +1984,222 @@ public class ModuleLogicTest {
         assertTrue(script.contains("setprop ctl.restart sec-camera-provider"));
         assertEquals(RestartRequirements.Kind.LIVE,
                 RestartRequirements.forKey(PrefKeys.CAMERA_PROP_ATC_BYPASS).kind);
+    }
+
+    @Test
+    public void testChromatixGammaPatchSyntheticBlob() {
+        byte[] stock = buildSyntheticChromatix();
+        assertEquals(2, ChromatixGamma.gammaOffsets(stock).size());
+
+        byte[] same = ChromatixGamma.patch(stock, 100, 100, false, false, 100);
+        assertNotNull(same);
+        assertTrue(Arrays.equals(stock, same));
+
+        byte[] gammaHalf = ChromatixGamma.patch(stock, 50, 100, false, false, 100);
+        assertNotNull(gammaHalf);
+        assertCrcValid(gammaHalf);
+        int gamma1 = ChromatixGamma.DATA_BASE + 64;
+        int gamma2 = ChromatixGamma.DATA_BASE + 4160;
+        assertEquals(511.5f, floatAt(gammaHalf, gamma1 + (51 + 256) * 4), 0.001f);
+        assertEquals(511.5f, floatAt(gammaHalf, gamma1 + (308 + 256) * 4), 0.001f);
+        assertEquals(2046f, floatAt(gammaHalf, gamma1 + (565 + 256) * 4), 0.001f);
+        assertEquals(511.5f, floatAt(gammaHalf, gamma2 + (51 + 256) * 4), 0.001f);
+        // Header and trailing region untouched by gamma scaling.
+        assertEquals(0f, floatAt(gammaHalf, ChromatixGamma.DATA_BASE + 64), 0.001f);
+        assertEquals(0.4f, floatAt(gammaHalf, ChromatixGamma.DATA_BASE + 8256 + 990 * 4), 0.001f);
+
+        byte[] asfHalf = ChromatixGamma.patch(stock, 100, 50, false, false, 100);
+        assertNotNull(asfHalf);
+        assertCrcValid(asfHalf);
+        int asf = ChromatixGamma.DATA_BASE + 8256;
+        assertEquals(0.2f, floatAt(asfHalf, asf + 990 * 4), 0.001f);
+        assertEquals(3.5f, floatAt(asfHalf, asf + 997 * 4), 0.001f);
+        assertEquals(1023f, floatAt(asfHalf, ChromatixGamma.DATA_BASE + 64 + (51 + 256) * 4), 0.001f);
+
+        byte[] anrOff = ChromatixGamma.patch(stock, 100, 100, true, false, 100);
+        assertNotNull(anrOff);
+        assertCrcValid(anrOff);
+        int anr = ChromatixGamma.DATA_BASE + 12352;
+        assertEquals(1.0f, floatAt(anrOff, anr + 50 * 4), 0.001f);
+        assertEquals(0f, floatAt(anrOff, anr + 51 * 4), 0.001f);
+        assertEquals(0f, floatAt(anrOff, anr + 115 * 4), 0.001f);
+        assertEquals(0f, floatAt(anrOff, anr + 1093 * 4), 0.001f);
+        assertEquals(1.0f, floatAt(anrOff, anr + 1094 * 4), 0.001f);
+
+        byte[] anrOffBeatsScale = ChromatixGamma.patch(stock, 100, 100, true, false, 150);
+        assertNotNull(anrOffBeatsScale);
+        assertEquals(0f, floatAt(anrOffBeatsScale, anr + 115 * 4), 0.001f);
+
+        byte[] tfOff = ChromatixGamma.patch(stock, 100, 100, false, true, 100);
+        assertNotNull(tfOff);
+        assertCrcValid(tfOff);
+        int tf = ChromatixGamma.DATA_BASE + 20896;
+        assertEquals(2.5f, floatAt(tfOff, tf + 50 * 4), 0.001f);
+        assertEquals(0f, floatAt(tfOff, tf + 51 * 4), 0.001f);
+        assertEquals(0f, floatAt(tfOff, tf + 709 * 4), 0.001f);
+        assertEquals(9.1f, floatAt(tfOff, tf + 710 * 4), 0.001f);
+
+        byte[] anrScaled = ChromatixGamma.patch(stock, 100, 100, false, false, 150);
+        assertNotNull(anrScaled);
+        assertCrcValid(anrScaled);
+        assertEquals(150f, floatAt(anrScaled, anr + 115 * 4), 0.001f);
+        assertEquals(1.5f, floatAt(anrScaled, anr + 116 * 4), 0.001f);
+        assertEquals(6f, floatAt(anrScaled, anr + 117 * 4), 0.001f);
+        assertEquals(1.0f, floatAt(anrScaled, anr + 500 * 4), 0.001f);
+
+        byte[] combined = ChromatixGamma.patch(stock, 80, 50, false, true, 150);
+        assertNotNull(combined);
+        assertCrcValid(combined);
+        assertEquals(818.4f, floatAt(combined, gamma1 + (51 + 256) * 4), 0.01f);
+        assertEquals(0.2f, floatAt(combined, asf + 990 * 4), 0.001f);
+        assertEquals(150f, floatAt(combined, anr + 115 * 4), 0.001f);
+        assertEquals(0f, floatAt(combined, tf + 51 * 4), 0.001f);
+        assertEquals(2.5f, floatAt(combined, tf + 50 * 4), 0.001f);
+    }
+
+    @Test
+    public void testChromatixGammaRejectsMalformedBlobs() {
+        byte[] stock = buildSyntheticChromatix();
+
+        byte[] badMagic = stock.clone();
+        badMagic[0] = 'X';
+        assertNull(ChromatixGamma.patch(badMagic, 50, 100, false, false, 100));
+        assertTrue(ChromatixGamma.lastReject.startsWith("magic"));
+
+        byte[] badSize = stock.clone();
+        ByteBuffer.wrap(badSize).order(ByteOrder.LITTLE_ENDIAN).putInt(0x1c, 1);
+        assertNull(ChromatixGamma.patch(badSize, 50, 100, false, false, 100));
+        assertTrue(ChromatixGamma.lastReject.contains("sizefield"));
+
+        byte[] badModule = stock.clone();
+        byte[] other = "com.samsung.tuned.lsi_other".getBytes(StandardCharsets.US_ASCII);
+        Arrays.fill(badModule, 0x58, 0x58 + 40, (byte) 0);
+        System.arraycopy(other, 0, badModule, 0x58, other.length);
+        assertNull(ChromatixGamma.patch(badModule, 50, 100, false, false, 100));
+        assertTrue(ChromatixGamma.lastReject.startsWith("module"));
+
+        byte[] badCrc = stock.clone();
+        badCrc[badCrc.length - 1] ^= 0x01;
+        assertNull(ChromatixGamma.patch(badCrc, 50, 100, false, false, 100));
+        assertTrue(ChromatixGamma.lastReject.contains("crc"));
+
+        assertNull(ChromatixGamma.patch(Arrays.copyOf(stock, 100), 50, 100, false, false, 100));
+        assertTrue(ChromatixGamma.lastReject.contains("length"));
+
+        byte[] badLut = stock.clone();
+        ByteBuffer.wrap(badLut).order(ByteOrder.LITTLE_ENDIAN)
+                .putFloat(ChromatixGamma.DATA_BASE + 64 + (51 + 10) * 4, -1f);
+        recomputeCrc(badLut);
+        assertNull(ChromatixGamma.patch(badLut, 50, 100, false, false, 100));
+        assertTrue(ChromatixGamma.lastReject.startsWith("lut mono"));
+    }
+
+    @Test
+    public void testChromatixGammaReapplyHelpers() {
+        assertEquals("80/50/0/1/150",
+                ChromatixGamma.paramsSignature(80, 50, false, true, 150));
+        assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+                ChromatixGamma.sha256Hex("abc".getBytes(StandardCharsets.UTF_8)));
+        String sha = ChromatixGamma.sha256Hex("abc".getBytes(StandardCharsets.UTF_8));
+        assertEquals(sha, ChromatixGamma.parseSha256(sha.toUpperCase() + "  /vendor/x.bin\n"));
+        assertNull(ChromatixGamma.parseSha256("not-a-sha"));
+        assertNull(ChromatixGamma.parseSha256(null));
+        assertTrue(ChromatixGamma.isAlreadyApplied("80/50/0/1/150", "80/50/0/1/150",
+                sha.toUpperCase(), sha));
+        assertFalse(ChromatixGamma.isAlreadyApplied("80/50/0/1/150", "80/50/0/1/151", sha, sha));
+        assertFalse(ChromatixGamma.isAlreadyApplied("80/50/0/1/150", "80/50/0/1/150", null, sha));
+        assertFalse(ChromatixGamma.isAlreadyApplied(null, "80/50/0/1/150", sha, sha));
+        String probe = ChromatixGamma.buildMountProbeScript();
+        assertTrue(probe.contains("/proc/self/mountinfo"));
+        assertTrue(probe.contains("sha256sum"));
+        assertTrue(probe.contains(ChromatixGamma.TUNED_PATH));
+        assertTrue(ChromatixGamma.buildApplyScript("/x/y.bin").contains("mount --bind"));
+        assertTrue(ChromatixGamma.buildApplyScript("/x/y.bin").contains("ctl.restart"));
+        assertTrue(ChromatixGamma.buildRestoreScript().contains("umount"));
+        assertTrue(ChromatixGamma.buildRestoreScript().contains("rm -f"));
+    }
+
+    private static void assertCrcValid(byte[] blob) {
+        CRC32 crc = new CRC32();
+        crc.update(blob, 0, blob.length - 4);
+        assertEquals((int) crc.getValue(),
+                ByteBuffer.wrap(blob).order(ByteOrder.LITTLE_ENDIAN).getInt(blob.length - 4));
+    }
+
+    private static void recomputeCrc(byte[] blob) {
+        CRC32 crc = new CRC32();
+        crc.update(blob, 0, blob.length - 4);
+        ByteBuffer.wrap(blob).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(blob.length - 4, (int) crc.getValue());
+    }
+
+    private static float floatAt(byte[] blob, int pos) {
+        return ByteBuffer.wrap(blob).order(ByteOrder.LITTLE_ENDIAN).getFloat(pos);
+    }
+
+    /** Minimal blob matching the verified Chromatix v3.5.1 layout used by ChromatixGamma. */
+    private static byte[] buildSyntheticChromatix() {
+        int base = ChromatixGamma.DATA_BASE;
+        int gamma1 = 64, gamma2 = 4160, asf = 8256, anr = 12352, tf = 20896;
+        int size = base + tf + 5472 + 4;
+        byte[] blob = new byte[size];
+        ByteBuffer buf = ByteBuffer.wrap(blob).order(ByteOrder.LITTLE_ENDIAN);
+        byte[] magic = "QTI Chromatix Header".getBytes(StandardCharsets.US_ASCII);
+        System.arraycopy(magic, 0, blob, 0, magic.length);
+        buf.putInt(0x1c, size - 4);
+        byte[] module = "com.samsung.tuned.lsi_s5khp2".getBytes(StandardCharsets.US_ASCII);
+        System.arraycopy(module, 0, blob, 0x58, module.length);
+        int rec = 0;
+        rec = putSynthModule(blob, rec, "gamma15", new int[]{gamma1, gamma2, gamma1}, 3084);
+        rec = putSynthModule(blob, rec, "asf35", new int[]{asf}, 4360);
+        rec = putSynthModule(blob, rec, "anr14", new int[]{anr}, 8544);
+        putSynthModule(blob, rec, "tf22", new int[]{tf}, 5472);
+        int[] starts = {51, 308, 565};
+        float[] lutScale = {1f, 1f, 4f};
+        for (int off : new int[]{gamma1, gamma2}) {
+            for (int l = 0; l < 3; l++) {
+                for (int i = 0; i < 257; i++) {
+                    float v = i * (1023f / 256f) * lutScale[l];
+                    buf.putFloat(base + off + (starts[l] + i) * 4, v);
+                }
+            }
+        }
+        float[] scalars = {0.4f, 0.5f, 0.7f, 1.0f, 1.5f, 2.0f, 4.0f, 7.0f};
+        for (int i = 0; i < scalars.length; i++) {
+            buf.putFloat(base + asf + (990 + i) * 4, scalars[i]);
+        }
+        for (int i = 0; i < 8544 / 4; i++) buf.putFloat(base + anr + i * 4, 1.0f);
+        for (int[] range : new int[][]{{115, 464}, {649, 998}}) {
+            for (int i = range[0]; i <= range[1]; i++) {
+                float v = (i % 3 == 0) ? 4f : (i % 3 == 1 ? 100f : 1.5f);
+                buf.putFloat(base + anr + i * 4, v);
+            }
+        }
+        for (int i = 0; i < 5472 / 4; i++) buf.putFloat(base + tf + i * 4, 2.0f + i * 0.01f);
+        recomputeCrc(blob);
+        return blob;
+    }
+
+    private static int putSynthModule(byte[] blob, int record, String module,
+                                      int[] offsets, int regionSize) {
+        record = putSynthRecord(blob, record, "mod_" + module + "_trigger_data", 0, 0);
+        for (int off : offsets) {
+            record = putSynthRecord(blob, record, "region", off, regionSize);
+        }
+        return record;
+    }
+
+    private static int putSynthRecord(byte[] blob, int index, String name, int offset, int size) {
+        int pos = 0xa8 + index * 60;
+        ByteBuffer buf = ByteBuffer.wrap(blob).order(ByteOrder.LITTLE_ENDIAN);
+        buf.putInt(pos + 24, offset);
+        buf.putInt(pos + 28, size);
+        byte[] nb = name.getBytes(StandardCharsets.US_ASCII);
+        System.arraycopy(nb, 0, blob, pos + 40, Math.min(20, nb.length));
+        if (nb.length > 20) {
+            System.arraycopy(nb, 20, blob, pos + 60, Math.min(20, nb.length - 20));
+        }
+        return index + 1;
     }
 
     /** Walks up from the Gradle test working directory to the {@code src/main/java} tree. */

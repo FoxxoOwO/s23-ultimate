@@ -46,6 +46,7 @@ public final class CameraPropTuning {
                 sb.append("setprop ").append(PROPS[i]).append(' ').append(ON_VALUES[i]).append("; ");
             } else {
                 sb.append("/data/adb/ksu/bin/resetprop -d ").append(PROPS[i])
+                        .append(" 2>/dev/null || resetprop -d ").append(PROPS[i])
                         .append(" 2>/dev/null; ");
             }
         }

@@ -28,7 +28,9 @@ public final class ChromatixGamma {
     private static final String TAG = "S23Enhancer";
     static final String TUNED_PATH = "/vendor/lib64/camera/com.samsung.tuned.lsi_s5khp2.bin";
     static final String PATCHED_PATH = "/data/local/tmp/s23_tuned_gamma.bin";
-    private static final int DATA_BASE = 0x22e750;
+    static final String PATCHED_COPY_FILE = "s23_tuned_gamma.bin";
+    static final String MARKER_FILE = "s23_tuned_applied.txt";
+    static final int DATA_BASE = 0x22e750;
     private static final int SYMBOL_TABLE = 0xa8;
     private static final int RECORD = 60;
     private static final int GAMMA_REGION_SIZE = 3084;
@@ -222,6 +224,71 @@ public final class ChromatixGamma {
                 + "setprop ctl.restart sec-camera-provider; true";
     }
 
+    /** Reports the SHA-256 of the currently visible blob only when the bind mount is active. */
+    static String buildMountProbeScript() {
+        return "grep -q ' " + TUNED_PATH + " ' /proc/self/mountinfo && sha256sum " + TUNED_PATH;
+    }
+
+    /** Canonical parameter fingerprint stored in the marker file after a successful mount. */
+    static String paramsSignature(int percent, int asfPercent, boolean anrOff, boolean tfOff,
+                                  int anrPercent) {
+        return percent + "/" + asfPercent + "/" + (anrOff ? "1" : "0") + "/"
+                + (tfOff ? "1" : "0") + "/" + anrPercent;
+    }
+
+    /**
+     * True when the live bind mount already exposes the exact patched copy for the current
+     * parameters, so a reapply can skip unmount/remount and the camera provider restart.
+     */
+    static boolean isAlreadyApplied(String marker, String signature,
+                                    String mountedSha256, String localSha256) {
+        if (marker == null || signature == null || !signature.equals(marker.trim())) return false;
+        if (mountedSha256 == null || localSha256 == null) return false;
+        String mounted = mountedSha256.trim();
+        String local = localSha256.trim();
+        return mounted.length() == 64 && mounted.equalsIgnoreCase(local);
+    }
+
+    /** First 64-hex token of {@code sha256sum} output, or null. */
+    static String parseSha256(String output) {
+        if (output == null) return null;
+        String trimmed = output.trim();
+        if (trimmed.length() < 64) return null;
+        String token = trimmed.substring(0, 64);
+        for (int i = 0; i < 64; i++) {
+            char c = token.charAt(i);
+            boolean hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')
+                    || (c >= 'A' && c <= 'F');
+            if (!hex) return null;
+        }
+        return token.toLowerCase(java.util.Locale.ROOT);
+    }
+
+    static String sha256Hex(byte[] data) {
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] digest = md.digest(data);
+            StringBuilder sb = new StringBuilder(digest.length * 2);
+            for (byte b : digest) {
+                sb.append(Character.forDigit((b >> 4) & 0xf, 16));
+                sb.append(Character.forDigit(b & 0xf, 16));
+            }
+            return sb.toString();
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static String mountedSha256() {
+        try {
+            ShellExec.Result r = ShellExec.runCapture(
+                    new String[]{"su", "-M", "-c", buildMountProbeScript()}, null, 10_000);
+            return r.exitCode == 0 ? parseSha256(r.output) : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     /**
      * Applies {@code percent} (100 restores stock). Blocking; call off the UI
      * thread. Unmounts first so the stock blob is read, never a patched copy.
@@ -240,11 +307,24 @@ public final class ChromatixGamma {
             int clamped = Math.max(MIN_PERCENT, Math.min(MAX_PERCENT, percent));
             int asfClamped = Math.max(ASF_MIN_PERCENT, Math.min(ASF_MAX_PERCENT, asfPercent));
             int anrClamped = Math.max(ANR_MIN_PERCENT, Math.min(ANR_MAX_PERCENT, anrPercent));
+            File marker = new File(context.getFilesDir(), MARKER_FILE);
             if (clamped == DEFAULT_PERCENT && asfClamped == DEFAULT_PERCENT && !anrOff && !tfOff
                     && anrClamped == DEFAULT_PERCENT) {
                 int rc = ShellExec.runSuM(buildRestoreScript(), ShellExec.DEFAULT_TIMEOUT_MS);
+                if (rc == 0) marker.delete();
                 Log.i(TAG, "Gamma restore rc=" + rc);
                 return rc == 0;
+            }
+            File copy = new File(context.getFilesDir(), PATCHED_COPY_FILE);
+            String signature = paramsSignature(clamped, asfClamped, anrOff, tfOff, anrClamped);
+            String localSha = copy.isFile()
+                    ? sha256Hex(Files.readAllBytes(copy.toPath())) : null;
+            String markerValue = marker.isFile()
+                    ? new String(Files.readAllBytes(marker.toPath()), StandardCharsets.UTF_8).trim()
+                    : null;
+            if (isAlreadyApplied(markerValue, signature, mountedSha256(), localSha)) {
+                Log.i(TAG, "Chromatix already applied (" + signature + "), keeping mount");
+                return true;
             }
             // The app domain cannot read the vendor blob directly (SELinux),
             // so root copies stock into our files dir first.
@@ -267,14 +347,17 @@ public final class ChromatixGamma {
                 Log.w(TAG, "Gamma patch rejected blob layout: " + lastReject);
                 return false;
             }
-            File copy = new File(context.getFilesDir(), "s23_tuned_gamma.bin");
             try (FileOutputStream os = new FileOutputStream(copy)) {
                 os.write(patched);
             }
             int rc = ShellExec.runSuM(buildApplyScript(copy.getAbsolutePath()),
                     ShellExec.DEFAULT_TIMEOUT_MS);
+            if (rc == 0) {
+                Files.write(marker.toPath(), signature.getBytes(StandardCharsets.UTF_8));
+            }
             Log.i(TAG, "Chromatix apply gamma=" + clamped + " asf=" + asfClamped
-                    + " anrOff=" + anrOff + " tfOff=" + tfOff + " anr=" + anrClamped + " rc=" + rc);
+                    + " anrOff=" + anrOff + " tfOff=" + tfOff + " anr=" + anrClamped
+                    + " sha=" + sha256Hex(patched) + " rc=" + rc);
             return rc == 0;
         } catch (Throwable t) {
             Log.w(TAG, "Gamma apply failed: " + t.getMessage());

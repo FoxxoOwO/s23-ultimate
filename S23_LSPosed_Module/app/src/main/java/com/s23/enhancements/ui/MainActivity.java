@@ -2132,7 +2132,9 @@ public class MainActivity extends AppCompatActivity {
         private PreferenceScreen mStatusBarSubScreen, mStatusTapsSubScreen;
         private PreferenceScreen mDisplayScreen, mBatteryScreen;
         private PreferenceScreen mLockScreenScreen, mCameraScreen;
-        private PreferenceScreen mCamVideoSubScreen, mCamPhotoSubScreen, mRecentsScreen;
+        private PreferenceScreen mCamVideoSubScreen, mCamPhotoSubScreen, mCamImageTuningSubScreen,
+                mCamImageAdvancedSubScreen, mRecentsScreen;
+        private SwitchPreferenceCompat mCamImageTuningSwitch;
         private PreferenceScreen mAppLockScreen, mPausePointScreen;
         private Preference mPauseAppsRow, mPauseWebsitesRow, mPauseSecondsRow, mPauseCooldownRow;
         private Preference mPauseUsagePermRow;
@@ -2275,6 +2277,9 @@ public class MainActivity extends AppCompatActivity {
             mCamPhotoSubScreen = folder(cameraGroup, ctx,
                     R.string.sub_camera_photo, R.string.sub_camera_photo_sum, 0, 0);
             addCameraPhotoSection(mCamPhotoSubScreen, ctx);
+            mCamImageTuningSubScreen = folder(cameraGroup, ctx,
+                    R.string.sub_camera_image_tuning, R.string.sub_camera_image_tuning_sum, 0, 0);
+            addCameraImageTuningSection(mCamImageTuningSubScreen, ctx);
 
             mRecentsScreen = folder(lockCameraGroup, ctx,
                     R.string.folder_recents, 0,
@@ -2446,6 +2451,8 @@ public class MainActivity extends AppCompatActivity {
             if (s == mCameraScreen) return "camera";
             if (s == mCamVideoSubScreen) return "camera_video";
             if (s == mCamPhotoSubScreen) return "camera_photo";
+            if (s == mCamImageTuningSubScreen) return "camera_tuning";
+            if (s == mCamImageAdvancedSubScreen) return "camera_tuning_advanced";
             if (s == mRecentsScreen) return "recents";
             if (s == mAppLockScreen) return "applock";
             if (s == mPausePointScreen) return "pause_point";
@@ -2479,6 +2486,8 @@ public class MainActivity extends AppCompatActivity {
             if ("camera".equals(k)) return mCameraScreen;
             if ("camera_video".equals(k)) return mCamVideoSubScreen;
             if ("camera_photo".equals(k)) return mCamPhotoSubScreen;
+            if ("camera_tuning".equals(k)) return mCamImageTuningSubScreen;
+            if ("camera_tuning_advanced".equals(k)) return mCamImageAdvancedSubScreen;
             if ("recents".equals(k)) return mRecentsScreen;
             if ("applock".equals(k)) return mAppLockScreen;
             if ("pause_point".equals(k)) return mPausePointScreen;
@@ -3596,9 +3605,72 @@ public class MainActivity extends AppCompatActivity {
             switchPref(cat, ctx, KEY_CAMERA_AGGRESSIVE_SKIP, R.string.title_camera_aggressive_skip, R.string.desc_camera_aggressive_skip, false);
             switchPref(cat, ctx, KEY_CAMERA_PRO_200MP, R.string.title_camera_pro_200mp, R.string.desc_camera_pro_200mp, false);
             switchPref(cat, ctx, KEY_CAMERA_MOTION_PHOTO_EXTRAS, R.string.title_camera_motion_photo_extras, R.string.desc_camera_motion_photo_extras, false);
-            switchPref(cat, ctx, KEY_CAMERA_IMAGE_TUNING, R.string.title_camera_image_tuning,
-                    R.string.desc_camera_image_tuning, false);
-            addCameraTuningChoice(cat, ctx, KEY_CAMERA_SHARPNESS_MODE,
+        }
+
+        private void addCameraImageTuningSection(PreferenceScreen screen, Context ctx) {
+            PreferenceCategory sharpCat = category(screen, ctx, R.string.sec_camera_sharpening);
+            addCameraTuningSlider(sharpCat, ctx, KEY_CAMERA_ASF_SCALE,
+                    R.string.title_camera_asf_scale, R.string.desc_camera_asf_scale,
+                    ChromatixGamma.ASF_MIN_PERCENT, ChromatixGamma.ASF_MAX_PERCENT,
+                    ChromatixGamma.DEFAULT_PERCENT,
+                    v -> getString(R.string.camera_tuning_percent, v),
+                    v -> applyCameraChromatix());
+
+            PreferenceCategory denoiseCat = category(screen, ctx, R.string.sec_camera_denoise);
+            addCameraTuningSlider(denoiseCat, ctx, KEY_CAMERA_ANR_SCALE,
+                    R.string.title_camera_anr_scale, R.string.desc_camera_anr_scale,
+                    ChromatixGamma.ANR_MIN_PERCENT, ChromatixGamma.ANR_MAX_PERCENT,
+                    ChromatixGamma.DEFAULT_PERCENT,
+                    v -> getString(R.string.camera_tuning_percent, v),
+                    v -> applyCameraChromatix());
+            java.util.function.Consumer<Boolean> applyChromatix = checked -> applyCameraChromatix();
+            switchPref(denoiseCat, ctx, KEY_CAMERA_ANR_OFF, R.string.title_camera_anr_off,
+                    R.string.desc_camera_anr_off, false, applyChromatix);
+            switchPref(denoiseCat, ctx, KEY_CAMERA_TF_OFF, R.string.title_camera_tf_off,
+                    R.string.desc_camera_tf_off, false, applyChromatix);
+
+            PreferenceCategory colorCat = category(screen, ctx, R.string.sec_camera_colors);
+            java.util.function.IntConsumer autoEnable = v -> ensureCameraImageTuningEnabled();
+            addCameraTuningSlider(colorCat, ctx, KEY_CAMERA_COLOR_INTENSITY,
+                    R.string.title_camera_color_intensity, R.string.desc_camera_color_intensity,
+                    0, 100, CameraImageTuning.DEFAULT_INTENSITY,
+                    v -> getString(R.string.camera_tuning_percent, v), autoEnable);
+            addCameraColorSlider(colorCat, ctx, KEY_CAMERA_COLOR_CONTRAST,
+                    R.string.title_camera_color_contrast, autoEnable);
+            addCameraColorSlider(colorCat, ctx, KEY_CAMERA_COLOR_SATURATION,
+                    R.string.title_camera_color_saturation, autoEnable);
+            addCameraColorSlider(colorCat, ctx, KEY_CAMERA_COLOR_HIGHLIGHT,
+                    R.string.title_camera_color_highlight, autoEnable);
+            addCameraColorSlider(colorCat, ctx, KEY_CAMERA_COLOR_SHADOWS,
+                    R.string.title_camera_color_shadows, autoEnable);
+            addCameraColorSlider(colorCat, ctx, KEY_CAMERA_COLOR_TEMPERATURE,
+                    R.string.title_camera_color_temperature, autoEnable);
+            addCameraColorSlider(colorCat, ctx, KEY_CAMERA_COLOR_TINT,
+                    R.string.title_camera_color_tint, autoEnable);
+            addCameraTuningSlider(colorCat, ctx, KEY_CAMERA_COLOR_GRAIN,
+                    R.string.title_camera_color_grain, R.string.desc_camera_color_tune,
+                    0, 100, 0, v -> getString(R.string.camera_tuning_value, v), autoEnable);
+
+            PreferenceCategory brightnessCat = category(screen, ctx, R.string.sec_camera_brightness);
+            addCameraTuningSlider(brightnessCat, ctx, KEY_CAMERA_GAMMA_SCALE,
+                    R.string.title_camera_gamma_scale, R.string.desc_camera_gamma_scale,
+                    ChromatixGamma.MIN_PERCENT, ChromatixGamma.MAX_PERCENT,
+                    ChromatixGamma.DEFAULT_PERCENT,
+                    v -> getString(R.string.camera_tuning_percent, v),
+                    v -> applyCameraChromatix());
+
+            PreferenceCategory advGroup = groupCard(screen, ctx);
+            mCamImageAdvancedSubScreen = folder(advGroup, ctx,
+                    R.string.sub_camera_image_advanced, R.string.sub_camera_image_advanced_sum, 0, 0);
+            addCameraImageAdvancedSection(mCamImageAdvancedSubScreen, ctx);
+        }
+
+        private void addCameraImageAdvancedSection(PreferenceScreen screen, Context ctx) {
+            PreferenceCategory captureCat = category(screen, ctx, R.string.sec_camera_capture_tuning);
+            mCamImageTuningSwitch = switchPref(captureCat, ctx, KEY_CAMERA_IMAGE_TUNING,
+                    R.string.title_camera_image_tuning, R.string.desc_camera_image_tuning, false);
+            java.util.function.IntConsumer autoEnable = v -> ensureCameraImageTuningEnabled();
+            addCameraTuningChoice(captureCat, ctx, KEY_CAMERA_SHARPNESS_MODE,
                     R.string.title_camera_sharpness_mode, R.string.desc_camera_sharpness_mode,
                     new CharSequence[]{getString(R.string.camera_tuning_stock),
                             getString(R.string.camera_tuning_off), "10%", "55%", "100%", "130%",
@@ -3606,93 +3678,61 @@ public class MainActivity extends AppCompatActivity {
                     new int[]{CameraImageTuning.SHARPNESS_STOCK, CameraImageTuning.SHARPNESS_OFF,
                             CameraImageTuning.SHARPNESS_10, CameraImageTuning.SHARPNESS_55,
                             CameraImageTuning.SHARPNESS_100, CameraImageTuning.SHARPNESS_130,
-                            CameraImageTuning.SHARPNESS_CUSTOM});
-            addCameraTuningSlider(cat, ctx, KEY_CAMERA_SHARPNESS_STRENGTH,
+                            CameraImageTuning.SHARPNESS_CUSTOM},
+                    autoEnable);
+            addCameraTuningSlider(captureCat, ctx, KEY_CAMERA_SHARPNESS_STRENGTH,
                     R.string.title_camera_sharpness_strength, R.string.desc_camera_sharpness_strength,
                     0, 200, CameraImageTuning.DEFAULT_PERCENT,
-                    v -> getString(R.string.camera_tuning_percent, v));
-            addCameraTuningChoice(cat, ctx, KEY_CAMERA_NOISE_REDUCTION_MODE,
+                    v -> getString(R.string.camera_tuning_percent, v), autoEnable);
+            addCameraTuningChoice(captureCat, ctx, KEY_CAMERA_NOISE_REDUCTION_MODE,
                     R.string.title_camera_noise_reduction, R.string.desc_camera_noise_reduction,
                     new CharSequence[]{getString(R.string.camera_tuning_stock),
                             getString(R.string.camera_tuning_off), getString(R.string.camera_nr_minimal),
                             getString(R.string.camera_nr_fast), getString(R.string.camera_nr_high_quality),
                             getString(R.string.camera_nr_zsl)},
-                    new int[]{CameraImageTuning.STOCK, 0, 3, 1, 2, 4});
-            addCameraTuningChoice(cat, ctx, KEY_CAMERA_AI_DENOISER,
+                    new int[]{CameraImageTuning.STOCK, 0, 3, 1, 2, 4},
+                    autoEnable);
+            addCameraTuningChoice(captureCat, ctx, KEY_CAMERA_AI_DENOISER,
                     R.string.title_camera_ai_denoiser, R.string.desc_camera_ai_denoiser,
                     new CharSequence[]{getString(R.string.camera_tuning_stock),
                             getString(R.string.camera_tuning_off), getString(R.string.camera_tuning_on)},
-                    new int[]{CameraImageTuning.STOCK, 0, 1});
-            addCameraTuningSlider(cat, ctx, KEY_CAMERA_LTM_DYNAMIC_CONTRAST,
+                    new int[]{CameraImageTuning.STOCK, 0, 1},
+                    autoEnable);
+            addCameraTuningSlider(captureCat, ctx, KEY_CAMERA_LTM_DYNAMIC_CONTRAST,
                     R.string.title_camera_ltm_dynamic, R.string.desc_camera_ltm_dynamic,
                     0, 200, CameraImageTuning.DEFAULT_PERCENT,
-                    v -> getString(R.string.camera_tuning_percent, v));
-            addCameraTuningSlider(cat, ctx, KEY_CAMERA_LTM_DARK_BOOST,
+                    v -> getString(R.string.camera_tuning_percent, v), autoEnable);
+            addCameraTuningSlider(captureCat, ctx, KEY_CAMERA_LTM_DARK_BOOST,
                     R.string.title_camera_ltm_dark, R.string.desc_camera_ltm_dark,
                     0, 200, CameraImageTuning.DEFAULT_PERCENT,
-                    v -> getString(R.string.camera_tuning_percent, v));
-            addCameraTuningSlider(cat, ctx, KEY_CAMERA_LTM_BRIGHT_SUPPRESS,
+                    v -> getString(R.string.camera_tuning_percent, v), autoEnable);
+            addCameraTuningSlider(captureCat, ctx, KEY_CAMERA_LTM_BRIGHT_SUPPRESS,
                     R.string.title_camera_ltm_bright, R.string.desc_camera_ltm_bright,
                     0, 200, CameraImageTuning.DEFAULT_PERCENT,
-                    v -> getString(R.string.camera_tuning_percent, v));
-            addCameraTuningSlider(cat, ctx, KEY_CAMERA_COLOR_INTENSITY,
-                    R.string.title_camera_color_intensity, R.string.desc_camera_color_intensity,
-                    0, 100, CameraImageTuning.DEFAULT_INTENSITY,
-                    v -> getString(R.string.camera_tuning_percent, v));
-            addCameraColorSlider(cat, ctx, KEY_CAMERA_COLOR_CONTRAST, R.string.title_camera_color_contrast);
-            addCameraColorSlider(cat, ctx, KEY_CAMERA_COLOR_SATURATION, R.string.title_camera_color_saturation);
-            addCameraColorSlider(cat, ctx, KEY_CAMERA_COLOR_HIGHLIGHT, R.string.title_camera_color_highlight);
-            addCameraColorSlider(cat, ctx, KEY_CAMERA_COLOR_SHADOWS, R.string.title_camera_color_shadows);
-            addCameraColorSlider(cat, ctx, KEY_CAMERA_COLOR_TEMPERATURE, R.string.title_camera_color_temperature);
-            addCameraColorSlider(cat, ctx, KEY_CAMERA_COLOR_TINT, R.string.title_camera_color_tint);
-            addCameraTuningSlider(cat, ctx, KEY_CAMERA_COLOR_GRAIN,
-                    R.string.title_camera_color_grain, R.string.desc_camera_color_tune,
-                    0, 100, 0, v -> getString(R.string.camera_tuning_value, v));
-            // Phase 2: vendor properties (root). Toggling restarts the camera
-            // provider, which is the only way the HAL picks them up.
+                    v -> getString(R.string.camera_tuning_percent, v), autoEnable);
+
+            // Vendor properties are applied via root on toggle, which restarts the camera
+            // provider and is the only way the HAL picks them up.
+            PreferenceCategory propsCat = category(screen, ctx, R.string.sec_camera_vendor_props);
             java.util.function.Consumer<Boolean> applyProps = checked -> applyCameraPropTuning();
-            switchPref(cat, ctx, KEY_CAMERA_PROP_ATC_BYPASS, R.string.title_camera_prop_atc,
+            switchPref(propsCat, ctx, KEY_CAMERA_PROP_ATC_BYPASS, R.string.title_camera_prop_atc,
                     R.string.desc_camera_prop_atc, false, applyProps);
-            switchPref(cat, ctx, KEY_CAMERA_PROP_TONE_BYPASS, R.string.title_camera_prop_tone,
+            switchPref(propsCat, ctx, KEY_CAMERA_PROP_TONE_BYPASS, R.string.title_camera_prop_tone,
                     R.string.desc_camera_prop_tone, false, applyProps);
-            switchPref(cat, ctx, KEY_CAMERA_PROP_AI_DENOISER_BYPASS,
+            switchPref(propsCat, ctx, KEY_CAMERA_PROP_AI_DENOISER_BYPASS,
                     R.string.title_camera_prop_ai_denoiser, R.string.desc_camera_prop_experimental,
                     false, applyProps);
-            switchPref(cat, ctx, KEY_CAMERA_PROP_DATC_BYPASS, R.string.title_camera_prop_datc,
+            switchPref(propsCat, ctx, KEY_CAMERA_PROP_DATC_BYPASS, R.string.title_camera_prop_datc,
                     R.string.desc_camera_prop_experimental, false, applyProps);
-            switchPref(cat, ctx, KEY_CAMERA_PROP_LOCALTM_AI_OFF,
+            switchPref(propsCat, ctx, KEY_CAMERA_PROP_LOCALTM_AI_OFF,
                     R.string.title_camera_prop_localtm_ai, R.string.desc_camera_prop_experimental,
                     false, applyProps);
-            switchPref(cat, ctx, KEY_CAMERA_PROP_PERSONAL_AIS_OFF,
+            switchPref(propsCat, ctx, KEY_CAMERA_PROP_PERSONAL_AIS_OFF,
                     R.string.title_camera_prop_personal, R.string.desc_camera_prop_experimental,
                     false, applyProps);
-            switchPref(cat, ctx, KEY_CAMERA_PROP_AI_STRENGTH_ZERO,
+            switchPref(propsCat, ctx, KEY_CAMERA_PROP_AI_STRENGTH_ZERO,
                     R.string.title_camera_prop_ai_strength, R.string.desc_camera_prop_experimental,
                     false, applyProps);
-            // Phase 4: Chromatix gamma15 LUT + ASF35 scalar scale via root bind mount.
-            addCameraTuningSlider(cat, ctx, KEY_CAMERA_GAMMA_SCALE,
-                    R.string.title_camera_gamma_scale, R.string.desc_camera_gamma_scale,
-                    ChromatixGamma.MIN_PERCENT, ChromatixGamma.MAX_PERCENT,
-                    ChromatixGamma.DEFAULT_PERCENT,
-                    v -> getString(R.string.camera_tuning_percent, v),
-                    v -> applyCameraChromatix());
-            addCameraTuningSlider(cat, ctx, KEY_CAMERA_ASF_SCALE,
-                    R.string.title_camera_asf_scale, R.string.desc_camera_asf_scale,
-                    ChromatixGamma.ASF_MIN_PERCENT, ChromatixGamma.ASF_MAX_PERCENT,
-                    ChromatixGamma.DEFAULT_PERCENT,
-                    v -> getString(R.string.camera_tuning_percent, v),
-                    v -> applyCameraChromatix());
-            java.util.function.Consumer<Boolean> applyChromatix = checked -> applyCameraChromatix();
-            switchPref(cat, ctx, KEY_CAMERA_ANR_OFF, R.string.title_camera_anr_off,
-                    R.string.desc_camera_anr_off, false, applyChromatix);
-            addCameraTuningSlider(cat, ctx, KEY_CAMERA_ANR_SCALE,
-                    R.string.title_camera_anr_scale, R.string.desc_camera_anr_scale,
-                    ChromatixGamma.ANR_MIN_PERCENT, ChromatixGamma.ANR_MAX_PERCENT,
-                    ChromatixGamma.DEFAULT_PERCENT,
-                    v -> getString(R.string.camera_tuning_percent, v),
-                    v -> applyCameraChromatix());
-            switchPref(cat, ctx, KEY_CAMERA_TF_OFF, R.string.title_camera_tf_off,
-                    R.string.desc_camera_tf_off, false, applyChromatix);
         }
 
         private void applyCameraChromatix() {
@@ -3706,20 +3746,68 @@ public class MainActivity extends AppCompatActivity {
             toast(getString(R.string.toast_camera_gamma_applying));
         }
 
+        private boolean cameraCaptureTuningActive() {
+            if (prefs().getInt(KEY_CAMERA_SHARPNESS_MODE, CameraImageTuning.SHARPNESS_STOCK)
+                    != CameraImageTuning.SHARPNESS_STOCK) return true;
+            if (prefs().getInt(KEY_CAMERA_NOISE_REDUCTION_MODE, CameraImageTuning.STOCK)
+                    != CameraImageTuning.STOCK) return true;
+            if (prefs().getInt(KEY_CAMERA_AI_DENOISER, CameraImageTuning.STOCK)
+                    != CameraImageTuning.STOCK) return true;
+            if (prefs().getInt(KEY_CAMERA_LTM_DYNAMIC_CONTRAST, CameraImageTuning.DEFAULT_PERCENT)
+                    != CameraImageTuning.DEFAULT_PERCENT) return true;
+            if (prefs().getInt(KEY_CAMERA_LTM_DARK_BOOST, CameraImageTuning.DEFAULT_PERCENT)
+                    != CameraImageTuning.DEFAULT_PERCENT) return true;
+            if (prefs().getInt(KEY_CAMERA_LTM_BRIGHT_SUPPRESS, CameraImageTuning.DEFAULT_PERCENT)
+                    != CameraImageTuning.DEFAULT_PERCENT) return true;
+            if (prefs().getInt(KEY_CAMERA_COLOR_INTENSITY, CameraImageTuning.DEFAULT_INTENSITY)
+                    != CameraImageTuning.DEFAULT_INTENSITY) return true;
+            return CameraImageTuning.isColorTuneActive(
+                    prefs().getInt(KEY_CAMERA_COLOR_CONTRAST, 0),
+                    prefs().getInt(KEY_CAMERA_COLOR_SATURATION, 0),
+                    prefs().getInt(KEY_CAMERA_COLOR_HIGHLIGHT, 0),
+                    prefs().getInt(KEY_CAMERA_COLOR_SHADOWS, 0),
+                    prefs().getInt(KEY_CAMERA_COLOR_TEMPERATURE, 0),
+                    prefs().getInt(KEY_CAMERA_COLOR_TINT, 0),
+                    prefs().getInt(KEY_CAMERA_COLOR_GRAIN, 0));
+        }
+
+        /** Turns the capture-time master on as soon as any of its options is non-stock. */
+        private void ensureCameraImageTuningEnabled() {
+            if (prefs().getBoolean(KEY_CAMERA_IMAGE_TUNING, false)) return;
+            if (!cameraCaptureTuningActive()) return;
+            if (!host().hasWriteSecureSettings()) return;
+            prefs().edit().putBoolean(KEY_CAMERA_IMAGE_TUNING, true).apply();
+            if (!host().mirrorToGlobal(KEY_CAMERA_IMAGE_TUNING, true)) {
+                prefs().edit().putBoolean(KEY_CAMERA_IMAGE_TUNING, false).apply();
+                return;
+            }
+            if (mCamImageTuningSwitch != null) mCamImageTuningSwitch.setChecked(true);
+            if (host().systemUiOutdated()) host().markRestartPending();
+            syncDependencies();
+        }
+
         private void applyCameraPropTuning() {
             boolean[] states = cameraPropStates(prefs());
             sRootExecutor.execute(() -> CameraPropTuning.apply(states, true));
             toast(getString(R.string.toast_camera_prop_applying));
         }
 
-        private void addCameraColorSlider(PreferenceCategory cat, Context ctx, String key, int titleRes) {
+        private void addCameraColorSlider(PreferenceCategory cat, Context ctx, String key,
+                                          int titleRes, java.util.function.IntConsumer onSaved) {
             addCameraTuningSlider(cat, ctx, key, titleRes, R.string.desc_camera_color_tune,
-                    -100, 100, 0, v -> getString(R.string.camera_tuning_signed, v));
+                    -100, 100, 0, v -> getString(R.string.camera_tuning_signed, v), onSaved);
         }
 
         private void addCameraTuningChoice(PreferenceCategory cat, Context ctx, String key,
                                            int titleRes, int descRes,
                                            CharSequence[] labels, int[] values) {
+            addCameraTuningChoice(cat, ctx, key, titleRes, descRes, labels, values, null);
+        }
+
+        private void addCameraTuningChoice(PreferenceCategory cat, Context ctx, String key,
+                                           int titleRes, int descRes,
+                                           CharSequence[] labels, int[] values,
+                                           java.util.function.IntConsumer onSaved) {
             Preference row = actionPref(cat, ctx, titleRes);
             Runnable sync = () -> {
                 int cur = prefs().getInt(key, defaultIntFor(key));
@@ -3735,6 +3823,7 @@ public class MainActivity extends AppCompatActivity {
                 OneUiDialog.showSingleChoice(host(), getString(titleRes), labels, checked, which -> {
                     if (!saveIntPref(key, values[which])) return;
                     sync.run();
+                    if (onSaved != null) onSaved.accept(values[which]);
                     toast(getString(R.string.toast_saved));
                 });
                 return true;
