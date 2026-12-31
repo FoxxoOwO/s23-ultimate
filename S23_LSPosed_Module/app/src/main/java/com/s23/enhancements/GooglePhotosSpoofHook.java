@@ -1,5 +1,6 @@
 package com.s23.enhancements;
 
+import android.annotation.SuppressLint;
 import android.app.Application;
 import android.content.Context;
 import android.os.Binder;
@@ -137,6 +138,7 @@ public final class GooglePhotosSpoofHook {
         setStaticString(Build.class, "FINGERPRINT", SPOOF_FINGERPRINT);
     }
 
+    @SuppressLint("SoonBlockedPrivateApi")
     private static void setStaticString(Class<?> cls, String fieldName, String value) {
         Throwable e1 = null;
         Throwable e2 = null;
