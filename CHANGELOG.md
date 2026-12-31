@@ -2,6 +2,45 @@
 
 All notable changes to **S23 Enhancer** are documented in this file.
 
+## [5.0] - 2026-12-31
+
+### Changed
+- `versionCode 53`, `versionName "5.0"`.
+- **Camera image tuning UI redesign**: post-processing controls moved out of *Photo & processing* into a dedicated **Camera → Image tuning** screen with simple grouped sections — **Sharpening**, **Denoise**, **Colors**, **Brightness** and a nested **Advanced image tuning** screen (capture-time tuning + vendor properties). *Photo & processing* now only holds capture options (100% JPEG, shutter sound mute, skip post-processing, aggressive skip, 200 MP Pro, Motion Photo extras).
+- **Capture-time master switch** (`pref_camera_image_tuning`) now turns on automatically when any capture-time option or color slider is changed; stock values still do nothing.
+- **Chromatix reapply hardening**: idempotent reapply checks the parameters fingerprint marker and mounted blob SHA-256 before restarting the camera provider; vendor-property reset uses `resetprop -d` with a PATH fallback; EN/CS labels rewritten to user-friendly descriptions (and double `%%` rendering fixed).
+
+### Added
+- **Camera post-processing customization (root + LSPosed)**:
+  - **Capture-time tuning** (`pref_camera_image_tuning` master): discrete sharpening levels (off / 10 / 55 / 100 / 130 %) and custom Qualcomm sharpness strength, Android noise-reduction mode, AI denoiser tag, LTM dynamic contrast / dark boost / bright suppression, and Samsung `COLOR_TUNE` sliders (intensity, contrast, saturation, highlights, shadows, temperature, tint, grain).
+  - **Vendor properties**: ATC / Tone / DATC bypass, AI denoiser bypass, LocalTM AI off, Personal AIS off and AI strength = 0 via root properties; toggling restarts the camera provider and closes Camera.
+  - **Chromatix tuning blob** via root bind mount with recomputed CRC32: gamma LUT scale 50–150 %, ASF sharpening scale 0–200 %, ANR denoise scale 25–200 %, and ANR / TF off toggles; reapplied at boot and when the app opens.
+  - **Unit tests**: 3 new Chromatix tests (synthetic blob patch, malformed blob rejection, reapply helpers), total 65/65 passing; CI string/locale validation and release build pass.
+  - Verified on `R5CW62DSS8D` (S918BXXSAGZK4, camera 17.0.00.43): 12 MP Photo and 12 MP Pro; 50 MP Photo capture is still unverified (hangs in `PostProcessThread waitPendingRequest(AI_HIGHRES_LLS)` even with stock tuning) and other modes are untested. See [CAMERA.md](CAMERA.md) §17–18 for measurements and limits.
+
+### Fixed
+- Annotated the intentional reflective field-offset fallback in `GooglePhotosSpoofHook` (`SoonBlockedPrivateApi`) so `:app:lintRelease` and CI pass again.
+
+## [4.9] - 2026-12-23
+
+### Changed
+- `versionCode 52`, `versionName "4.9"`.
+
+### Added
+- **Native Pause Point (One UI 9 style)**: mindful breathing pause before opening selected apps and websites (`Vivaldi`, `Chrome`, `Samsung Internet`, `Brave`, `Firefox`) with zero background battery overhead — today's usage pill, reminder photos (breathing orbs / Gallery album / Favorites / manually picked / Samsung Gallery People & Pets), session plan chips (`Once`, `5`, `10`, `15`, `30 min`), custom reminder message, live preview and One UI 9 Day/Night design.
+- **One UI Finder: Enter opens 1st result** (`FinderEnterHook`): pressing Enter / Search in Samsung Finder immediately launches the topmost visible matching result instead of only dismissing the keyboard.
+- **Google Maps Speeding Chime** (`DexStringFinder.resolveSpeedingChimeTargets`, `GoogleMapsHooks`): synthesized two-note bell chime on the navigation guidance audio channel (works over Bluetooth / Android Auto) with 4 modes (`Off`, `+1`, `+10 km/h / +5 mph`, `+20 km/h / +10 mph`), 20 s cooldown, hysteresis, and audio-drain protection.
+
+### Fixed & Hardened
+- Allowed non-system user-installed browsers (`Vivaldi`, `Brave`, `Firefox`) exclusively for Pause Point nonce/website IPC while keeping `FLAG_SYSTEM` enforcement for SystemUI and all privileged bridge methods.
+- Moved `PAUSE_POINT_WEBSITES`, `PAUSE_POINT_SECONDS`, and `PAUSE_POINT_PHOTO_MODE` out of world-readable `Settings.Global` into private local storage served via `LocalSummaryProvider`, purged stale global mirror rows, and stopped logging visited domains.
+- Fixed `KEY_PAUSE_POINT_ENABLED` defaulting to `false` in `MainActivity.defaultFor()`.
+- Prevented `PausePointActivity` destruction/bypass on rotation and config changes (`onSaveInstanceState` + `configChanges`), added duplicate `onNewIntent` and generation guards, detached bitmaps before GC, and hardened `ACTION_PROCEED` (`sendOrderedBroadcast` + `FLAG_RECEIVER_FOREGROUND`) and `ACTION_CLOSE` (back navigation + 6 s close grace to avoid soft-locking browsers).
+- Bound `originPackage` directly inside `PausePointPolicy.NonceEntry` (no longer trusting `EXTRA_ORIGIN_PACKAGE`) and prevented `PausePointActivity` from covering `AppLockActivity` during launch bursts (`AppLockPolicy.hasPendingPrompt()`).
+- Fixed `PausePointUsage` intra-app activity transitions and prevented overnight `ACTIVITY_STOPPED` / screen-off inflation.
+- Added atomic temp-file writes and locks in `PausePointPhotos`, `clearPersonCache()` on backup import/clear, `MediaStore` video filtering for pet clusters, and Android 14–17 `READ_MEDIA_VISUAL_USER_SELECTED` support.
+- Improved `FinderEnterHook` (text-label header filtering, visual Y ordering, paired `ACTION_UP`/repeat handling), `DexStringFinder` (order-independent `unitsField` and `KMH` branch verification), CZ/EN localization polish, and unit tests (`60/60`).
+
 ## [4.8.1] - 2026-12-22
 
 ### Changed
