@@ -1973,7 +1973,8 @@ public class ModuleLogicTest {
     public void testCameraPropTuningScript() {
         assertFalse(MainActivity.defaultFor(MainActivity.KEY_CAMERA_PROP_ATC_BYPASS));
         String off = CameraPropTuning.buildScript(new boolean[7], false);
-        assertTrue(off.contains("resetprop -d persist.vendor.camera.camx.atc.bypass"));
+        assertTrue(off.contains("/data/adb/ksu/bin/resetprop -p -d persist.vendor.camera.camx.atc.bypass"));
+        assertTrue(off.contains("|| resetprop -p -d persist.vendor.camera.camx.atc.bypass"));
         assertFalse(off.contains("ctl.restart"));
         boolean[] on = new boolean[7];
         on[1] = true;

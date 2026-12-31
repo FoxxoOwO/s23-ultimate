@@ -19,6 +19,7 @@ All notable changes to **S23 Enhancer** are documented in this file.
   - Verified on `R5CW62DSS8D` (S918BXXSAGZK4, camera 17.0.00.43): 12 MP Photo and 12 MP Pro; 50 MP Photo capture is still unverified (hangs in `PostProcessThread waitPendingRequest(AI_HIGHRES_LLS)` even with stock tuning) and other modes are untested. See [CAMERA.md](CAMERA.md) §17–18 for measurements and limits.
 
 ### Fixed
+- **Vendor property reset** now deletes props with `resetprop -p -d` so disabled camera toggles also clear persistent storage and do not come back after a reboot (previously `resetprop -d` only cleared memory).
 - Annotated the intentional reflective field-offset fallback in `GooglePhotosSpoofHook` (`SoonBlockedPrivateApi`) so `:app:lintRelease` and CI pass again.
 
 ## [4.9] - 2026-12-23
